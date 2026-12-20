@@ -1,0 +1,295 @@
+// Pure helpers: units, dates, 1RM, plates, PRs, CSV. No DOM, no storage — tested by scripts/test-core.mjs.
+
+export const KG_PER_LB = 0.45359237;
+
+// ---------- units ----------
+export function toUnit(kg, unit) {
+  return unit === 'lb' ? kg / KG_PER_LB : kg;
+}
+export function fromUnit(v, unit) {
+  return unit === 'lb' ? v * KG_PER_LB : v;
+}
+export function round(n, dp = 2) {
+  const f = 10 ** dp;
+  return Math.round(n * f) / f;
+}
+export function num(n, dp = 2) {
+  if (n == null || Number.isNaN(n)) return '';
+  return String(round(n, dp));
+}
+export function fmtW(kg, unit) {
+  return num(toUnit(kg, unit), 2);
+}
+
+export const DIST_UNITS = { m: 1, km: 1000, mi: 1609.344, ft: 0.3048, yd: 0.9144 };
+export function toMetres(v, u) {
+  return v * (DIST_UNITS[String(u || 'm').toLowerCase()] || 1);
+}
+export function fromMetres(m, u) {
+  return m / (DIST_UNITS[u] || 1);
+}
+
+// ---------- time ----------
+export function parseDuration(s) {
+  if (s == null) return 0;
+  const str = String(s).trim();
+  if (!str) return 0;
+  if (/^\d+(\.\d+)?$/.test(str)) return Math.round(Number(str));
+  const parts = str.split(':').map(Number);
+  if (parts.some((p) => Number.isNaN(p))) return 0;
+  return Math.round(parts.reduce((acc, p) => acc * 60 + p, 0));
+}
+export function fmtDuration(secs) {
+  secs = Math.max(0, Math.round(secs || 0));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+}
+
+// ---------- dates (local, YYYY-MM-DD) ----------
+export function isoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function parseIso(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+export function addDays(iso, n) {
+  const d = parseIso(iso);
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
+}
+export function normaliseDate(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // US month/day/year
+  if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : isoDate(d);
+}
+
+// ---------- strength ----------
+export function e1rm(kg, reps) {
+  if (!(kg > 0) || !(reps > 0)) return 0;
+  if (reps === 1) return kg;
+  return kg * (1 + reps / 30); // Epley
+}
+export function brzycki(kg, reps) {
+  if (!(kg > 0) || !(reps > 0) || reps >= 37) return 0;
+  return kg * (36 / (37 - reps));
+}
+// Reps you could expect at a given fraction of 1RM (inverse Epley).
+export function repsAtPercent(pct) {
+  if (pct >= 1) return 1;
+  return Math.max(1, Math.round(30 * (1 / pct - 1)));
+}
+
+// Greedy plate breakdown for one side. All values in the display unit.
+export function platesPerSide(target, bar, plates) {
+  const sorted = [...plates].filter((p) => p > 0).sort((a, b) => b - a);
+  let side = (target - bar) / 2;
+  const out = [];
+  if (side < 0) return { plates: out, remainder: round(side * 2, 3), ok: false };
+  for (const p of sorted) {
+    while (side >= p - 1e-9) {
+      out.push(p);
+      side -= p;
+    }
+  }
+  return { plates: out, remainder: round(side * 2, 3), ok: Math.abs(side) < 1e-6 };
+}
+
+export function isDone(s) {
+  return s.done !== false;
+}
+export function setOrder(a, b) {
+  return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.t || 0) - (b.t || 0);
+}
+
+// A weighted set is a PR when no earlier set matched or beat it on both weight and reps.
+// Rep-only sets: a PR when reps beat every earlier rep-only set.
+export function markPRs(sets) {
+  const prs = new Set();
+  const frontier = []; // [kg, reps] pairs not dominated by any other
+  let bestReps = 0;
+  const sorted = sets.filter(isDone).sort(setOrder);
+  for (const s of sorted) {
+    if (s.kg > 0 && s.reps > 0) {
+      const dominated = frontier.some(([k, r]) => k >= s.kg - 1e-6 && r >= s.reps);
+      if (!dominated) {
+        prs.add(s.id);
+        for (let i = frontier.length - 1; i >= 0; i--) {
+          const [k, r] = frontier[i];
+          if (s.kg >= k - 1e-6 && s.reps >= r) frontier.splice(i, 1);
+        }
+        frontier.push([s.kg, s.reps]);
+      }
+    } else if (!(s.kg > 0) && s.reps > 0) {
+      if (s.reps > bestReps) {
+        prs.add(s.id);
+        bestReps = s.reps;
+      }
+    }
+  }
+  return prs;
+}
+
+// Best weight lifted for at least N reps, for N = 1..maxReps.
+export function repMaxes(sets, maxReps = 12) {
+  const out = [];
+  const done = sets.filter((s) => isDone(s) && s.kg > 0 && s.reps > 0);
+  for (let n = 1; n <= maxReps; n++) {
+    let best = null;
+    for (const s of done) {
+      if (s.reps >= n && (!best || s.kg > best.kg || (s.kg === best.kg && s.date < best.date))) best = s;
+    }
+    out.push({ reps: n, set: best });
+  }
+  return out;
+}
+
+// Per-day metric series for graphs.
+export const METRICS = {
+  e1rm: { label: 'Est. 1RM', weight: true, day: (ss) => Math.max(...ss.map((s) => e1rm(s.kg, s.reps))) },
+  maxw: { label: 'Max weight', weight: true, day: (ss) => Math.max(...ss.map((s) => s.kg || 0)) },
+  volume: { label: 'Volume', weight: true, day: (ss) => ss.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0) },
+  reps: { label: 'Total reps', day: (ss) => ss.reduce((a, s) => a + (s.reps || 0), 0) },
+  maxreps: { label: 'Max reps', day: (ss) => Math.max(...ss.map((s) => s.reps || 0)) },
+  dist: { label: 'Distance', dist: true, day: (ss) => ss.reduce((a, s) => a + (s.dist || 0), 0) },
+  time: { label: 'Time', time: true, day: (ss) => ss.reduce((a, s) => a + (s.secs || 0), 0) },
+  pace: {
+    label: 'Pace (min/km)',
+    day: (ss) => {
+      const d = ss.reduce((a, s) => a + (s.dist || 0), 0);
+      const t = ss.reduce((a, s) => a + (s.secs || 0), 0);
+      return d > 0 && t > 0 ? t / 60 / (d / 1000) : 0;
+    },
+  },
+};
+export const METRICS_BY_TYPE = {
+  weight_reps: ['e1rm', 'maxw', 'volume', 'reps'],
+  reps: ['maxreps', 'reps'],
+  distance_time: ['dist', 'time', 'pace'],
+  time: ['time'],
+};
+
+export function series(sets, metric, sinceIso) {
+  const by = new Map();
+  for (const s of sets) {
+    if (!isDone(s) || (sinceIso && s.date < sinceIso)) continue;
+    if (!by.has(s.date)) by.set(s.date, []);
+    by.get(s.date).push(s);
+  }
+  const fn = METRICS[metric].day;
+  return [...by.keys()]
+    .sort()
+    .map((date) => ({ date, y: fn(by.get(date)) }))
+    .filter((p) => p.y > 0 && Number.isFinite(p.y));
+}
+
+// Work out an exercise type from its logged sets.
+export function inferType(sets) {
+  let w = 0, r = 0, d = 0, t = 0;
+  for (const s of sets) {
+    if (s.kg > 0) w++;
+    if (s.reps > 0) r++;
+    if (s.dist > 0) d++;
+    if (s.secs > 0) t++;
+  }
+  if (w && r) return 'weight_reps';
+  if (d) return 'distance_time';
+  if (r) return 'reps';
+  if (t) return 'time';
+  return 'weight_reps';
+}
+
+// ---------- CSV ----------
+export function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else q = false;
+      } else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+export function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// Reads a workout CSV (FitNotes' "Export workouts as CSV" layout, or AFS Lift's own export).
+// Columns are found by name so order and extra columns don't matter.
+export function readWorkoutCSV(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) throw new Error('The file has no rows.');
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const find = (pred) => head.findIndex(pred);
+  const col = {
+    date: find((h) => h === 'date'),
+    ex: find((h) => h === 'exercise'),
+    cat: find((h) => h === 'category'),
+    w: find((h) => h.startsWith('weight')),
+    reps: find((h) => h === 'reps'),
+    du: find((h) => h === 'distance unit'),
+    d: find((h) => h.startsWith('distance') && h !== 'distance unit'),
+    t: find((h) => h === 'time' || h.startsWith('time (') || h === 'duration'),
+    note: find((h) => h === 'comment' || h === 'note' || h === 'notes'),
+  };
+  if (col.date < 0 || col.ex < 0) throw new Error('This CSV needs Date and Exercise columns.');
+  const wUnit = col.w >= 0 && /lb/.test(head[col.w]) ? 'lb' : 'kg';
+  const dHead = col.d >= 0 ? head[col.d].match(/\(([a-z]+)\)/) : null;
+  const dDefault = dHead ? dHead[1] : 'm';
+  const out = [];
+  let skipped = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const date = normaliseDate(r[col.date]);
+    const name = (r[col.ex] || '').trim();
+    if (!date || !name) { skipped++; continue; }
+    const wv = col.w >= 0 ? parseFloat(r[col.w]) : 0;
+    const dv = col.d >= 0 ? parseFloat(r[col.d]) : 0;
+    out.push({
+      date,
+      exercise: name,
+      category: col.cat >= 0 ? (r[col.cat] || '').trim() : '',
+      kg: wv > 0 ? fromUnit(wv, wUnit) : 0,
+      reps: col.reps >= 0 ? parseInt(r[col.reps], 10) || 0 : 0,
+      dist: dv > 0 ? toMetres(dv, (col.du >= 0 && r[col.du]) || dDefault) : 0,
+      secs: col.t >= 0 ? parseDuration(r[col.t]) : 0,
+      note: col.note >= 0 ? (r[col.note] || '').trim() : '',
+      row: i,
+    });
+  }
+  return { rows: out, skipped };
+}
+
+export function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function argbToHex(c) {
+  const v = (Number(c) >>> 0) & 0xffffff;
+  return '#' + v.toString(16).padStart(6, '0');
+}

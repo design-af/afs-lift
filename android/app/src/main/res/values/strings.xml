@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AFS Lift</string>
+    <string name="title_activity_main">AFS Lift</string>
+    <string name="package_name">af.design.lift</string>
+    <string name="custom_url_scheme">af.design.lift</string>
+</resources>

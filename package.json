@@ -1,0 +1,28 @@
+{
+  "name": "afs-lift",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AFS Lift - personal workout log",
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/test-core.mjs",
+    "build": "vite build",
+    "dev": "vite",
+    "sync": "npm test && vite build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/local-notifications": "^8.3.2",
+    "@capacitor/share": "^8.0.3",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "vite": "^8.4.4"
+  }
+}

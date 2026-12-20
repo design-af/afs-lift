@@ -1,0 +1,72 @@
+// Rest timer. Runs in the page while the app is open and schedules a notification for when it isn't.
+import { buzz, scheduleRestEnd, cancelRestEnd } from './native.js';
+
+const KEY = 'afs-lift-timer';
+let end = 0;
+let total = 0;
+let tick = null;
+let listener = () => {};
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (s && s.end > Date.now()) { end = s.end; total = s.total; }
+  } catch {}
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(end ? { end, total } : null)); } catch {}
+}
+
+export function onTimer(fn) {
+  listener = fn;
+  load();
+  if (end) loop();
+  fn(state());
+}
+
+export function state() {
+  const left = end ? Math.max(0, Math.ceil((end - Date.now()) / 1000)) : 0;
+  return { running: !!end, left, total };
+}
+
+function loop() {
+  clearInterval(tick);
+  tick = setInterval(() => {
+    const st = state();
+    if (end && st.left <= 0) {
+      end = 0;
+      save();
+      clearInterval(tick);
+      buzz();
+      listener({ running: false, left: 0, total, finished: true });
+      return;
+    }
+    listener(st);
+  }, 250);
+}
+
+export function start(secs) {
+  total = secs;
+  end = Date.now() + secs * 1000;
+  save();
+  scheduleRestEnd(end);
+  loop();
+  listener(state());
+}
+
+export function adjust(delta) {
+  if (!end) return;
+  end = Math.max(Date.now() + 1000, end + delta * 1000);
+  total = Math.max(total + delta, 1);
+  save();
+  scheduleRestEnd(end);
+  listener(state());
+}
+
+export function stop() {
+  end = 0;
+  save();
+  clearInterval(tick);
+  cancelRestEnd();
+  listener(state());
+}

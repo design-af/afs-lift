@@ -1,0 +1,145 @@
+// IndexedDB persistence with an in-memory copy of everything.
+// All reads come from `data`; every write goes to memory and IndexedDB together.
+
+const DB_NAME = 'afs-lift';
+const DB_VERSION = 1;
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'routines', 'measures', 'records', 'notes'];
+
+export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
+const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
+
+export const DEFAULT_SETTINGS = {
+  unit: 'kg',
+  distUnit: 'km',
+  rest: 90,
+  autoTimer: true,
+  bar: 20,
+  plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] },
+  weekStart: 0,
+};
+export let settings = structuredClone(DEFAULT_SETTINGS);
+
+let db;
+let version = 0; // bumps on every change; views use it to cache derived data
+export const changed = () => version;
+
+function req(r) {
+  return new Promise((res, rej) => {
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function done(tx) {
+  return new Promise((res, rej) => {
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  });
+}
+
+export async function openStore() {
+  db = await new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, DB_VERSION);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      for (const c of COLLECTIONS) if (!d.objectStoreNames.contains(c)) d.createObjectStore(c, { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const tx = db.transaction([...COLLECTIONS, 'kv'], 'readonly');
+  for (const c of COLLECTIONS) {
+    data[c] = await req(tx.objectStore(c).getAll());
+    index[c] = new Map(data[c].map((o) => [o.id, o]));
+  }
+  const saved = await req(tx.objectStore('kv').get('settings'));
+  settings = { ...structuredClone(DEFAULT_SETTINGS), ...(saved || {}) };
+  version++;
+}
+
+export function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+export function get(coll, id) {
+  return index[coll].get(id);
+}
+
+function upsertMem(coll, obj) {
+  const prev = index[coll].get(obj.id);
+  if (prev) data[coll][data[coll].indexOf(prev)] = obj;
+  else data[coll].push(obj);
+  index[coll].set(obj.id, obj);
+}
+
+export async function put(coll, obj) {
+  upsertMem(coll, obj);
+  version++;
+  const tx = db.transaction(coll, 'readwrite');
+  tx.objectStore(coll).put(obj);
+  await done(tx);
+  return obj;
+}
+
+export async function putMany(coll, list) {
+  if (!list.length) return;
+  for (const o of list) upsertMem(coll, o);
+  version++;
+  const tx = db.transaction(coll, 'readwrite');
+  const st = tx.objectStore(coll);
+  for (const o of list) st.put(o);
+  await done(tx);
+}
+
+export async function del(coll, id) {
+  const prev = index[coll].get(id);
+  if (prev) {
+    data[coll].splice(data[coll].indexOf(prev), 1);
+    index[coll].delete(id);
+  }
+  version++;
+  const tx = db.transaction(coll, 'readwrite');
+  tx.objectStore(coll).delete(id);
+  await done(tx);
+}
+
+export async function delMany(coll, ids) {
+  const set = new Set(ids);
+  data[coll] = data[coll].filter((o) => !set.has(o.id));
+  for (const id of ids) index[coll].delete(id);
+  version++;
+  const tx = db.transaction(coll, 'readwrite');
+  const st = tx.objectStore(coll);
+  for (const id of ids) st.delete(id);
+  await done(tx);
+}
+
+export async function clear(colls) {
+  const tx = db.transaction(colls, 'readwrite');
+  for (const c of colls) {
+    tx.objectStore(c).clear();
+    data[c] = [];
+    index[c] = new Map();
+  }
+  version++;
+  await done(tx);
+}
+
+export async function saveSettings(patch) {
+  Object.assign(settings, patch);
+  version++;
+  const tx = db.transaction('kv', 'readwrite');
+  tx.objectStore('kv').put(structuredClone(settings), 'settings');
+  await done(tx);
+}
+
+export function snapshot() {
+  return { app: 'afs-lift', format: 1, exported: new Date().toISOString(), settings, ...data };
+}
+
+export async function restore(snap) {
+  if (!snap || snap.app !== 'afs-lift') throw new Error('Not an AFS Lift backup file.');
+  await clear(COLLECTIONS);
+  for (const c of COLLECTIONS) if (Array.isArray(snap[c])) await putMany(c, snap[c]);
+  if (snap.settings) await saveSettings(snap.settings);
+}
