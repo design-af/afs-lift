@@ -113,4 +113,20 @@ t('streaks and effort', () => {
   assert.equal(m.get('legs'), 1);
 });
 
+t('warm-ups, prescriptions, body, score', () => {
+  const w = C.warmupSets(100, 20, 2.5);
+  assert.deepEqual(w.map((s) => s.kg), [20, 40, 60, 80]);
+  assert.deepEqual(C.warmupSets(22.5, 20, 2.5), []);
+  assert.equal(C.round(C.pctFor(5, 10), 3), 0.857);
+  assert.ok(C.pctFor(5, 8) < C.pctFor(5, 10));
+  assert.equal(C.pctFor(1, 10), 1);
+  const ma = C.movingAverage([{ date: 'a', y: 80 }, { date: 'b', y: 82 }, { date: 'c', y: 84 }], 2);
+  assert.deepEqual(ma.map((p) => p.y), [80, 81, 83]);
+  assert.equal(C.liftScore(140, 80, 'squat', 'm', 30), 75);
+  assert.ok(C.liftScore(200, 80, 'squat') < 100 && C.liftScore(200, 80, 'squat') > 85);
+  assert.ok(C.liftScore(140, 80, 'squat', 'm', 60) > 75);
+  assert.equal(C.scoreLevel(75), 'Advanced');
+  assert.ok(C.isWork({ reps: 5 }) && !C.isWork({ reps: 5, kind: 'warm' }));
+});
+
 console.log(`core checks passed (${n})`);

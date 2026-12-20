@@ -2,8 +2,8 @@
 // All reads come from `data`; every write goes to memory and IndexedDB together.
 
 const DB_NAME = 'afs-lift';
-const DB_VERSION = 1;
-export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes'];
+const DB_VERSION = 2;
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos'];
 
 export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
@@ -17,6 +17,13 @@ export const DEFAULT_SETTINGS = {
   plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] },
   weekStart: 0,
   effort: 'rpe', // 'rpe' | 'rir' | 'off'
+  sex: 'm',
+  age: 0,
+  scoreMap: {},
+  hcWeight: false,
+  hcWorkouts: false,
+  apiKey: '',
+  model: 'claude-sonnet-5-5',
 };
 export let settings = structuredClone(DEFAULT_SETTINGS);
 

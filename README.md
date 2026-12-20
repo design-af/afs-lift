@@ -18,6 +18,18 @@ Obtainium tracks this repo's releases and installs updates.
   exercise library editor, FitNotes import, CSV export, full JSON backup/restore, settings (kg/lb, km/mi,
   default rest, bar and plates).
 
+## Also
+
+- **Set types**: working, warm-up (never counted in stats or progression) and drop sets; one-tap warm-up ramps.
+- **Supersets**: link exercises for a day (or give program items the same letter); saving a set moves you to the next exercise and rests after the last.
+- **Program prescriptions**: weight with linear / rep-range progression, % of a training max (TM rises when you hit every rep), or an RPE target (weight estimated from your recent best). Phases scale weights and set reps for a range of weeks; deload weeks too.
+- **Swap exercise** for one workout or the rest of a program run.
+- **RPE / RIR** per set, **sets per muscle group**, **week streak**, **weekly report**.
+- **Body**: 7-entry moving average, progress photos with side-by-side compare.
+- **Strength score**: AFS Lift's own bodyweight-relative model (level, maxes, balance).
+- **Health Connect**: body weight both ways (@capgo/capacitor-health); finished workouts written as strength-training sessions (`WorkoutHealthPlugin.kt`).
+- **Generate a program** with Claude using your own API key (Settings), reviewed before saving.
+
 ## Importing FitNotes data
 
 More → Import from FitNotes accepts either:

@@ -4,7 +4,7 @@ import * as S from './store.js';
 import * as C from './calc.js';
 import { lineChart } from './chart.js';
 import * as Timer from './timer.js';
-import { shareFile, tap, isNative } from './native.js';
+import { shareFile, tap, isNative, hcAvailable, hcConnect, hcSaveWeight, hcReadWeights, hcSaveWorkout } from './native.js';
 import { importFile } from './importers.js';
 import * as P from './programs.js';
 import { seedIfEmpty, ensureCategory, PALETTE } from './seed.js';
@@ -53,8 +53,11 @@ function fmtSet(s, e) {
     return parts.join(' · ') || '—';
   }
   const eff = C.effortLabel(s.rpe, S.settings.effort);
-  const tail = eff ? ` <span class="rpe">${eff}</span>` : '';
+  const tgt = !eff && s.rpeTarget && !C.isDone(s) ? C.effortLabel(s.rpeTarget, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
+  const kind = s.kind === 'warm' ? '<span class="kind warm">warm-up</span>' : s.kind === 'drop' ? '<span class="kind drop">drop</span>' : '';
+  const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind;
   if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
+  if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.reps || '?'}</b>${tail}`;
   return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
 }
 
@@ -83,7 +86,7 @@ function modal(html) {
     m.addEventListener('click', (e) => {
       const b = e.target.closest('[data-m]');
       if (e.target === m) { m.remove(); resolve(null); }
-      else if (b) { const v = b.dataset.m; const inp = $('input,select', m); m.remove(); resolve(v === 'ok' ? (inp ? inp.value : true) : null); }
+      else if (b) { const v = b.dataset.m; const inp = $('input,select', m); m.remove(); resolve(v === 'ok' ? (inp ? inp.value : true) : v === 'no' ? null : v); }
     });
     document.body.append(m);
     modal.close = () => { m.remove(); resolve(null); };
@@ -138,7 +141,8 @@ function viewLog() {
     groups.get(s.exerciseId).push(s);
   }
   const note = S.get('notes', ui.date);
-  const cards = [...groups].map(([exId, list]) => {
+  const ss = P.supersets(ui.date);
+  const card = ([exId, list]) => {
     const e = ex(exId);
     const prs = prsFor(exId);
     const exNote = S.get('notes', `${ui.date}|${exId}`);
@@ -154,9 +158,25 @@ function viewLog() {
         ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}
       </div>`).join('')}
     </section>`;
-  });
-  const done = sets.filter(C.isDone);
+  };
+  // supersets render as one bracketed block, placed where the first member appears
+  const seen = new Set();
+  const cards = [];
+  for (const entry of groups) {
+    if (seen.has(entry[0])) continue;
+    const g = ss.find((x) => x.includes(entry[0]));
+    if (g) {
+      const members = g.filter((id) => groups.has(id));
+      members.forEach((id) => seen.add(id));
+      cards.push(`<div class="ssblock"><span class="sslabel">Superset</span>${members.map((id) => card([id, groups.get(id)])).join('')}</div>`);
+    } else {
+      seen.add(entry[0]);
+      cards.push(card(entry));
+    }
+  }
+  const done = sets.filter(C.isWork);
   const vol = done.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0);
+  const fin = S.get('notes', 'w|' + ui.date);
   return `<header class="top daybar">
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">${icon('back')}</button>
       <button class="title" data-act="pickdate"><span>${dateLabel(ui.date, true)}</span>${ui.date !== today() ? `<small>${shortDate(ui.date)}</small>` : ''}</button>
@@ -175,6 +195,7 @@ function viewLog() {
           ${lastWorkoutBefore(ui.date) ? `<button class="wide" data-act="repeat">Repeat ${dateLabel(lastWorkoutBefore(ui.date)).toLowerCase() === 'yesterday' ? "yesterday's" : 'last'} workout (${shortDate(lastWorkoutBefore(ui.date))})</button>` : ''}
         </div>` : ''}
       ${sets.length && !note ? `<button class="chip ghost" data-act="note">${icon('note')} Add a workout note</button>` : ''}
+      ${done.length ? (fin ? `<p class="muted small center">Finished${fin.end && fin.start ? ` · ${Math.round((fin.end - fin.start) / 60000)} min` : ''}${fin.hc ? ' · saved to Health Connect' : ''}</p>` : `<button class="wide" data-act="finish">${icon('check')} Finish workout</button>`) : ''}
     </div>
     <button class="fab" data-act="add" aria-label="Add exercise">+</button>`;
 }
@@ -266,14 +287,14 @@ function viewPrograms() {
       <span class="muted small">${st.finished ? 'Complete' : `Week ${st.week}${act.weeks ? ` of ${act.weeks}` : ''} · next: ${esc(act.days[st.next.dy].name)}`} · ${st.done} workouts done</span>
       ${progBar(st)}</section>`;
   }
-  return `<header class="top"><h1>Programs</h1><button class="chip" data-act="newprog">+ New</button></header>
+  return `<header class="top"><h1>Programs</h1><button class="chip ghost" data-act="open" data-sheet="generate">Generate</button><button class="chip" data-act="newprog">+ New</button></header>
     <div class="scroll">
       ${activeHtml}
       ${list.length ? `<h2>${act ? 'Other programs' : 'Your programs'}</h2>` : ''}
       ${list.map(card).join('')}
       ${!S.data.programs.length ? `<div class="empty"><p class="big">No programs yet.</p>
         <p class="muted">A program is a plan you follow for weeks: training days, sets and reps, and a progression rule for each lift. AFS Lift works out your weights each session and moves you through it.</p>
-        <button class="primary wide" data-act="newprog">Build a program</button></div>` : ''}
+        <button class="primary wide" data-act="newprog">Build a program</button><button class="wide" data-act="open" data-sheet="generate">Have Claude draft one</button></div>` : ''}
     </div>`;
 }
 
@@ -352,6 +373,7 @@ function viewProgress() {
   return `<header class="top"><h1>Progress</h1></header>
     <div class="scroll">
       <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
+      ${(() => { const w = weekSummary(C.addDays(weekStart, -7)); return w.dates.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="report"><span class="muted small">LAST WEEK</span><b>${w.dates.length} workouts · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()} · ${w.prs.length} PR${w.prs.length === 1 ? '' : 's'}</b><span class="muted small">See the weekly report</span></button>` : ''; })()}
       ${muscleBlock()}
       ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
         ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}
@@ -364,7 +386,9 @@ function viewProgress() {
 // ---------------------------------------------------------------- More
 function viewMore() {
   const items = [
-    ['body', 'Body tracker', 'Body weight, body fat and your own measurements'],
+    ['report', 'Weekly report', 'Workouts, time, volume, PRs and muscles for any week'],
+    ['strength', 'Strength score', 'Your main lifts against your body weight: level, maxes, balance'],
+    ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
     ['plates', 'Plate calculator', 'What to load on each side of the bar'],
     ['onerm', '1RM calculator', 'Estimated max and a percentage table'],
     ['library', 'Exercises', 'Edit, add or remove exercises and categories'],
@@ -411,6 +435,10 @@ const SHEETS = {
   about: sheetAbout,
   note: sheetNote,
   datepick: sheetDatePick,
+  report: sheetReport,
+  photocmp: sheetPhotoCompare,
+  strength: sheetStrength,
+  generate: sheetGenerate,
 };
 
 // ---- exercise picker
@@ -481,6 +509,10 @@ function entryForm(st, e) {
     fields += `<label class="lab">${mode === 'rir' ? 'Reps in reserve' : 'RPE'} <span class="muted small">optional${mode === 'rpe' ? ' · 10 = nothing left, 8 = 2 more in the tank' : ' · how many more you could have done'}</span></label>
       <div class="effort">${choices.map(([v, l]) => `<button class="${st.effort === v ? 'on' : ''}" data-act="effort" data-v="${v}">${l}</button>`).join('')}</div>`;
   }
+  if (st.kind === undefined) st.kind = sel?.kind || '';
+  if (e.type === 'weight_reps' || e.type === 'reps') {
+    fields = `<div class="kinds">${[['', 'Working'], ['warm', 'Warm-up'], ['drop', 'Drop set']].map(([v, l]) => `<button class="${st.kind === v ? 'on' : ''}" data-act="kind" data-v="${v}">${l}</button>`).join('')}</div>` + fields;
+  }
   return `<div class="entry">${fields}
     <input id="in-note" class="notein" placeholder="Note (optional)" value="${esc(sel?.note || '')}">
     <div class="btns">${sel
@@ -494,12 +526,20 @@ function trackTab(st, e) {
   const prevDate = (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < st.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();
   const prev = prevDate ? setsOn(prevDate, e.id).filter(C.isDone) : [];
   const exNote = S.get('notes', `${st.date}|${e.id}`);
-  return `${programBanner(st, e, list)}${suggestionChip(st, e, list, prev)}${entryForm(st, e)}
+  const grp = P.supersetOf(st.date, e.id);
+  const ssBanner = grp ? `<div class="ssbanner"><span>Superset: ${grp.map((id) => (id === e.id ? `<b>${esc(ex(id)?.name)}</b>` : esc(ex(id)?.name))).join(' → ')}</span>
+    <button class="chip sm" data-act="ssnext">Next ${icon('back', 'flip')}</button></div>` : '';
+  let wn = 0;
+  const label = (s) => (s.kind === 'warm' ? 'W' : s.kind === 'drop' ? 'D' : String(++wn));
+  return `${programBanner(st, e, list)}${ssBanner}${suggestionChip(st, e, list, prev)}${entryForm(st, e)}
+    <div class="toolrow">${e.type === 'weight_reps' ? `<button class="chip ghost sm" data-act="addwarm">+ Warm-ups</button>` : ''}
+      <button class="chip ghost sm" data-act="sslink">${grp ? 'Edit superset' : 'Superset with…'}</button>
+      <button class="chip ghost sm" data-act="swap">Swap exercise</button></div>
     ${e.notes ? `<p class="exnotes">${esc(e.notes)}</p>` : ''}
     <label class="lab">Note for this exercise today</label>
     <textarea id="ex-note" rows="2" placeholder="How it felt, form cues, what to change next time">${esc(exNote?.text || '')}</textarea>
-    <ol class="sets">${list.map((s, i) => `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : 'planned'}" data-act="selset" data-id="${s.id}">
-      <span class="n">${i + 1}</span><span class="v">${fmtSet(s, e)}</span>
+    <ol class="sets">${list.map((s) => `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : 'planned'}" data-act="selset" data-id="${s.id}">
+      <span class="n ${s.kind || ''}">${label(s)}</span><span class="v">${fmtSet(s, e)}</span>
       ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}${!C.isDone(s) ? '<span class="muted small">planned</span>' : ''}
       ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</li>`).join('')}</ol>
     ${prev.length ? `<div class="lasttime"><span class="muted small">Last time · ${shortDate(prevDate)}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}`;
@@ -513,6 +553,16 @@ function programBanner(st, e, list) {
   const item = p && P.findItem(p, tagged.item);
   if (!p || !item) return '';
   const t = P.planned(p, item, tagged.wk);
+  if (item.mode === 'rpe' || item.mode === 'pct') {
+    const line = item.mode === 'rpe'
+      ? `${item.sets}×${t.reps} @ RPE ${item.rpe || 8}${t.kg ? ` · about ${W(t.kg)} ${unit()}` : ''}`
+      : `${item.sets}×${t.reps} @ ${item.pct || 75}%${t.kg ? ` = ${W(t.kg)} ${unit()}` : ''}`;
+    const sub = item.mode === 'rpe'
+      ? (t.start ? `Estimated from your recent best (e1RM ${W(t.start)}). Adjust the weight until it feels like RPE ${item.rpe || 8}.` : 'No recent history: pick a weight that feels like the target RPE.')
+      : (t.tm ? `Training max ${W(t.tm)} ${unit()}${t.last === 'hit' ? `: went up after you hit every rep` : ''}` : 'Set a training max for this lift in the program editor.');
+    return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}${t.phase ? ` · ${esc(t.phase.name)}` : ''}</span>${t.deload ? '<span class="progtag">deload</span>' : ''}</div>
+      <b>${line}</b><span class="muted small">${sub}</span>${item.note ? `<p class="coach">${esc(item.note)}</p>` : ''}</div>`;
+  }
   const why = {
     start: t.start ? 'Starting weight' : 'Pick a starting weight; it carries forward from here',
     hit: `You hit every rep last time: +${W(P.stepKg(item))} ${unit()}`,
@@ -522,7 +572,7 @@ function programBanner(st, e, list) {
     same: 'Fixed weight',
   }[t.last];
   const target = `${item.sets}×${item.rule === 'double' ? `${t.reps} (range ${item.reps}–${item.repMax})` : t.reps}${e.type === 'weight_reps' && t.kg > 0 ? ` @ ${W(t.kg)} ${unit()}` : ''}`;
-  return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}</span>${t.deload ? '<span class="progtag">deload</span>' : ''}</div>
+  return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}${t.phase ? ` · ${esc(t.phase.name)}` : ''}</span>${t.deload ? '<span class="progtag">deload</span>' : ''}</div>
     <b>${target}</b>${e.type === 'weight_reps' && !t.deload ? `<span class="muted small">${why}</span>` : t.deload ? `<span class="muted small">Deload week: ${Math.round((p.deloadPct ?? 0.2) * 100)}% lighter. Progression picks up after.</span>` : ''}
     ${item.note ? `<p class="coach">${esc(item.note)}</p>` : ''}</div>`;
 }
@@ -615,15 +665,16 @@ function sheetExEdit(st) {
 
 // ---- program: its own space (overview / schedule / history / stats)
 const RULE_LABEL = { linear: 'Add weight when all reps are hit', double: 'Rep range, then add weight', none: 'Fixed (no auto progression)' };
-const ruleShort = (it) => (it.rule === 'linear' ? 'Linear' : it.rule === 'double' ? `Reps ${it.reps}–${it.repMax || it.reps}` : 'Fixed');
+const ruleShort = (it) => (it.mode === 'pct' ? `${it.pct || 75}% of training max${it.rule !== 'none' ? ' · TM +' : ''}` : it.mode === 'rpe' ? `RPE ${it.rpe || 8} target` : it.rule === 'linear' ? 'Linear' : it.rule === 'double' ? `Reps ${it.reps}–${it.repMax || it.reps}` : 'Fixed') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '');
 
 function itemTargetLine(p, it, wk) {
   const e = ex(it.exerciseId);
-  const t = e?.type === 'weight_reps' || it.rule === 'double' ? P.planned(p, it, wk) : null;
-  const reps = it.rule === 'double' && it.repMax > it.reps ? `${t.reps} (${it.reps}–${it.repMax})` : it.reps;
+  const t = P.planned(p, it, wk);
+  const reps = it.rule === 'double' && it.repMax > it.reps ? `${t.reps} (${it.reps}–${it.repMax})` : t.reps || it.reps;
   let line = `${it.sets}×${reps || '—'}`;
+  if (it.mode === 'rpe') line += ` @ RPE ${it.rpe || 8}`;
   if (e?.type === 'weight_reps') {
-    if (t.kg > 0) line += ` @ ${W(t.kg)} ${unit()}`;
+    if (t.kg > 0) line += ` ${it.mode === 'rpe' ? '≈' : '@'} ${W(t.kg)} ${unit()}`;
     else line += ' · weight: you choose';
   }
   return line;
@@ -671,13 +722,14 @@ function progOverview(p, running) {
       ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
       ${d.items.map((it) => {
         const e = ex(it.exerciseId);
-        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && e?.type === 'weight_reps' ? ` · +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it, running ? nextWk : undefined)}</span></div>`;
+        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it, running ? nextWk : undefined)}</span></div>`;
       }).join('') || '<p class="muted small">No exercises yet.</p>'}
     </section>`).join('');
   const runs = (p.history || []).slice().reverse().map((h) => `<div class="card brow"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts</b></div>`).join('');
   return `${head}
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
     <p class="muted small">${meta}</p>
+    ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
     ${days}
     ${runs ? `<h2>Past runs</h2>${runs}` : ''}
     <div class="btns"><button data-act="dupprog" data-id="${p.id}">Duplicate</button><button class="danger" data-act="delprog" data-id="${p.id}">Delete</button></div>`;
@@ -700,7 +752,8 @@ function progSchedule(p) {
       if (isNext) return `<button class="scell next" data-act="startday" data-id="${p.id}"><b>${esc(d.name)}</b><span>${g ? 'in progress' : 'next'}</span></button>`;
       return `<div class="scell"><span>${esc(d.name)}</span></div>`;
     }).join('');
-    rows += `<div class="srow"><div class="swk">W${w}${deload.has(w) ? '<i>deload</i>' : ''}</div><div class="scells" style="grid-template-columns:repeat(${p.days.length},1fr)">${cells}</div></div>`;
+    const ph = P.phaseFor(p, w);
+    rows += `<div class="srow"><div class="swk">W${w}${deload.has(w) ? '<i>deload</i>' : ph ? `<i>${esc(ph.name)}</i>` : ''}</div><div class="scells" style="grid-template-columns:repeat(${p.days.length},1fr)">${cells}</div></div>`;
   }
   return `<p class="muted small">${st.done} done · ${st.skipped} skipped${st.total ? ` · ${st.total - st.done - st.skipped} to go` : ''}</p>${progBar(st)}<div class="sched">${rows}</div>`;
 }
@@ -756,11 +809,17 @@ function sheetProgEdit(st) {
         <div class="row3"><div><label class="lab">Sets</label>${f('sets', it.sets)}</div>
           <div><label class="lab">${it.rule === 'double' ? 'Reps from' : 'Reps'}</label>${f('reps', it.reps || '')}</div>
           ${it.rule === 'double' ? `<div><label class="lab">to</label>${f('repMax', it.repMax || '')}</div>` : '<div></div>'}</div>
-        ${weighted ? `<label class="lab">Progression</label><select data-bind="pitem" data-ii="${ii}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${it.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${weighted ? `<label class="lab">Prescription</label><select data-bind="pitem" data-ii="${ii}" data-f="mode">${[['weight', 'Weight, with progression'], ['pct', '% of training max'], ['rpe', 'RPE target (weight from your recent best)']].map(([k, l]) => `<option value="${k}" ${(it.mode || 'weight') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${it.mode === 'pct' ? `<div class="row3"><div><label class="lab">% of TM</label>${f('pct', it.pct || 75)}</div><div><label class="lab">Training max (${u})</label>${f('tmKg', it.tmKg ? W(it.tmKg) : '', 'decimal', 'auto')}</div><div></div></div>
+          <p class="muted small">Blank training max = 90% of your best recent estimated max. With progression on, the training max goes up each time you hit every rep.</p>` : ''}
+        ${it.mode === 'rpe' ? `<div class="row3"><div><label class="lab">Target RPE</label>${f('rpe', it.rpe || 8, 'decimal')}</div><div></div><div></div></div>` : ''}
+        ${it.mode !== 'rpe' ? `<label class="lab">Progression</label><select data-bind="pitem" data-ii="${ii}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${it.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${it.rule !== 'none' ? `<div class="row3"><div><label class="lab">Add (${u})</label>${f('inc', it.inc ? W(it.inc) : '', 'decimal', W(P.stepKg({ ...it, inc: 0 })))}</div>
           <div><label class="lab">Misses before reset</label>${f('failLimit', it.failLimit || '', 'numeric', 'never')}</div>
           <div><label class="lab">Reset by %</label>${f('deloadPct', it.failLimit ? Math.round((it.deloadPct ?? 0.1) * 100) : '', 'numeric', '10')}</div></div>` : ''}
-        <label class="lab">Starting weight (${u}) <span class="muted small">blank = what you last lifted</span></label>${f('startKg', it.startKg ? W(it.startKg) : '', 'decimal')}` : ''}
+        ${(it.mode || 'weight') === 'weight' ? `<label class="lab">Starting weight (${u}) <span class="muted small">blank = what you last lifted</span></label>${f('startKg', it.startKg ? W(it.startKg) : '', 'decimal')}` : ''}` : ''}
+        <label class="check"><input type="checkbox" data-bind="pitem" data-ii="${ii}" data-f="warmup" ${it.warmup ? 'checked' : ''}> Add warm-up sets automatically</label>` : ''}
+        <div class="row3"><div><label class="lab">Superset</label><input data-bind="pitem" data-ii="${ii}" data-f="group" value="${esc(it.group || '')}" placeholder="—" maxlength="2"></div><div class="span2 muted small sshelp">Give exercises the same letter (A, B…) to do them back to back.</div></div>
         <label class="lab">Note for this exercise <span class="muted small">shown while you log it</span></label>
         <textarea data-bind="pitem" data-ii="${ii}" data-f="note" rows="2" placeholder="e.g. 2-second pause, belt on last set">${esc(it.note || '')}</textarea>
         <div class="btns"><button data-act="pgmove" data-ii="${ii}" data-d="-1">${icon('up')}</button><button data-act="pgmove" data-ii="${ii}" data-d="1">${icon('down')}</button><button class="danger" data-act="pgdelitem" data-ii="${ii}">Remove</button></div>
@@ -774,6 +833,16 @@ function sheetProgEdit(st) {
       <div class="row3"><div><label class="lab">Weeks</label><input data-bind="pg" data-f="weeks" inputmode="numeric" value="${d.weeks || ''}" placeholder="repeat"></div>
         <div><label class="lab">Deload weeks</label><input data-bind="pg" data-f="deloadWeeks" value="${(d.deloadWeeks || []).join(', ')}" placeholder="e.g. 4, 8"></div>
         <div><label class="lab">Deload −%</label><input data-bind="pg" data-f="deloadPct" inputmode="numeric" value="${Math.round((d.deloadPct ?? 0.2) * 100)}"></div></div>
+      <h2>Phases <span class="muted small">optional</span></h2>
+      ${(d.phases || []).map((ph, pi) => `<div class="card phedit">
+        <div class="row2"><input data-bind="phase" data-pi="${pi}" data-f="name" value="${esc(ph.name || '')}" placeholder="e.g. Volume"><button class="chip ghost sm" data-act="pgdelphase" data-pi="${pi}">Remove</button></div>
+        <div class="row4"><div><label class="lab">From wk</label><input data-bind="phase" data-pi="${pi}" data-f="from" inputmode="numeric" value="${ph.from || ''}"></div>
+          <div><label class="lab">To wk</label><input data-bind="phase" data-pi="${pi}" data-f="to" inputmode="numeric" value="${ph.to || ''}"></div>
+          <div><label class="lab">Weight %</label><input data-bind="phase" data-pi="${pi}" data-f="intensity" inputmode="numeric" value="${Math.round((ph.intensity || 1) * 100)}"></div>
+          <div><label class="lab">Reps</label><input data-bind="phase" data-pi="${pi}" data-f="reps" inputmode="numeric" value="${ph.reps || ''}" placeholder="—"></div></div>
+      </div>`).join('')}
+      <button class="chip ghost" data-act="pgaddphase">+ Phase</button>
+      <p class="muted small">A phase scales the planned weights (e.g. 90% in a volume block) and can set the reps for its weeks.</p>
       <h2>Training days</h2>
       <div class="chips">${d.days.map((x, i) => `<button class="chip ${i === st.di ? 'on' : ''}" data-act="pgday" data-i="${i}">${esc(x.name || `Day ${i + 1}`)}</button>`).join('')}<button class="chip ghost" data-act="pgaddday">+ Day</button></div>
       <div class="card dayedit">
@@ -797,14 +866,21 @@ function sheetBody(st) {
   const show = (v) => (isW ? W(v) : C.num(v, 2));
   const u = isW ? unit() : m?.unit || '';
   const pts = [...recs].reverse().map((r) => ({ date: r.date, y: isW ? C.toUnit(r.value, unit()) : r.value }));
+  st.view ||= 'measure';
+  if (st.view === 'photos') return `${sheetHead('Body tracker')}
+    <div class="tabs"><button data-act="bodyview" data-v="measure">Measurements</button><button class="on">Photos</button></div>
+    <div class="scroll">${photoGrid(st)}</div>`;
+  const avg = pts.length >= 4 ? C.movingAverage(pts, 7) : [];
   return `${sheetHead('Body tracker')}
+    <div class="tabs"><button class="on">Measurements</button><button data-act="bodyview" data-v="photos">Photos</button></div>
     <div class="chips pad">${measures.map((x) => `<button class="chip ${x.id === st.mid ? 'on' : ''}" data-act="bodym" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="addmeasure">+ Measure</button></div>
     <div class="scroll">
       ${m ? `<div class="card entry">
         <label class="lab">${esc(m.name)}${u ? ` (${esc(u)})` : ''}</label>
         <div class="row2"><input id="b-val" inputmode="decimal" placeholder="${recs[0] ? show(recs[0].value) : ''}"><input id="b-date" type="date" value="${ui.date}"></div>
         <div class="btns"><button class="primary" data-act="savebody">Save</button>${!['bodyweight', 'bodyfat'].includes(m.id) ? '<button class="danger" data-act="delmeasure">Delete measure</button>' : ''}</div></div>
-        <div class="card chartcard">${lineChart(pts, { fmt: (v) => C.num(v, 1) })}<div class="readout" id="readout">Tap a point for its value</div></div>
+        <div class="card chartcard">${lineChart(pts, { fmt: (v) => C.num(v, 1), extra: avg.length ? [{ points: avg, color: '#f1f2f4', dash: true }] : [] })}<div class="readout" id="readout">${avg.length ? `Dashed line: 7-entry average · now ${C.num(avg[avg.length - 1].y, 1)} ${esc(u)}` : 'Tap a point for its value'}</div></div>
+        ${m.id === 'bodyweight' && S.settings.hcWeight ? `<button class="chip ghost" data-act="hcpull">Pull weights from Health Connect</button>` : ''}
         ${recs.map((r) => `<div class="card brow"><span>${shortDate(r.date)}</span><b>${show(r.value)} ${esc(u)}</b><button class="icon sm" data-act="delrec" data-id="${r.id}" aria-label="Delete">${icon('x')}</button></div>`).join('')}` : ''}
     </div>`;
 }
@@ -894,8 +970,14 @@ function sheetExport() {
 }
 
 // ---- settings
-function sheetSettings() {
+function sheetSettings(st) {
   const s = S.settings;
+  st.after = async (layer) => {
+    const el = $('#hc-status', layer);
+    if (!el) return;
+    const a = await hcAvailable();
+    el.textContent = a.available ? 'Health Connect is available. Connect once, then pick what to sync.' : `Not available: ${a.reason || 'install Health Connect from the Play Store'}`;
+  };
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `${sheetHead('Settings')}
     <div class="scroll form">
@@ -908,6 +990,14 @@ function sheetSettings() {
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}
       <label class="lab">Week starts on</label>${sel('st-week', [[0, 'Sunday'], [1, 'Monday']], s.weekStart)}
       <p class="muted small">Weights are stored in kilograms, so switching units never loses precision.</p>
+      <h2>Health Connect</h2>
+      <div id="hc-status" class="muted small">Checking…</div>
+      <button class="wide" data-act="hcconnect">Connect to Health Connect</button>
+      <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
+      <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
+      <h2>Claude</h2>
+      <label class="lab">API key <span class="muted small">for generating programs; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
+      <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">
     </div>`;
 }
 function sheetAbout(st) {
@@ -945,6 +1035,317 @@ function sheetDatePick() {
     <div class="scroll form"><input id="dp" type="date" value="${ui.date}"><div class="btns"><button class="primary" data-act="godate">Go</button><button data-act="today">Today</button></div></div>`;
 }
 
+// ---- weekly report
+function weekSummary(ws) {
+  const we = C.addDays(ws, 7);
+  const sets = S.data.sets.filter((s) => s.date >= ws && s.date < we);
+  const work = sets.filter(C.isWork);
+  const dates = [...new Set(work.map((s) => s.date))].sort();
+  let mins = 0;
+  for (const d of dates) {
+    const w = S.get('notes', 'w|' + d);
+    if (w?.start && w?.end) { mins += (w.end - w.start) / 60000; continue; }
+    const ats = sets.filter((s) => s.date === d && s.at > 1e12).map((s) => s.at);
+    if (ats.length > 1) mins += (Math.max(...ats) - Math.min(...ats)) / 60000 + 3;
+  }
+  const prs = [];
+  for (const exId of new Set(work.map((s) => s.exerciseId))) {
+    const p = prsFor(exId);
+    for (const s of work) if (s.exerciseId === exId && p.has(s.id)) prs.push(s);
+  }
+  const vol = work.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0);
+  const muscles = C.setsByCategory(S.data.sets, ex, ws, we);
+  const doneDates = [...new Set(S.data.sets.filter(C.isDone).filter((s) => s.date < we).map((s) => s.date))];
+  return { ws, we, dates, sets: work.length, mins: Math.round(mins), vol, prs, muscles, streak: C.weekStreak(doneDates, C.addDays(we, -1), S.settings.weekStart) };
+}
+function deltaTag(a, b, fmt = (x) => x) {
+  const d = a - b;
+  if (!b && !a) return '';
+  if (Math.abs(d) < 1e-9) return '<span class="muted small">same as the week before</span>';
+  return `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))} vs the week before</span>`;
+}
+function sheetReport(st) {
+  const cur = C.weekStartOf(today(), S.settings.weekStart);
+  st.ws ||= C.addDays(cur, -7);
+  const w = weekSummary(st.ws);
+  const prev = weekSummary(C.addDays(st.ws, -7));
+  const label = `${shortDate(w.ws)} – ${shortDate(C.addDays(w.we, -1))}`;
+  const muscles = [...w.muscles].map(([cid, n]) => [S.get('categories', cid), n]).filter(([c]) => c).sort((a, b) => b[1] - a[1]);
+  const byEx = new Map();
+  for (const s of S.data.sets) if (s.date >= w.ws && s.date < w.we && C.isWork(s)) byEx.set(s.exerciseId, (byEx.get(s.exerciseId) || 0) + (s.kg || 0) * (s.reps || 0));
+  const topLifts = [...byEx].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const kU = (v) => `${C.num(C.toUnit(v, unit()) / 1000, 1)}k ${unit()}`;
+  return `${sheetHead('Weekly report')}
+    <div class="weeknav"><button class="icon" data-act="repweek" data-d="-7">${icon('back')}</button><b>${st.ws === cur ? 'This week' : st.ws === C.addDays(cur, -7) ? 'Last week' : label}</b><button class="icon flip" data-act="repweek" data-d="7" ${st.ws >= cur ? 'disabled' : ''}>${icon('back')}</button></div>
+    <div class="scroll">
+      <p class="muted small center">${label}</p>
+      ${w.dates.length ? `
+      <div class="report">
+        <div class="rbig"><b>${w.dates.length}</b><span>workout${w.dates.length === 1 ? '' : 's'}</span>${deltaTag(w.dates.length, prev.dates.length)}</div>
+        <div class="rgrid">
+          <div><b>${w.mins ? `${Math.floor(w.mins / 60) ? Math.floor(w.mins / 60) + 'h ' : ''}${w.mins % 60}m` : '—'}</b><span>training time</span></div>
+          <div><b>${kU(w.vol)}</b><span>lifted</span>${deltaTag(w.vol, prev.vol, kU)}</div>
+          <div><b>${w.sets}</b><span>working sets</span></div>
+          <div><b>${w.streak}</b><span>week streak</span></div>
+        </div>
+      </div>
+      <h2>New PRs (${w.prs.length})</h2>
+      ${w.prs.length ? w.prs.slice(0, 12).map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}"><span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">No new PRs this week.</p>'}
+      <h2>Muscles trained</h2>
+      <div class="card mcard">${muscles.map(([c, n]) => `<div class="mrow"><span class="mname">${esc(c.name)}</span><div class="mbar"><i style="width:${(n / Math.max(...muscles.map((m) => m[1]))) * 100}%;background:${c.color}"></i></div><b>${n}</b><span class="mdiff muted">sets</span></div>`).join('') || '<p class="muted small">—</p>'}</div>
+      <h2>Most volume</h2>
+      ${topLifts.map(([id, v]) => `<div class="card brow" data-act="openex" data-id="${id}"><span>${esc(ex(id)?.name)}</span><b>${kU(v)}</b></div>`).join('')}
+      <h2>Workouts</h2>
+      ${w.dates.map((d) => { const n = S.get('notes', d); return `<div class="card brow" data-act="gotodate" data-date="${d}"><span>${dateLabel(d)}${dateLabel(d).includes(',') ? '' : ` · ${shortDate(d)}`}</span><b>${S.data.sets.filter((s) => s.date === d && C.isWork(s)).length} sets</b>${n ? `<span class="snote">${esc(n.text)}</span>` : ''}</div>`; }).join('')}
+      ` : `<div class="empty"><p class="muted">No workouts logged this week.</p></div>`}
+    </div>`;
+}
+
+// ---- progress photos
+function photoGrid(st) {
+  const photos = [...S.data.photos].sort((a, b) => (a.date < b.date ? 1 : -1));
+  st.pick ||= [];
+  return `<div class="photobar"><label class="filebtn primary sm">+ Add photo<input type="file" id="photo-file" accept="image/*" hidden></label>
+      <button class="chip" data-act="photocmp" ${st.pick.length < 2 ? 'disabled' : ''}>Compare ${st.pick.length ? `(${st.pick.length})` : ''}</button></div>
+    <p class="muted small">Tap up to 4 photos to compare them side by side. Photos stay on this phone (and in full backups).</p>
+    <div class="photogrid">${photos.map((p) => `<button class="ph ${st.pick.includes(p.id) ? 'on' : ''}" data-act="photopick" data-id="${p.id}"><img src="${p.data}" alt=""><span>${shortDate(p.date)}</span>${st.pick.includes(p.id) ? `<i>${st.pick.indexOf(p.id) + 1}</i>` : ''}</button>`).join('') || '<p class="muted">No photos yet.</p>'}</div>`;
+}
+function sheetPhotoCompare(st) {
+  const list = st.ids.map((id) => S.get('photos', id)).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : 1));
+  return `${sheetHead('Compare')}
+    <div class="scroll"><div class="cmpgrid n${list.length}">${list.map((p) => `<figure><img src="${p.data}" alt=""><figcaption>${shortDate(p.date)}<button class="icon sm" data-act="delphoto" data-id="${p.id}" aria-label="Delete photo">${icon('x')}</button></figcaption></figure>`).join('')}</div>
+    ${list.length > 1 ? `<p class="muted small center">${Math.round((C.parseIso(list[list.length - 1].date) - C.parseIso(list[0].date)) / 864e5)} days apart</p>` : ''}</div>`;
+}
+async function compressImage(file, max = 1280) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ---- strength score
+function bodyweightKg() {
+  const r = S.data.records.filter((x) => x.measureId === 'bodyweight').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  return r?.value || 0;
+}
+function scoreExercise(key) {
+  const mapped = S.settings.scoreMap?.[key];
+  if (mapped && ex(mapped)) return ex(mapped);
+  const L = C.SCORE_LIFTS[key];
+  const cands = S.data.exercises.filter((e) => L.match.test(e.name) && !L.avoid.test(e.name));
+  const count = (e) => S.data.sets.filter((s) => s.exerciseId === e.id && C.isWork(s)).length;
+  return cands.sort((a, b) => count(b) - count(a))[0] || null;
+}
+function liftBest(key, bw) {
+  const e = scoreExercise(key);
+  if (!e) return null;
+  const since = C.addDays(today(), -180);
+  let best = null;
+  for (const s of S.data.sets) {
+    if (s.exerciseId !== e.id || !C.isWork(s) || s.date < since || !(s.reps > 0)) continue;
+    // bodyweight pulls count your bodyweight plus anything added
+    const load = e.type === 'reps' ? bw + (s.kg || 0) : s.kg || 0;
+    const v = C.e1rm(load, s.reps);
+    if (!best || v > best.e1) best = { e1: v, set: s };
+  }
+  if (!best) return { e, e1: 0 };
+  const rowAdj = key === 'pull' && /row/i.test(e.name) ? 0.75 : 1;
+  return { e, e1: best.e1, set: best.set, score: C.liftScore(best.e1 / rowAdj, bw, key, S.settings.sex, S.settings.age), ratio: best.e1 / bw };
+}
+function sheetStrength(st) {
+  st.view ||= 'level';
+  const bw = bodyweightKg();
+  const keys = Object.keys(C.SCORE_LIFTS);
+  const res = Object.fromEntries(keys.map((k) => [k, bw ? liftBest(k, bw) : null]));
+  const scored = keys.filter((k) => res[k]?.score > 0);
+  const overall = scored.length ? Math.round(scored.reduce((a, k) => a + res[k].score, 0) / scored.length) : 0;
+  const profile = `<div class="card form profile">
+      <div class="row3"><div><label class="lab">Sex</label><select data-score="sex"><option value="m" ${S.settings.sex !== 'f' ? 'selected' : ''}>Male</option><option value="f" ${S.settings.sex === 'f' ? 'selected' : ''}>Female</option></select></div>
+      <div><label class="lab">Age</label><input data-score="age" inputmode="numeric" value="${S.settings.age || ''}" placeholder="—"></div>
+      <div><label class="lab">Body weight</label><button class="chip ghost bwbtn" data-act="open" data-sheet="body">${bw ? `${W(bw)} ${unit()}` : 'Add'}</button></div></div></div>`;
+  if (!bw) return `${sheetHead('Strength score')}<div class="scroll">${profile}<div class="empty"><p class="muted">Log your body weight in the Body tracker first; the score is relative to it.</p></div></div>`;
+  let body = '';
+  if (st.view === 'level') {
+    body = `<div class="scorebig"><b>${overall || '—'}</b><span>${overall ? C.scoreLevel(overall) : 'Log the main lifts to get a score'}</span><div class="scorebar"><i style="width:${overall}%"></i>${[30, 50, 70, 85].map((t) => `<em style="left:${t}%"></em>`).join('')}</div>
+      <div class="scorelabels"><span>Beginner</span><span>Novice</span><span>Intermediate</span><span>Advanced</span><span>Elite</span></div></div>
+      ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) : 'no matching exercise'}</span></div>
+        <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 6 months' : ''}</span></div></div>`; }).join('')}`;
+  } else if (st.view === 'max') {
+    body = `<table class="rmtable"><thead><tr><th>Lift</th><th>Best e1RM</th><th>× body weight</th></tr></thead><tbody>
+      ${keys.map((k) => { const r = res[k]; return `<tr ${r?.set ? `data-act="gotodate" data-date="${r.set.date}"` : ''}><td><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small block">${r?.e ? esc(r.e.name) : '—'}</span></td><td>${r?.e1 ? `${C.num(C.toUnit(r.e1, unit()), 1)} ${unit()}` : '—'}${r?.set ? `<span class="muted small block">${shortDate(r.set.date)}</span>` : ''}</td><td><b>${r?.ratio ? C.num(r.ratio, 2) + '×' : '—'}</b></td></tr>`; }).join('')}
+      </tbody></table><p class="muted small">Best estimated one-rep max from the last 6 months. Bodyweight pulls include your body weight.</p>`;
+  } else {
+    const weakest = scored.length > 1 ? scored.reduce((a, k) => (res[k].score < res[a].score ? k : a)) : null;
+    body = `<div class="card mcard">${keys.map((k) => { const sc = res[k]?.score || 0; const d = sc - overall; if (!sc) return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><span class="muted small">not logged</span><b>—</b><span></span></div>`; return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><div class="mbar center0"><i style="left:${d < 0 ? 50 + d / 2 : 50}%;width:${Math.abs(d) / 2}%;background:${d < 0 ? 'var(--bad)' : 'var(--ok)'}"></i><em style="left:50%"></em></div><b>${sc || '—'}</b><span class="mdiff ${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${sc ? (d > 0 ? '+' : '') + d : ''}</span></div>`; }).join('')}
+      <p class="muted small">Each lift against your overall score (${overall}). Bars to the left are lagging.</p></div>
+      ${weakest ? `<div class="card upnext"><span class="muted small">WEAK LINK</span><h3>${C.SCORE_LIFTS[weakest].label}</h3><p class="muted">Bringing it up to your average would lift your overall score the most.</p></div>` : ''}`;
+  }
+  return `${sheetHead('Strength score')}
+    <div class="tabs">${[['level', 'Level'], ['max', 'Max'], ['balance', 'Balance']].map(([k, l]) => `<button class="${st.view === k ? 'on' : ''}" data-act="scoreview" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="scroll">${profile}${body}
+      <h2>Which exercise counts</h2>
+      ${keys.map((k) => `<div class="maprow"><span>${C.SCORE_LIFTS[k].label}</span><select data-scoremap="${k}"><option value="">Auto${res[k]?.e && !S.settings.scoreMap?.[k] ? ` (${esc(res[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps' || e.type === 'reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
+      <p class="muted small">AFS Lift's own rough guide: each lift is scored against a bodyweight multiple a well-trained lifter of your sex and age would hit (that scores 75). It's for tracking yourself over time, not a ranking.</p>
+    </div>`;
+}
+
+// ---- program generator (Claude)
+const GEN_TOOL = {
+  name: 'create_program',
+  description: 'Return the complete training program.',
+  input_schema: {
+    type: 'object',
+    required: ['name', 'notes', 'weeks', 'days'],
+    properties: {
+      name: { type: 'string' },
+      notes: { type: 'string', description: 'Short overview: goal, how progression works, warm-up and what to do after a missed session.' },
+      weeks: { type: 'integer' },
+      deload_weeks: { type: 'array', items: { type: 'integer' } },
+      phases: { type: 'array', items: { type: 'object', required: ['name', 'from', 'to'], properties: { name: { type: 'string' }, from: { type: 'integer' }, to: { type: 'integer' }, intensity_pct: { type: 'number' }, reps: { type: 'integer' } } } },
+      days: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['name', 'items'],
+          properties: {
+            name: { type: 'string' },
+            notes: { type: 'string' },
+            items: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['exercise', 'category', 'type', 'sets', 'reps', 'prescription', 'progression'],
+                properties: {
+                  exercise: { type: 'string', description: 'Use the exact name from the library list when one fits.' },
+                  category: { type: 'string', description: 'Muscle group, e.g. Chest, Back, Legs, Shoulders, Biceps, Triceps, Core, Cardio' },
+                  type: { type: 'string', enum: ['weight_reps', 'reps', 'distance_time', 'time'] },
+                  sets: { type: 'integer' },
+                  reps: { type: 'integer', description: 'Reps per set (bottom of the range for rep-range progression).' },
+                  rep_max: { type: 'integer', description: 'Top of the range, only for rep-range progression.' },
+                  prescription: { type: 'string', enum: ['weight', 'pct', 'rpe'] },
+                  pct: { type: 'number', description: '% of training max when prescription is pct' },
+                  rpe: { type: 'number', description: 'Target RPE when prescription is rpe' },
+                  progression: { type: 'string', enum: ['linear', 'double', 'none'] },
+                  increment_kg: { type: 'number' },
+                  superset: { type: 'string', description: 'Same letter for exercises done back to back, else empty' },
+                  warmup: { type: 'boolean' },
+                  note: { type: 'string', description: 'One short coaching cue' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+function sheetGenerate(st) {
+  st.f ||= { goal: 'Strength', level: 'Intermediate', days: 4, minutes: 60, weeks: 8, equipment: ['Barbell', 'Dumbbells', 'Cable machine', 'Pull-up bar', 'Bench'], limits: '', extra: '' };
+  const f = st.f;
+  const eq = ['Barbell', 'Dumbbells', 'Kettlebells', 'Cable machine', 'Machines', 'Pull-up bar', 'Bench', 'Squat rack', 'Bands', 'Cardio machines'];
+  if (st.result) {
+    const r = st.result;
+    return `${sheetHead('Generated program')}
+      <div class="scroll"><h2>${esc(r.name)}</h2><p class="prognotes">${esc(r.notes || '')}</p>
+      <p class="muted small">${r.weeks} weeks · ${r.days.length} days a week${(r.deload_weeks || []).length ? ` · deload week ${r.deload_weeks.join(', ')}` : ''}${(r.phases || []).length ? ` · ${r.phases.map((p) => esc(p.name)).join(' → ')}` : ''}</p>
+      ${r.days.map((d) => `<section class="card pday"><h3>${esc(d.name)}</h3>${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
+        ${d.items.map((it) => `<div class="pitem"><div><b>${esc(it.exercise)}</b><span class="muted small">${it.prescription === 'pct' ? `${it.pct}% TM` : it.prescription === 'rpe' ? `RPE ${it.rpe}` : it.progression}${it.superset ? ` · superset ${esc(it.superset)}` : ''}${S.data.exercises.some((e) => e.name.toLowerCase() === it.exercise.toLowerCase()) ? '' : ' · new exercise'}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${it.sets}×${it.rep_max ? `${it.reps}–${it.rep_max}` : it.reps}</span></div>`).join('')}</section>`).join('')}
+      <div class="btns"><button class="primary" data-act="gensave">Save and edit</button><button data-act="genagain">Start over</button></div></div>`;
+  }
+  const sel = (k, opts) => `<select data-gen="${k}">${opts.map((o) => `<option ${f[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  return `${sheetHead('Generate a program')}
+    <div class="scroll form">
+      ${S.settings.apiKey ? '' : `<div class="card bad"><b>Needs your Claude API key</b><p>Add it in More → Settings. It stays on this phone and is only used when you tap Generate.</p></div>`}
+      <div class="row2"><div><label class="lab">Goal</label>${sel('goal', ['Strength', 'Muscle size', 'Strength and size', 'Powerlifting meet prep', 'General fitness', 'Athletic performance'])}</div>
+        <div><label class="lab">Experience</label>${sel('level', ['Beginner', 'Intermediate', 'Advanced'])}</div></div>
+      <div class="row3"><div><label class="lab">Days / week</label><input data-gen="days" inputmode="numeric" value="${f.days}"></div>
+        <div><label class="lab">Minutes</label><input data-gen="minutes" inputmode="numeric" value="${f.minutes}"></div>
+        <div><label class="lab">Weeks</label><input data-gen="weeks" inputmode="numeric" value="${f.weeks}"></div></div>
+      <label class="lab">Equipment</label>
+      <div class="chips">${eq.map((x) => `<button class="chip sm ${f.equipment.includes(x) ? 'on' : ''}" data-act="geneq" data-v="${x}">${x}</button>`).join('')}</div>
+      <label class="lab">Injuries or limits</label><textarea data-gen="limits" rows="2" placeholder="e.g. cranky left shoulder, no overhead pressing">${esc(f.limits)}</textarea>
+      <label class="lab">Anything else</label><textarea data-gen="extra" rows="2" placeholder="e.g. bring up my bench, keep deadlifts once a week">${esc(f.extra)}</textarea>
+      <button class="primary wide" data-act="generate" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Claude is writing your program…' : 'Generate with Claude'}</button>
+      ${st.error ? `<div class="card bad"><b>Couldn't generate</b><p>${esc(st.error)}</p></div>` : ''}
+      <p class="muted small">Sends these answers, your exercise list and your recent best lifts to Claude. You review the result before anything is saved.</p>
+    </div>`;
+}
+async function generateProgram(f) {
+  const best = [];
+  for (const e of S.data.exercises) {
+    const e1 = P.recentE1rm(e.id);
+    if (e1) best.push(`${e.name}: e1RM ${C.num(e1, 1)} kg`);
+  }
+  const prompt = `Design a training program for me in AFS Lift, my workout log app.
+
+Goal: ${f.goal}
+Experience: ${f.level}
+Days per week: ${f.days}
+Session length: about ${f.minutes} minutes
+Length: ${f.weeks} weeks
+Equipment: ${f.equipment.join(', ') || 'bodyweight only'}
+Injuries or limits: ${f.limits || 'none'}
+Other wishes: ${f.extra || 'none'}
+Body weight: ${bodyweightKg() ? C.num(bodyweightKg(), 1) + ' kg' : 'unknown'}
+
+Recent best lifts (estimated 1RM):
+${best.slice(0, 40).join('\n') || 'no history yet'}
+
+Exercises already in my library (reuse these names exactly when they fit):
+${S.data.exercises.map((e) => e.name).join(', ')}
+
+How the app works, so use its features properly:
+- prescription "weight" + progression "linear": add weight when all sets hit the reps; "double": rep range (reps..rep_max), add weight at the top of the range.
+- prescription "pct": % of a training max (90% of e1RM by default); with progression the training max rises after a fully completed session.
+- prescription "rpe": the app suggests a weight from the lifter's recent e1RM for that RPE.
+- Phases scale planned weights (intensity_pct, 100 = no change) and can set reps for their weeks. Deload weeks drop weights automatically.
+- Supersets: give exercises in the same day the same letter.
+Keep each session realistic for the time given. Call create_program with the full program.`;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 12000, tools: [GEN_TOOL], tool_choice: { type: 'tool', name: 'create_program' }, messages: [{ role: 'user', content: prompt }] }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j?.error?.message || `Claude API returned ${res.status}`);
+  const tool = (j.content || []).find((c) => c.type === 'tool_use');
+  if (!tool?.input?.days?.length) throw new Error('Claude did not return a program. Try again.');
+  return tool.input;
+}
+async function saveGenerated(r) {
+  const days = [];
+  for (const d of r.days) {
+    const items = [];
+    for (const it of d.items) {
+      let e = S.data.exercises.find((x) => x.name.toLowerCase() === String(it.exercise).toLowerCase());
+      if (!e) {
+        const c = await ensureCategory(it.category || 'Uncategorised');
+        e = { id: S.uid(), name: it.exercise, categoryId: c.id, type: it.type || 'weight_reps', notes: '', increment: 0, rest: 0, fav: false };
+        await S.put('exercises', e);
+      }
+      const item = P.newItem(e.id);
+      Object.assign(item, {
+        sets: Math.max(1, it.sets || 3), reps: it.reps || 0, repMax: it.rep_max || 0,
+        mode: e.type === 'weight_reps' ? it.prescription || 'weight' : 'weight', pct: it.pct || 75, rpe: it.rpe || 8,
+        rule: e.type === 'weight_reps' ? (it.progression === 'double' && !(it.rep_max > it.reps) ? 'linear' : it.progression || 'linear') : 'none',
+        inc: it.increment_kg > 0 ? it.increment_kg : 0, group: (it.superset || '').toUpperCase(), warmup: !!it.warmup, note: it.note || '',
+      });
+      items.push(item);
+    }
+    days.push({ id: S.uid(), name: d.name, notes: d.notes || '', items });
+  }
+  const p = { ...P.newProgram(), name: r.name, notes: r.notes || '', weeks: r.weeks || 0, deloadWeeks: r.deload_weeks || [], days,
+    phases: (r.phases || []).map((ph) => ({ name: ph.name, from: ph.from, to: ph.to, intensity: (ph.intensity_pct || 100) / 100, reps: ph.reps || 0 })) };
+  await S.put('programs', p);
+  return p;
+}
+
 // ---------------------------------------------------------------- actions
 const A = {};
 
@@ -979,6 +1380,32 @@ A.pick = (d) => {
     ed.draft.days[ed.di].items.push(item);
     ed.open = item.id;
     renderLayer();
+  } else if (st.purpose === 'superset') {
+    ui.stack.pop();
+    const xs = top();
+    if (d.id === xs.exId) return renderLayer();
+    const cur = P.supersets(xs.date);
+    const mine = cur.find((g) => g.includes(xs.exId));
+    const other = cur.find((g) => g.includes(d.id));
+    let groups = cur.filter((g) => g !== mine && g !== other);
+    groups.push([...new Set([...(mine || [xs.exId]), ...(other || [d.id])])]);
+    P.setSupersets(xs.date, groups).then(() => { toast(`Superset with ${ex(d.id)?.name}`); renderLayer(); });
+    return;
+  } else if (st.purpose === 'swap') {
+    ui.stack.pop();
+    const xs = top();
+    const tagged = setsOn(xs.date, xs.exId).find((s) => s.prog && s.run && !C.isDone(s));
+    const go = async (scope) => {
+      const n = await P.swapExercise(xs.date, xs.exId, d.id, scope);
+      xs.exId = d.id; xs.sel = null;
+      toast(n ? `Swapped ${n} planned set${n === 1 ? '' : 's'}${scope === 'rest' ? ' (and the rest of this program run)' : ''}` : 'Swapped');
+      renderLayer();
+    };
+    if (!setsOn(xs.date, xs.exId).some((s) => !C.isDone(s))) { xs.exId = d.id; return renderLayer(); }
+    if (!tagged) return go('once');
+    modal(`<p>Swap to <b>${esc(ex(d.id)?.name)}</b> for…</p><div class="btns col2"><button data-m="once">Just this workout</button><button class="primary" data-m="rest">Rest of this program run</button></div>`)
+      .then((c) => c && go(c));
+    return;
   } else if (st.purpose === 'progress') {
     ui.prog.exId = d.id; ui.prog.metric = null; pop();
   } else {
@@ -1023,7 +1450,7 @@ A.effort = (d, el) => {
 
 function readEntry(e) {
   const v = (id) => parseFloat($('#' + id)?.value) || 0;
-  const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim(), rpe: top().effort || 0 };
+  const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim(), rpe: top().effort || 0, kind: top().kind || undefined };
   if ($('#in-w')) vals.kg = C.fromUnit(v('in-w'), unit());
   if ($('#in-r')) vals.reps = Math.round(v('in-r'));
   if ($('#in-d')) vals.dist = C.toMetres(v('in-d'), dUnit());
@@ -1044,15 +1471,17 @@ A.saveset = async () => {
   const sel = st.sel && S.get('sets', st.sel);
   if (sel) set = { ...sel, ...vals, done: true };
   else {
-    const planned = setsOn(st.date, e.id).find((s) => !C.isDone(s));
+    const planned = setsOn(st.date, e.id).find((s) => !C.isDone(s) && (s.kind === 'warm') === (vals.kind === 'warm'));
     set = planned ? { ...planned, ...vals, done: true } : { id: S.uid(), date: st.date, exerciseId: e.id, ...vals, t: Date.now(), done: true };
   }
   const wasEdit = sel && C.isDone(sel);
+  if (!wasEdit) set.at = Date.now();
   await S.put('sets', set);
   st.sel = null;
   st.effort = undefined;
-  if (!wasEdit && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+  st.kind = undefined;
   toast(prsFor(e.id).has(set.id) ? 'New PR! Saved.' : wasEdit ? 'Updated' : 'Saved');
+  if (!wasEdit) afterSet(st, e, set);
   renderLayer();
 };
 A.delset = async () => {
@@ -1064,9 +1493,78 @@ A.delset = async () => {
 A.checkset = async (d) => {
   const s = S.get('sets', d.id);
   const e = ex(s.exerciseId);
-  if ((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
-  await S.put('sets', { ...s, done: true });
-  if (S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+  if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
+  await S.put('sets', { ...s, done: true, at: Date.now() });
+  if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(e.rest || S.settings.rest);
+  else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest); }
+  render();
+};
+
+// After a set: rest timer, or move to the next exercise in a superset (rest after the last one).
+function afterSet(st, e, set) {
+  const grp = P.supersetOf(st.date, e.id);
+  if (!grp) {
+    if (set.kind !== 'warm' && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+    return;
+  }
+  const i = grp.indexOf(e.id);
+  if (i < grp.length - 1) {
+    st.exId = grp[i + 1];
+    toast(`Superset → ${ex(grp[i + 1])?.name}`);
+  } else {
+    if (S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+    const firstLeft = setsOn(st.date, grp[0]).some((s) => !C.isDone(s));
+    if (firstLeft) st.exId = grp[0];
+  }
+  st.tab = 'track';
+}
+A.kind = (d, el) => {
+  top().kind = d.v;
+  el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v));
+};
+A.ssnext = () => {
+  const st = top();
+  const g = P.supersetOf(st.date, st.exId);
+  if (!g) return;
+  st.exId = g[(g.indexOf(st.exId) + 1) % g.length];
+  st.sel = null; st.effort = undefined; st.kind = undefined;
+  renderLayer();
+};
+A.addwarm = async () => {
+  const st = top();
+  const e = ex(st.exId);
+  const work = parseFloat($('#in-w')?.value) || 0;
+  const workKg = work ? C.fromUnit(work, unit()) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
+  const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const ramp = C.warmupSets(workKg, S.settings.bar || 20, step);
+  if (!ramp.length) return toast('Enter a working weight well above the bar first.');
+  const existing = setsOn(st.date, e.id);
+  const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
+  const tagged = existing.find((s) => s.prog);
+  const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
+  await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: st.date, exerciseId: e.id, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
+  toast(`${ramp.length} warm-up sets added`);
+  renderLayer();
+};
+A.sslink = () => push({ type: 'picker', purpose: 'superset' });
+A.swap = () => push({ type: 'picker', purpose: 'swap' });
+A.finish = async () => {
+  const date = ui.date;
+  const done = setsOn(date).filter(C.isDone);
+  const ats = done.map((s) => s.at).filter((t) => t > 1e12);
+  const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
+  const start = ats.length ? Math.min(...ats) - 120000 : 0;
+  const rec = { id: 'w|' + date, start, end, hc: false };
+  if (S.settings.hcWorkouts && start && end > start) {
+    const exNames = [...new Set(done.map((s) => ex(s.exerciseId)?.name).filter(Boolean))];
+    const prog = done.find((s) => s.prog) && S.get('programs', done.find((s) => s.prog).prog);
+    try {
+      await hcSaveWorkout({ start, end, title: prog ? `${prog.name}: ${prog.days[done.find((s) => s.prog).dy]?.name || 'Workout'}` : 'Strength training', notes: `${exNames.join(', ')} · ${done.length} sets` });
+      rec.hc = true;
+    } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+  }
+  await S.put('notes', rec);
+  toast('Workout finished');
   render();
 };
 A.usesuggest = (d) => {
@@ -1150,6 +1648,15 @@ A.pgdelday = async () => {
   renderLayer();
 };
 A.pgaddex = () => push({ type: 'picker', purpose: 'program' });
+A.pgaddphase = () => {
+  const d = top().draft;
+  d.phases ||= [];
+  const last = d.phases[d.phases.length - 1];
+  const from = last ? (last.to || last.from) + 1 : 1;
+  d.phases.push({ name: `Phase ${d.phases.length + 1}`, from, to: from + 3, intensity: 1, reps: 0 });
+  renderLayer();
+};
+A.pgdelphase = (d) => { top().draft.phases.splice(Number(d.pi), 1); renderLayer(); };
 A.pgopen = (d) => { const st = top(); st.open = st.open === d.id ? null : d.id; renderLayer(); };
 A.pgmove = (d) => {
   const st = top();
@@ -1244,8 +1751,68 @@ A.savebody = async () => {
   const value = m.unit === 'weight' ? C.fromUnit(v, unit()) : v;
   const existing = S.data.records.find((r) => r.measureId === m.id && r.date === date);
   await S.put('records', { id: existing?.id || S.uid(), measureId: m.id, date, value, note: '' });
+  if (m.id === 'bodyweight' && S.settings.hcWeight) hcSaveWeight(value, date).catch((e) => toast(`Health Connect: ${e.message || e}`));
   toast('Saved');
   renderLayer();
+};
+A.bodyview = (d) => { top().view = d.v; renderLayer(); };
+A.photopick = (d) => {
+  const st = top();
+  const i = st.pick.indexOf(d.id);
+  if (i >= 0) st.pick.splice(i, 1);
+  else if (st.pick.length < 4) st.pick.push(d.id);
+  else return toast('Compare up to 4 at a time.');
+  renderLayer();
+};
+A.photocmp = () => push({ type: 'photocmp', ids: [...top().pick] });
+A.delphoto = async (d) => {
+  if (!(await confirmBox('Delete this photo?', 'Delete', true))) return;
+  await S.del('photos', d.id);
+  const st = top();
+  st.ids = st.ids.filter((x) => x !== d.id);
+  const body = ui.stack.find((x) => x.type === 'body');
+  if (body?.pick) body.pick = body.pick.filter((x) => x !== d.id);
+  if (!st.ids.length) pop(); else renderLayer();
+};
+A.hcpull = async () => {
+  try {
+    const list = await hcReadWeights(365);
+    const byDate = new Map();
+    for (const w of list) byDate.set(C.isoDate(w.at), w.kg); // last reading of the day wins
+    const add = [...byDate].filter(([date]) => !S.data.records.some((r) => r.measureId === 'bodyweight' && r.date === date)).map(([date, kg]) => ({ id: 'hc' + date, measureId: 'bodyweight', date, value: kg, note: 'Health Connect' }));
+    await S.putMany('records', add);
+    toast(add.length ? `Added ${add.length} weigh-ins from Health Connect` : 'Nothing new in Health Connect');
+    renderLayer();
+  } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+};
+A.hcconnect = async () => {
+  const a = await hcAvailable();
+  if (!a.available) return toast(a.reason || 'Health Connect is not available');
+  try {
+    const r = await hcConnect();
+    await S.saveSettings({ hcWeight: r.weightRead || r.weightWrite, hcWorkouts: r.workouts });
+    toast(`Connected · weight ${r.weightWrite ? 'on' : 'off'} · workouts ${r.workouts ? 'on' : 'off'}`);
+    renderLayer();
+  } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+};
+A.repweek = (d) => { const st = top(); const cur = C.weekStartOf(today(), S.settings.weekStart); const n = C.addDays(st.ws, Number(d.d)); if (n <= cur) { st.ws = n; renderLayer(); } };
+A.scoreview = (d) => { top().view = d.v; renderLayer(); };
+A.geneq = (d, el) => { const f = top().f; const i = f.equipment.indexOf(d.v); if (i >= 0) f.equipment.splice(i, 1); else f.equipment.push(d.v); el.classList.toggle('on'); };
+A.generate = async () => {
+  const st = top();
+  if (!S.settings.apiKey) return toast('Add your Claude API key in Settings first.');
+  st.busy = true; st.error = '';
+  renderLayer();
+  try { st.result = await generateProgram(st.f); } catch (e) { st.error = e.message || String(e); }
+  st.busy = false;
+  if (top() === st) renderLayer();
+};
+A.genagain = () => { const st = top(); st.result = null; renderLayer(); };
+A.gensave = async () => {
+  const p = await saveGenerated(top().result);
+  ui.stack.pop();
+  push({ type: 'program', id: p.id });
+  toast('Saved. Check it over, then Start program.');
 };
 A.delrec = async (d) => { await S.del('records', d.id); renderLayer(); };
 A.addmeasure = async () => {
@@ -1308,6 +1875,11 @@ document.addEventListener('input', (ev) => {
     $('#pick-list').innerHTML = pickerList(st);
     return;
   }
+  if (el.dataset.gen && st?.f) {
+    const k = el.dataset.gen;
+    st.f[k] = ['days', 'minutes', 'weeks'].includes(k) ? parseInt(el.value, 10) || 0 : el.value;
+    return;
+  }
   if (el.dataset.bind && st) {
     const b = el.dataset.bind;
     if (b === 'name' || b === 'notes') st.draft[b] = el.value;
@@ -1324,6 +1896,14 @@ document.addEventListener('input', (ev) => {
       if (f === 'weeks') st.draft.weeks = Math.max(0, parseInt(el.value, 10) || 0);
       if (f === 'deloadWeeks') st.draft.deloadWeeks = el.value.split(/[,\s]+/).map(Number).filter((n) => n > 0);
       if (f === 'deloadPct') st.draft.deloadPct = Math.min(90, Math.max(0, parseFloat(el.value) || 0)) / 100;
+    } else if (b === 'phase') {
+      const ph = st.draft.phases[el.dataset.pi];
+      const f = el.dataset.f, v = el.value;
+      if (f === 'name') ph.name = v;
+      if (f === 'from') ph.from = Math.max(1, parseInt(v, 10) || 1);
+      if (f === 'to') ph.to = parseInt(v, 10) || 0;
+      if (f === 'intensity') ph.intensity = (parseFloat(v) || 100) / 100;
+      if (f === 'reps') ph.reps = parseInt(v, 10) || 0;
     } else if (b === 'pday') {
       st.draft.days[st.di][el.dataset.f] = el.value;
     } else if (b === 'pitem') {
@@ -1338,6 +1918,12 @@ document.addEventListener('input', (ev) => {
       if (f === 'deloadPct') it.deloadPct = (parseFloat(v) || 10) / 100;
       if (f === 'startKg') it.startKg = parseFloat(v) > 0 ? C.fromUnit(parseFloat(v), unit()) : 0;
       if (f === 'note') it.note = v;
+      if (f === 'pct') it.pct = Math.min(110, Math.max(30, parseFloat(v) || 75));
+      if (f === 'rpe') it.rpe = Math.min(10, Math.max(5, parseFloat(v) || 8));
+      if (f === 'tmKg') it.tmKg = parseFloat(v) > 0 ? C.fromUnit(parseFloat(v), unit()) : 0;
+      if (f === 'group') it.group = v.trim().toUpperCase();
+      if (f === 'warmup') it.warmup = el.checked;
+      if (f === 'mode') { it.mode = v; renderLayer(); }
       if (f === 'rule') { it.rule = v; if (v === 'double' && !(it.repMax > it.reps)) { it.reps = it.reps || 8; it.repMax = Math.max(it.reps + 4, 12); } renderLayer(); }
     } else if (b === 'pl') {
       st[el.dataset.f] = el.value;
@@ -1356,6 +1942,25 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
   if (el.name === 'imode') top().mode = el.value;
+  if (el.id === 'photo-file' && el.files[0]) {
+    const file = el.files[0];
+    el.value = '';
+    try {
+      const data = await compressImage(file);
+      await S.put('photos', { id: S.uid(), date: ui.date, data });
+      toast('Photo saved');
+      renderLayer();
+    } catch { toast("Couldn't read that image."); }
+  }
+  if (el.dataset.score) {
+    if (el.dataset.score === 'sex') await S.saveSettings({ sex: el.value });
+    if (el.dataset.score === 'age') await S.saveSettings({ age: parseInt(el.value, 10) || 0 });
+    renderLayer();
+  }
+  if (el.dataset.scoremap) {
+    await S.saveSettings({ scoreMap: { ...(S.settings.scoreMap || {}), [el.dataset.scoremap]: el.value } });
+    renderLayer();
+  }
   if (el.id === 'ex-note') {
     const st = top();
     const id = `${st.date}|${st.exId}`;
@@ -1402,6 +2007,10 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;
+    if (el.id === 'st-hcw') patch.hcWeight = el.checked;
+    if (el.id === 'st-hcx') patch.hcWorkouts = el.checked;
+    if (el.id === 'st-key') patch.apiKey = el.value.trim();
+    if (el.id === 'st-model') patch.model = el.value.trim() || 'claude-sonnet-5-5';
     if (el.id === 'st-plates') {
       const list = el.value.split(/[,\s]+/).map(Number).filter((n) => n > 0);
       patch.plates = { ...s.plates, [oldUnit]: list };

@@ -3,10 +3,10 @@ import { parseIso } from './calc.js';
 
 const W = 340, H = 190, PL = 40, PR = 12, PT = 14, PB = 26;
 
-export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)' } = {}) {
+export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)', extra = [] } = {}) {
   if (!points.length) return `<div class="chart-empty">Nothing logged in this range yet.</div>`;
   const xs = points.map((p) => parseIso(p.date).getTime());
-  const ys = points.map((p) => p.y);
+  const ys = [...points, ...extra.flatMap((e) => e.points)].map((p) => p.y);
   let x0 = Math.min(...xs), x1 = Math.max(...xs);
   if (x0 === x1) { x0 -= 864e5 * 3; x1 += 864e5 * 3; }
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -25,6 +25,10 @@ export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 
   const xl = `<text x="${PL}" y="${H - 6}" class="xlab" text-anchor="start">${fmtDate(x0)}</text><text x="${W - PR}" y="${H - 6}" class="xlab" text-anchor="end">${fmtDate(x1)}</text>`;
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
   const area = `${path}L${X(xs[xs.length - 1]).toFixed(1)},${H - PB}L${X(xs[0]).toFixed(1)},${H - PB}Z`;
+  const extras = extra.map((e) => {
+    const d = e.points.map((p, i) => `${i ? 'L' : 'M'}${X(parseIso(p.date).getTime()).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+    return `<path d="${d}" fill="none" stroke="${e.color || 'var(--fg)'}" stroke-width="2" ${e.dash ? 'stroke-dasharray="5 4"' : ''} opacity=".9"/>`;
+  }).join('');
   const dots = points.length <= 80
     ? points.map((p, i) => `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="4" class="dot" data-act="chartpt" data-tip="${p.date}|${fmt(p.y)}"/>`).join('')
     : '';
@@ -32,6 +36,6 @@ export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 
     ${grid}${xl}
     <path d="${area}" fill="${color}" opacity=".12"/>
     <path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-    ${dots}
+    ${extras}${dots}
   </svg>`;
 }

@@ -115,7 +115,7 @@ export function markPRs(sets) {
   const prs = new Set();
   const frontier = []; // [kg, reps] pairs not dominated by any other
   let bestReps = 0;
-  const sorted = sets.filter(isDone).sort(setOrder);
+  const sorted = sets.filter(isWork).sort(setOrder);
   for (const s of sorted) {
     if (s.kg > 0 && s.reps > 0) {
       const dominated = frontier.some(([k, r]) => k >= s.kg - 1e-6 && r >= s.reps);
@@ -140,7 +140,7 @@ export function markPRs(sets) {
 // Best weight lifted for at least N reps, for N = 1..maxReps.
 export function repMaxes(sets, maxReps = 12) {
   const out = [];
-  const done = sets.filter((s) => isDone(s) && s.kg > 0 && s.reps > 0);
+  const done = sets.filter((s) => isWork(s) && s.kg > 0 && s.reps > 0);
   for (let n = 1; n <= maxReps; n++) {
     let best = null;
     for (const s of done) {
@@ -179,7 +179,7 @@ export const METRICS_BY_TYPE = {
 export function series(sets, metric, sinceIso) {
   const by = new Map();
   for (const s of sets) {
-    if (!isDone(s) || (sinceIso && s.date < sinceIso)) continue;
+    if (!isWork(s) || (sinceIso && s.date < sinceIso)) continue;
     if (!by.has(s.date)) by.set(s.date, []);
     by.get(s.date).push(s);
   }
@@ -307,7 +307,7 @@ export function defaultStepKg(unit) {
 
 // How one session of a program exercise went. `item` = {sets, reps, repMax, rule}.
 export function sessionOutcome(item, sets) {
-  const done = sets.filter((s) => isDone(s) && s.reps > 0);
+  const done = sets.filter((s) => isWork(s) && s.reps > 0);
   if (!done.length) return null;
   const kg = Math.max(...done.map((s) => s.kg || 0));
   const work = done.filter((s) => (s.kg || 0) >= kg - 1e-6);
@@ -320,7 +320,7 @@ export function sessionOutcome(item, sets) {
 // Replays a program exercise's sessions (oldest first) to get the next target.
 // sessions: [{deload:bool, sets:[...]}]. Returns {kg, reps, fails, last}
 // last: 'start' | 'hit' | 'miss' | 'deload' (failure deload) | 'same' (rule none) | 'reps' (double, chasing reps)
-export function progress(item, sessions, startKg, stepKg) {
+export function progress(item, sessions, startKg, stepKg, opts = {}) {
   let kg = startKg || 0;
   let reps = item.reps || 0;
   let fails = 0;
@@ -330,7 +330,7 @@ export function progress(item, sessions, startKg, stepKg) {
     if (s.deload) continue; // deload weeks don't move the working weight
     const o = sessionOutcome(item, s.sets);
     if (!o) continue;
-    if (o.kg > 0) kg = o.kg; // follow what was actually lifted
+    if (o.kg > 0 && opts.follow !== false) kg = o.kg; // follow what was actually lifted (not for % of training max)
     if (item.rule === 'none') { reps = item.reps; last = 'same'; continue; }
     if (o.hit) {
       kg += inc;
@@ -360,7 +360,7 @@ export function progress(item, sessions, startKg, stepKg) {
 
 // Suggestion when logging outside a program, from the most recent session.
 export function suggestFree(lastSets, stepKg) {
-  const done = lastSets.filter((s) => isDone(s) && s.kg > 0 && s.reps > 0).sort(setOrder);
+  const done = lastSets.filter((s) => isWork(s) && s.kg > 0 && s.reps > 0).sort(setOrder);
   if (!done.length) return null;
   const kg = Math.max(...done.map((s) => s.kg));
   const work = done.filter((s) => s.kg >= kg - 1e-6);
@@ -400,10 +400,69 @@ export function weekStreak(dates, todayIso, weekStart = 0) {
 export function setsByCategory(sets, exById, from, to) {
   const m = new Map();
   for (const s of sets) {
-    if (s.date < from || s.date >= to || !isDone(s) || !(s.reps > 0)) continue;
+    if (s.date < from || s.date >= to || !isWork(s) || !(s.reps > 0)) continue;
     const e = exById(s.exerciseId);
     if (!e) continue;
     m.set(e.categoryId, (m.get(e.categoryId) || 0) + 1);
   }
   return m;
+}
+
+// ---------- set kinds ----------
+// kind: undefined/'work' (normal), 'warm' (warm-up), 'drop' (drop set). Warm-ups never count toward stats.
+export const isWork = (s) => isDone(s) && s.kind !== 'warm';
+
+// Warm-up ramp toward a working weight. Returns [{kg, reps}] (no sets when the work weight is near the bar).
+export function warmupSets(workKg, barKg, stepKg) {
+  if (!(workKg > barKg * 1.25)) return [];
+  const out = [{ kg: barKg, reps: 10 }];
+  for (const [pct, reps] of [[0.4, 5], [0.6, 3], [0.8, 2]]) {
+    const kg = Math.max(barKg, roundToStep(workKg * pct, stepKg));
+    if (kg > out[out.length - 1].kg + 1e-6 && kg < workKg - 1e-6) out.push({ kg, reps });
+  }
+  return out;
+}
+
+// ---------- prescriptions ----------
+// Fraction of 1RM for `reps` at a given RPE (reps in reserve folded in, Epley-based).
+export function pctFor(reps, rpe = 10) {
+  const total = reps + Math.max(0, 10 - rpe);
+  return total <= 1 ? 1 : 1 / (1 + total / 30);
+}
+
+// ---------- body ----------
+export function movingAverage(points, n = 7) {
+  return points.map((p, i) => {
+    const win = points.slice(Math.max(0, i - n + 1), i + 1);
+    return { date: p.date, y: win.reduce((a, q) => a + q.y, 0) / win.length };
+  });
+}
+
+// ---------- strength score (AFS Lift's own model; a rough guide, not a standard) ----------
+// Reference bodyweight ratios for a solidly trained adult. Hitting the reference scores 75;
+// the curve flattens toward 100 so elite lifts don't blow past it.
+export const SCORE_LIFTS = {
+  squat: { label: 'Squat', ref: { m: 1.75, f: 1.25 }, match: /squat/i, avoid: /split|goblet|jump|sissy/i },
+  deadlift: { label: 'Deadlift', ref: { m: 2.0, f: 1.45 }, match: /deadlift/i, avoid: /romanian|rdl|stiff|single/i },
+  hpress: { label: 'Bench press', ref: { m: 1.25, f: 0.8 }, match: /bench press/i, avoid: /close|incline|decline|dumbbell/i },
+  vpress: { label: 'Overhead press', ref: { m: 0.8, f: 0.5 }, match: /overhead press|military press|shoulder press/i, avoid: /dumbbell|seated|machine/i },
+  pull: { label: 'Pull', ref: { m: 1.35, f: 0.95 }, match: /pull-?up|chin-?up|barbell row/i, avoid: /assisted|band/i },
+};
+export function ageFactor(age) {
+  if (!(age > 0)) return 1;
+  if (age < 18) return 0.85;
+  if (age <= 40) return 1;
+  return Math.max(0.65, 1 - 0.01 * (age - 40));
+}
+export function liftScore(e1rmKg, bodyKg, liftKey, sex = 'm', age = 0) {
+  if (!(e1rmKg > 0) || !(bodyKg > 0)) return 0;
+  const ref = SCORE_LIFTS[liftKey].ref[sex === 'f' ? 'f' : 'm'] * ageFactor(age);
+  return Math.round(100 * (1 - Math.exp(-Math.LN2 * 2 * (e1rmKg / bodyKg) / ref)));
+}
+export function scoreLevel(score) {
+  if (score >= 85) return 'Elite';
+  if (score >= 70) return 'Advanced';
+  if (score >= 50) return 'Intermediate';
+  if (score >= 30) return 'Novice';
+  return 'Beginner';
 }

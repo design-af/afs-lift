@@ -67,3 +67,49 @@ export async function cancelRestEnd() {
   if (!isNative) return;
   await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
 }
+
+// ---------- Health Connect ----------
+// Body weight: @capgo/capacitor-health (read + write). Workouts: the app's own WorkoutHealth plugin (write).
+import { registerPlugin } from '@capacitor/core';
+const WorkoutHealth = registerPlugin('WorkoutHealth');
+let healthMod = null;
+async function health() {
+  if (!healthMod) healthMod = (await import('@capgo/capacitor-health')).Health;
+  return healthMod;
+}
+
+export async function hcAvailable() {
+  if (!isNative) return { available: false, reason: 'Health Connect works in the Android app, not the browser.' };
+  try {
+    const r = await (await health()).isAvailable();
+    return { available: !!r.available, reason: r.reason || '' };
+  } catch (e) {
+    return { available: false, reason: e.message || String(e) };
+  }
+}
+
+export async function hcConnect() {
+  const H = await health();
+  await H.requestAuthorization({ read: ['weight'], write: ['weight'] });
+  let workouts = false;
+  try { workouts = (await WorkoutHealth.requestPermission()).granted; } catch {}
+  const st = await H.checkAuthorization({ read: ['weight'], write: ['weight'] });
+  return { weightRead: (st.readAuthorized || []).includes('weight'), weightWrite: (st.writeAuthorized || []).includes('weight'), workouts };
+}
+
+const noonIso = (date) => new Date(`${date}T12:00:00`).toISOString();
+
+export async function hcSaveWeight(kg, date) {
+  await (await health()).saveSample({ dataType: 'weight', value: kg, unit: 'kilogram', startDate: noonIso(date), endDate: noonIso(date) });
+}
+
+export async function hcReadWeights(days = 365) {
+  const end = new Date();
+  const start = new Date(end.getTime() - days * 864e5);
+  const r = await (await health()).readSamples({ dataType: 'weight', startDate: start.toISOString(), endDate: end.toISOString(), limit: 2000 });
+  return (r.samples || []).map((s) => ({ kg: s.value, at: new Date(s.startDate), source: s.sourceName || s.sourceId || '' }));
+}
+
+export async function hcSaveWorkout({ start, end, title, notes }) {
+  await WorkoutHealth.saveWorkout({ start, end, title, notes });
+}
