@@ -65,4 +65,37 @@ t('own CSV export layout', () => {
 });
 t('argb colour', () => assert.equal(C.argbToHex(-16776961), '#0000ff'));
 
+t('linear progression', () => {
+  const item = { sets: 3, reps: 5, rule: 'linear', inc: 2.5, failLimit: 3, deloadPct: 0.1 };
+  const sess = (kg, reps) => ({ deload: false, sets: reps.map((r) => ({ kg, reps: r })) });
+  assert.equal(C.progress(item, [], 100, 2.5).kg, 100);
+  let r = C.progress(item, [sess(100, [5, 5, 5])], 100, 2.5);
+  assert.equal(r.kg, 102.5); assert.equal(r.last, 'hit');
+  r = C.progress(item, [sess(100, [5, 5, 5]), sess(102.5, [5, 5, 4])], 100, 2.5);
+  assert.equal(r.kg, 102.5); assert.equal(r.fails, 1);
+  r = C.progress(item, [sess(102.5, [5, 4, 4]), sess(102.5, [5, 5, 3]), sess(102.5, [4, 4, 4])], 100, 2.5);
+  assert.equal(r.last, 'deload'); assert.equal(r.kg, 92.5);
+  r = C.progress(item, [{ deload: true, sets: [{ kg: 90, reps: 5 }] }], 100, 2.5);
+  assert.equal(r.kg, 100);
+  assert.equal(C.progress(item, [], 12, 2.5).kg, 12); // start weight is never rounded
+});
+t('double progression', () => {
+  const item = { sets: 3, reps: 8, repMax: 12, rule: 'double', inc: 2.5 };
+  const sess = (kg, reps) => ({ sets: reps.map((r) => ({ kg, reps: r })) });
+  let r = C.progress(item, [sess(20, [9, 9, 8])], 20, 2.5);
+  assert.equal(r.kg, 20); assert.equal(r.reps, 9);
+  r = C.progress({ ...item, failLimit: 2 }, [sess(20, [8, 8, 8]), sess(20, [9, 9, 9]), sess(20, [10, 10, 10])], 20, 2.5);
+  assert.equal(r.kg, 20); assert.equal(r.reps, 11); assert.equal(r.fails, 0);
+  r = C.progress({ ...item, failLimit: 2 }, [sess(20, [9, 9, 9]), sess(20, [8, 8, 7]), sess(20, [8, 7, 7])], 20, 2.5);
+  assert.equal(r.last, 'deload');
+  r = C.progress(item, [sess(20, [12, 12, 12])], 20, 2.5);
+  assert.equal(r.kg, 22.5); assert.equal(r.reps, 8);
+});
+t('free suggestion', () => {
+  const s = C.suggestFree([{ kg: 100, reps: 5, t: 1 }, { kg: 100, reps: 5, t: 2 }, { kg: 100, reps: 5, t: 3 }], 2.5);
+  assert.equal(s.kg, 102.5); assert.ok(s.up);
+  const m = C.suggestFree([{ kg: 100, reps: 5, t: 1 }, { kg: 100, reps: 3, t: 2 }], 2.5);
+  assert.equal(m.kg, 100); assert.ok(!m.up);
+});
+
 console.log(`core checks passed (${n})`);

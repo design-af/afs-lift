@@ -293,3 +293,77 @@ export function argbToHex(c) {
   const v = (Number(c) >>> 0) & 0xffffff;
   return '#' + v.toString(16).padStart(6, '0');
 }
+
+// ---------- progression ----------
+export function roundToStep(kg, stepKg) {
+  if (!(stepKg > 0)) return kg;
+  return Math.round(kg / stepKg + 1e-9) * stepKg;
+}
+export function defaultStepKg(unit) {
+  return unit === 'lb' ? 5 * KG_PER_LB : 2.5;
+}
+
+// How one session of a program exercise went. `item` = {sets, reps, repMax, rule}.
+export function sessionOutcome(item, sets) {
+  const done = sets.filter((s) => isDone(s) && s.reps > 0);
+  if (!done.length) return null;
+  const kg = Math.max(...done.map((s) => s.kg || 0));
+  const work = done.filter((s) => (s.kg || 0) >= kg - 1e-6);
+  const target = item.rule === 'double' && item.repMax > item.reps ? item.repMax : item.reps;
+  const minReps = Math.min(...work.map((s) => s.reps));
+  const hit = work.length >= (item.sets || 1) && minReps >= target;
+  return { hit, kg, reps: minReps, count: work.length };
+}
+
+// Replays a program exercise's sessions (oldest first) to get the next target.
+// sessions: [{deload:bool, sets:[...]}]. Returns {kg, reps, fails, last}
+// last: 'start' | 'hit' | 'miss' | 'deload' (failure deload) | 'same' (rule none) | 'reps' (double, chasing reps)
+export function progress(item, sessions, startKg, stepKg) {
+  let kg = startKg || 0;
+  let reps = item.reps || 0;
+  let fails = 0;
+  let last = 'start';
+  const inc = item.inc > 0 ? item.inc : stepKg;
+  for (const s of sessions) {
+    if (s.deload) continue; // deload weeks don't move the working weight
+    const o = sessionOutcome(item, s.sets);
+    if (!o) continue;
+    if (o.kg > 0) kg = o.kg; // follow what was actually lifted
+    if (item.rule === 'none') { reps = item.reps; last = 'same'; continue; }
+    if (o.hit) {
+      kg += inc;
+      reps = item.reps;
+      fails = 0;
+      last = 'hit';
+    } else {
+      if (item.rule === 'double' && o.count >= (item.sets || 1) && o.reps >= reps) {
+        // Below the top of the range but at or above the current rep goal: that's progress, not a miss.
+        reps = Math.min(Math.max(o.reps + 1, item.reps), item.repMax || item.reps);
+        fails = 0;
+        last = 'reps';
+        continue;
+      }
+      fails++;
+      last = 'miss';
+      if (item.failLimit > 0 && fails >= item.failLimit) {
+        kg = roundToStep(kg * (1 - (item.deloadPct ?? 0.1)), inc);
+        reps = item.reps;
+        fails = 0;
+        last = 'deload';
+      }
+    }
+  }
+  return { kg, reps, fails, last };
+}
+
+// Suggestion when logging outside a program, from the most recent session.
+export function suggestFree(lastSets, stepKg) {
+  const done = lastSets.filter((s) => isDone(s) && s.kg > 0 && s.reps > 0).sort(setOrder);
+  if (!done.length) return null;
+  const kg = Math.max(...done.map((s) => s.kg));
+  const work = done.filter((s) => s.kg >= kg - 1e-6);
+  const firstReps = work[0].reps;
+  const held = work.every((s) => s.reps >= firstReps);
+  if (held && work.length >= 2) return { kg: kg + stepKg, reps: firstReps, up: true, from: { kg, reps: firstReps, sets: work.length } };
+  return { kg, reps: firstReps + (held ? 1 : 0), up: false, from: { kg, reps: Math.min(...work.map((s) => s.reps)), sets: work.length } };
+}

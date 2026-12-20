@@ -3,7 +3,7 @@
 
 const DB_NAME = 'afs-lift';
 const DB_VERSION = 1;
-export const COLLECTIONS = ['categories', 'exercises', 'sets', 'routines', 'measures', 'records', 'notes'];
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes'];
 
 export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));

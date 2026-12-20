@@ -86,7 +86,7 @@ export async function importFitNotesBackup(buffer, mode) {
     throw new Error("This doesn't look like a FitNotes backup.");
   }
 
-  if (mode === 'replace') await S.clear(['sets', 'notes', 'routines', 'records']);
+  if (mode === 'replace') await S.clear(['sets', 'notes', 'programs', 'records']);
 
   // Categories and exercises, matched to existing ones by name.
   const catMap = new Map();
@@ -136,24 +136,29 @@ export async function importFitNotesBackup(buffer, mode) {
   const newNotes = notes.filter((n) => !S.get('notes', n.id));
   await S.putMany('notes', notes);
 
-  // Routines (sections are flattened in order)
-  const routines = [];
+  // Routines become programs; each routine section becomes a program day.
+  const programs = [];
   for (const r of rows('SELECT * FROM Routine')) {
-    const items = [];
+    const days = [];
     const sections = rows(`SELECT * FROM RoutineSection WHERE routine_id=${Number(r._id)} ORDER BY sort_order`);
     for (const sec of sections) {
+      const items = [];
       for (const rse of rows(`SELECT * FROM RoutineSectionExercise WHERE routine_section_id=${Number(sec._id)} ORDER BY sort_order`)) {
         const exerciseId = exMap.get(rse.exercise_id);
         if (!exerciseId) continue;
-        const planned = rows(`SELECT * FROM RoutineSectionExerciseSet WHERE routine_section_exercise_id=${Number(rse._id)} ORDER BY sort_order`)
-          .map((p) => ({ kg: Number(p.metric_weight) || 0, reps: Number(p.reps) || 0, dist: (Number(p.distance) || 0) * distScale, secs: Number(p.duration_seconds) || 0 }));
-        items.push({ exerciseId, sets: planned.length ? planned : [{ kg: 0, reps: 0, dist: 0, secs: 0 }] });
+        const planned = rows(`SELECT * FROM RoutineSectionExerciseSet WHERE routine_section_exercise_id=${Number(rse._id)} ORDER BY sort_order`);
+        const exType = S.get('exercises', exerciseId)?.type;
+        items.push({
+          id: 'fni' + rse._id, exerciseId, sets: Math.max(1, planned.length || 3), reps: Number(planned[0]?.reps) || (exType === 'weight_reps' ? 5 : 0), repMax: 0,
+          rule: exType === 'weight_reps' ? 'linear' : 'none', inc: 0, failLimit: 3, deloadPct: 0.1, startKg: 0, note: '',
+        });
       }
+      days.push({ id: 'fnd' + sec._id, name: sec.name || `Day ${days.length + 1}`, notes: '', items });
     }
-    routines.push({ id: 'fnr' + r._id, name: r.name, notes: r.notes || '', items });
+    programs.push({ id: 'fnr' + r._id, name: r.name, notes: r.notes || '', weeks: 0, deloadWeeks: [], deloadPct: 0.2, days: days.length ? days : [{ id: S.uid(), name: 'Day 1', notes: '', items: [] }], run: null, history: [] });
   }
-  const newRoutines = routines.filter((r) => !S.get('routines', r.id));
-  await S.putMany('routines', newRoutines);
+  const newRoutines = programs.filter((r) => !S.get('programs', r.id));
+  await S.putMany('programs', newRoutines);
 
   // Body weight, body fat and custom measurements
   const records = [];
