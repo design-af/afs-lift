@@ -78,10 +78,14 @@ export function phaseFor(p, wk) {
 }
 
 // Best estimated 1RM from recent work sets (for % and RPE prescriptions).
-export function recentE1rm(exerciseId, beforeDate, days = 120) {
+// With targetReps, sets done near that rep count are preferred: strength at 5 reps doesn't map cleanly to 15,
+// especially on cables and machines. Falls back to all sets when there's nothing nearby.
+export function recentE1rm(exerciseId, beforeDate, days = 120, targetReps = 0) {
   const since = C.addDays(beforeDate || C.isoDate(new Date()), -days);
+  const sets = S.data.sets.filter((s) => s.exerciseId === exerciseId && C.isWork(s) && s.kg > 0 && s.reps > 0 && s.date >= since && (!beforeDate || s.date <= beforeDate));
+  const near = targetReps > 0 ? sets.filter((s) => Math.abs(s.reps - targetReps) <= Math.max(3, targetReps * 0.25)) : [];
   let best = 0;
-  for (const s of S.data.sets) if (s.exerciseId === exerciseId && C.isWork(s) && s.date >= since && (!beforeDate || s.date <= beforeDate)) best = Math.max(best, C.e1rmAt(s.kg, s.reps, s.rpe));
+  for (const s of near.length ? near : sets) best = Math.max(best, C.e1rmAt(s.kg, s.reps, s.rpe));
   return best;
 }
 
@@ -261,12 +265,13 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
     if (isDeload) kg = C.roundToStep(kg * (1 - (p.deloadPct ?? 0.2)), step);
     return { ...r, kg, reps, deload: !!isDeload, phase };
   };
-  const e1 = recentE1rm(exId);
+  const e1 = b.mode === 'pct' ? recentE1rm(exId) : recentE1rm(exId, undefined, 120, reps0);
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
   if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
 
   // this block's history: current run first, then earlier runs of the same program
-  const mine = S.data.sets.filter((s) => s.prog === p.id && s.exerciseId === exId && inBlock(s, b) && C.isDone(s));
+  const allowed = new Set([exId, ...(item.carry || [])]);
+  const mine = S.data.sets.filter((s) => s.prog === p.id && allowed.has(s.exerciseId) && inBlock(s, b) && (C.isDone(s) || s.skipped) && (!item.historyFrom || s.date >= item.historyFrom));
   const groups = new Map();
   for (const s of mine) {
     const k = s.run + '|' + s.wk + '|' + s.dy;
@@ -328,4 +333,68 @@ export async function refreshRelative(set) {
   }
   if (changed.length) await S.putMany('sets', changed);
   return changed.length;
+}
+
+// ---------- the slot's own history ----------
+// Last session of this program slot (item, optionally block) before a date, across runs of the program.
+export function lastSlotSession(progId, itemId, beforeDate, blockId) {
+  const sets = S.data.sets.filter((s) => s.prog === progId && s.item === itemId && C.isDone(s) && s.date < beforeDate && (!blockId || (s.block || s.item) === blockId));
+  if (!sets.length) return null;
+  const date = sets.reduce((a, s) => (s.date > a ? s.date : a), '');
+  return { date, sets: sets.filter((s) => s.date === date).sort(C.setOrder), wk: sets.find((s) => s.date === date).wk };
+}
+
+// ---------- changing the plan ----------
+// scope: 'week' (this week only), 'rest' (this week and later), 'all' (every week, and the base for new runs)
+export function patchBlock(p, itemId, blockId, patch, wk, scope) {
+  const item = findItem(p, itemId);
+  if (!item) return;
+  if (!item.blocks?.length) item.blocks = blocksOf(item).map((x) => ({ ...x }));
+  const b = item.blocks.find((x) => x.id === blockId) || item.blocks[0];
+  if (scope === 'all' || !wk) {
+    Object.assign(b, patch);
+    if (b.byWeek) for (const k of Object.keys(b.byWeek)) { for (const f of Object.keys(patch)) delete b.byWeek[k][f]; if (!Object.keys(b.byWeek[k]).length) delete b.byWeek[k]; }
+  } else {
+    const last = p.weeks > 0 ? p.weeks : wk + 52;
+    const weeks = scope === 'week' ? [wk] : Array.from({ length: last - wk + 1 }, (_, i) => wk + i);
+    b.byWeek ||= {};
+    for (const w of weeks) b.byWeek[w] = { ...(b.byWeek[w] || {}), ...patch };
+    if (scope === 'rest' && !(p.weeks > 0)) Object.assign(b, patch); // repeating programs: "from now on" is the base
+  }
+  Object.assign(item, { sets: item.blocks[0].sets, reps: item.blocks[0].reps, repMax: item.blocks[0].repMax, rule: item.blocks[0].rule });
+}
+
+// Replace an item's exercise in the program. carry = keep this slot's progression (close variant).
+export function replaceInProgram(p, itemId, toExId, wk, carry) {
+  const item = findItem(p, itemId);
+  if (!item) return;
+  const from = itemAt(item, wk).exerciseId;
+  item.exerciseId = toExId;
+  if (item.byWeek) for (const k of Object.keys(item.byWeek)) if (Number(k) >= (wk || 1)) delete item.byWeek[k].exerciseId;
+  if (carry) item.carry = [...new Set([...(item.carry || []), from])];
+  else { item.carry = []; item.historyFrom = C.isoDate(new Date()); }
+  if (p.run?.swaps?.[itemId]) delete p.run.swaps[itemId];
+}
+
+// Re-plan today's unfinished sets of a session after the plan changed; logged sets stay as they are.
+export async function refreshSession(p, wk, dy, date) {
+  const existing = S.data.sets.filter((s) => s.run === p.run?.id && s.wk === wk && s.dy === dy && s.date === date);
+  if (!existing.length) return 0;
+  const drop = existing.filter((s) => !C.isDone(s) && !s.skipped && s.kind !== 'warm');
+  await S.delMany('sets', drop.map((s) => s.id));
+  const out = [];
+  const base = Date.now();
+  itemsFor(p, dy, wk).forEach((item0, ii) => {
+    const item = itemAt(item0, wk);
+    const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
+    const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
+    plannedBlocks(p, item0, wk, date).forEach((pl, bi) => {
+      const have = existing.filter((s) => s.item === item.id && (s.block || s.item) === pl.block.id && (C.isDone(s) || s.skipped) && !s.extra).length;
+      for (let i = have; i < (pl.block.sets || 1); i++) {
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + bi * 10 + i, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+      }
+    });
+  });
+  await S.putMany('sets', out);
+  return out.length;
 }

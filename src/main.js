@@ -162,8 +162,8 @@ function viewLog() {
     return `<section class="card excard" data-act="openex" data-id="${exId}" style="--cat:${cat(e).color}">
       <h3>${esc(e?.name || 'Deleted exercise')}${prog ? `<span class="progtag">${esc(prog.name)} · W${tagged.wk}</span>` : ''}</h3>
       ${exNote ? `<p class="exnote">${esc(exNote.text)}</p>` : ''}
-      ${list.map((s) => `<div class="setrow ${C.isDone(s) ? '' : 'planned'}" ${C.isDone(s) ? '' : `data-act="checkset" data-id="${s.id}"`}>
-        ${C.isDone(s) ? '' : `<span class="tick">${icon('check')}</span>`}
+      ${list.map((s) => `<div class="setrow ${C.isDone(s) ? '' : s.skipped ? 'skipped' : 'planned'}" ${C.isDone(s) || s.skipped ? '' : `data-act="checkset" data-id="${s.id}"`}>
+        ${C.isDone(s) ? '' : s.skipped ? '<span class="muted small">skipped</span>' : `<span class="tick">${icon('check')}</span>`}
         <span>${fmtSet(s, e)}</span>
         ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}
         ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}
@@ -449,6 +449,7 @@ const SHEETS = {
   note: sheetNote,
   datepick: sheetDatePick,
   progimport: sheetProgImport,
+  adjust: sheetAdjust,
   report: sheetReport,
   photocmp: sheetPhotoCompare,
   strength: sheetStrength,
@@ -542,15 +543,19 @@ function entryForm(st, e) {
   return `<div class="entry">${fields}
     <input id="in-note" class="notein" placeholder="Note (optional)" value="${esc(sel?.note || '')}">
     <div class="btns">${sel
-      ? `<button class="primary" data-act="saveset">${isPlanned ? 'Log it' : 'Update'}</button><button data-act="delset" class="danger">Delete</button><button data-act="unsel">Cancel</button>`
+      ? sel.skipped && !C.isDone(sel) ? `<button class="primary" data-act="unskip">Un-skip</button><button data-act="unsel">Cancel</button>`
+        : `<button class="primary" data-act="saveset">${isPlanned ? 'Log it' : 'Update'}</button>${isPlanned && sel.prog ? '<button data-act="skipset">Skip</button>' : ''}<button data-act="delset" class="danger">Delete</button><button data-act="unsel">Cancel</button>`
       : `<button class="primary" data-act="saveset">Save set</button><button data-act="clearset">Clear</button>`}</div></div>`;
 }
 
 function trackTab(st, e) {
   const list = setsOn(st.date, e.id);
   const prs = prsFor(e.id);
-  const prevDate = (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < st.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();
-  const prev = prevDate ? setsOn(prevDate, e.id).filter(C.isDone) : [];
+  const tagged0 = list.find((s) => s.prog && s.item);
+  const slot = tagged0 ? P.lastSlotSession(tagged0.prog, tagged0.item, st.date) : null;
+  const prevDate = slot ? slot.date : (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < st.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();
+  const prev = slot ? slot.sets.filter((s) => s.exerciseId === e.id || true) : prevDate ? setsOn(prevDate, e.id).filter(C.isDone) : [];
+  const prevLabel = slot ? `Last time in this slot · ${shortDate(slot.date)}${slot.wk ? ` (W${slot.wk})` : ''}` : tagged0 ? `First time in this slot · last done any day: ${prevDate ? shortDate(prevDate) : '—'}` : `Last time · ${prevDate ? shortDate(prevDate) : ''}`;
   const exNote = S.get('notes', `${st.date}|${e.id}`);
   const grp = P.supersetOf(st.date, e.id);
   const ssBanner = grp ? `<div class="ssbanner"><span>Superset: ${grp.map((id) => (id === e.id ? `<b>${esc(ex(id)?.name)}</b>` : esc(ex(id)?.name))).join(' → ')}</span>
@@ -560,15 +565,16 @@ function trackTab(st, e) {
   return `${programBanner(st, e, list)}${ssBanner}${suggestionChip(st, e, list, prev)}${entryForm(st, e)}
     <div class="toolrow">${e.type === 'weight_reps' ? `<button class="chip ghost sm" data-act="addwarm">+ Warm-ups</button>` : ''}
       <button class="chip ghost sm" data-act="sslink">${grp ? 'Edit superset' : 'Superset with…'}</button>
-      <button class="chip ghost sm" data-act="swap">Swap exercise</button></div>
+      <button class="chip ghost sm" data-act="swap">Swap exercise</button>
+      ${tagged0 ? `<button class="chip ghost sm" data-act="adjust">Adjust plan…</button>` : ''}</div>
     ${e.notes ? `<p class="exnotes">${esc(e.notes)}</p>` : ''}
     <label class="lab">Note for this exercise today</label>
     <textarea id="ex-note" rows="2" placeholder="How it felt, form cues, what to change next time">${esc(exNote?.text || '')}</textarea>
-    <ol class="sets">${list.map((s, i) => { const bk = blockOf(s); const prevBk = i ? blockOf(list[i - 1]) : null; return (bk && bk.id !== prevBk?.id ? `<li class="setsub">${esc(bk.name)}</li>` : '') + `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : 'planned'}" data-act="selset" data-id="${s.id}">
+    <ol class="sets">${list.map((s, i) => { const bk = blockOf(s); const prevBk = i ? blockOf(list[i - 1]) : null; return (bk && bk.id !== prevBk?.id ? `<li class="setsub">${esc(bk.name)}</li>` : '') + `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : s.skipped ? 'skipped' : 'planned'}" data-act="selset" data-id="${s.id}">
       <span class="n ${s.kind || ''}">${label(s)}</span><span class="v">${fmtSet(s, e)}</span>
-      ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}${!C.isDone(s) ? '<span class="muted small">planned</span>' : ''}
+      ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}${s.skipped && !C.isDone(s) ? '<span class="muted small">skipped</span>' : !C.isDone(s) ? '<span class="muted small">planned</span>' : ''}${s.extra ? '<span class="muted small">extra</span>' : ''}${s.adjusted ? '<span class="muted small">today only</span>' : ''}
       ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</li>`; }).join('')}</ol>
-    ${prev.length ? `<div class="lasttime"><span class="muted small">Last time · ${shortDate(prevDate)}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}
+    ${prev.length ? `<div class="lasttime"><span class="muted small">${prevLabel}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}
     ${formBlock(e)}`;
 }
 
@@ -880,7 +886,8 @@ function progStats(p) {
 const BLOCK_MODES = [['progress', 'Last time, then progression'], ['rpe', 'RPE target, from your max'], ['pct', '% of training max'], ['relative', '% of another block today']];
 function blockEditor(it, ii) {
   const u = unit();
-  const blocks = P.blocksOf(it);
+  const ew = top()?.ew || 0;
+  const blocks = P.blocksOf(it).map((b) => P.blockAt(b, ew));
   return `<div class="blocks">${blocks.map((b, bi) => {
     const f = (k, v, mode = 'numeric', ph = '') => `<input data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="${k}" inputmode="${mode}" value="${v}" placeholder="${ph}">`;
     const others = blocks.filter((x) => x.id !== b.id);
@@ -950,6 +957,13 @@ function sheetProgEdit(st) {
       </div>`).join('')}
       <button class="chip ghost" data-act="pgaddphase">+ Phase</button>
       <p class="muted small">A phase scales the planned weights (e.g. 90% in a volume block) and can set the reps for its weeks.</p>
+      ${(() => {
+        const nW = d.weeks > 0 ? d.weeks : 0;
+        const varied = d.days.some((x) => x.items.some((it) => it.byWeek && Object.keys(it.byWeek).length || (it.blocks || []).some((b) => b.byWeek && Object.keys(b.byWeek).length) || it.weeks));
+        if (!nW || (!varied && !st.ew)) return nW ? `<p class="muted small">Every week uses the same plan. <button class="chip ghost sm" data-act="pgweek" data-w="1">Edit week by week</button></p>` : '';
+        return `<h2>Editing</h2><div class="chips weekchips"><button class="chip sm ${!st.ew ? 'on' : ''}" data-act="pgweek" data-w="0">All weeks</button>${Array.from({ length: nW }, (_, i) => `<button class="chip sm ${st.ew === i + 1 ? 'on' : ''}" data-act="pgweek" data-w="${i + 1}">W${i + 1}${d.weekLabels?.[i + 1] ? '·' : ''}</button>`).join('')}</div>
+          ${st.ew ? `<div class="chips"><span class="muted small">Changes apply to</span><button class="chip sm ${st.escope === 'week' ? 'on' : ''}" data-act="pgscope" data-v="week">Week ${st.ew} only</button><button class="chip sm ${(st.escope || 'rest') === 'rest' ? 'on' : ''}" data-act="pgscope" data-v="rest">Week ${st.ew} and later</button></div>` : '<p class="muted small">Edits here change every week (and clear week-specific values for that field).</p>'}`;
+      })()}
       <h2>Training days</h2>
       <div class="chips">${d.days.map((x, i) => `<button class="chip ${i === st.di ? 'on' : ''}" data-act="pgday" data-i="${i}">${esc(x.name || `Day ${i + 1}`)}</button>`).join('')}<button class="chip ghost" data-act="pgaddday">+ Day</button></div>
       <div class="card dayedit">
@@ -957,7 +971,7 @@ function sheetProgEdit(st) {
         <label class="lab">Day notes</label><input data-bind="pday" data-f="notes" value="${esc(day.notes || '')}" placeholder="Optional">
         ${d.days.length > 1 ? `<button class="chip ghost" data-act="pgdelday">Remove this day</button>` : ''}
       </div>
-      ${day.items.map(itemRow).join('')}
+      ${day.items.map((it, ii) => (st.ew && !P.activeIn(it, st.ew) ? `<p class="muted small">${esc(ex(it.exerciseId)?.name || '')} · not in week ${st.ew}</p>` : itemRow(it, ii))).join('')}
       <button class="wide" data-act="pgaddex">+ Add exercise to ${esc(day.name || 'this day')}</button>
       <div class="btns"><button class="primary" data-act="saveprog">Save program</button></div>
     </div>`;
@@ -1047,6 +1061,31 @@ function sheetLibrary() {
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
         ${S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<button class="pickrow" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}`).join('')}
       <button class="wide" data-act="newcat">+ New category</button>
+    </div>`;
+}
+
+// ---- adjust the plan from inside a workout: today only, or written back into the program
+function sheetAdjust(st) {
+  const p = S.get('programs', st.prog);
+  const item = p && P.findItem(p, st.item);
+  if (!item) return sheetHead('Adjust plan') + '<p class="pad">This program item no longer exists.</p>';
+  const plans = P.plannedBlocks(p, item, st.wk, st.date);
+  st.vals ||= Object.fromEntries(plans.map((pl) => [pl.block.id, { sets: pl.block.sets, reps: pl.block.reps, repMax: pl.block.repMax || 0, rpe: pl.block.rpe || 0, pct: pl.block.pct || 0, mode: pl.block.mode }]));
+  const scopes = [['today', 'Today only', "This workout. Progression treats it as a one-off: no step up or down."],
+    ['week', `Week ${st.wk} only`, 'Every session of this slot in this week of the program.'],
+    ['rest', 'From now on', `Week ${st.wk} and every later week, and today's remaining sets.`],
+    ['all', 'All weeks', 'The whole program, including past weeks for future runs.']];
+  const f = (bid, k, v, mode = 'numeric', ph = '') => `<input data-bind="adj" data-b="${bid}" data-f="${k}" inputmode="${mode}" value="${v || ''}" placeholder="${ph}">`;
+  return `${sheetHead(`Adjust · ${esc(ex(st.exId)?.name || '')}`)}
+    <div class="scroll form">
+      ${plans.map((pl) => { const v = st.vals[pl.block.id]; return `<div class="blockedit"><b>${esc(pl.block.name)}</b>
+        <div class="row4"><div><label class="lab">Sets</label>${f(pl.block.id, 'sets', v.sets)}</div>
+          <div><label class="lab">Reps</label>${f(pl.block.id, 'reps', v.reps)}</div>
+          <div><label class="lab">to</label>${f(pl.block.id, 'repMax', v.repMax, 'numeric', '—')}</div>
+          <div><label class="lab">${v.mode === 'pct' ? '% 1RM' : 'RPE'}</label>${v.mode === 'pct' ? f(pl.block.id, 'pct', v.pct, 'decimal') : f(pl.block.id, 'rpe', v.rpe, 'decimal', '—')}</div></div></div>`; }).join('')}
+      <label class="lab">Apply to</label>
+      <div class="scopes">${scopes.map(([k, l, d]) => `<button class="scope ${st.scope === k ? 'on' : ''}" data-act="adjscope" data-v="${k}"><b>${l}</b><span class="muted small">${d}</span></button>`).join('')}</div>
+      <button class="primary wide" data-act="adjapply">Apply</button>
     </div>`;
 }
 
@@ -1547,8 +1586,23 @@ A.pick = (d) => {
     };
     if (!setsOn(xs.date, xs.exId).some((s) => !C.isDone(s))) { xs.exId = d.id; return renderLayer(); }
     if (!tagged) return go('once');
-    modal(`<p>Swap to <b>${esc(ex(d.id)?.name)}</b> for…</p><div class="btns col2"><button data-m="once">Just this workout</button><button class="primary" data-m="rest">Rest of this program run</button></div>`)
-      .then((c) => c && go(c));
+    const from = ex(xs.exId), to = ex(d.id);
+    const close = from && to && (from.categoryId === to.categoryId) && (X.norm(from.name).split(' ').filter((w) => X.norm(to.name).split(' ').includes(w)).length >= 1);
+    modal(`<p>Swap to <b>${esc(to?.name)}</b> for…</p><div class="btns col2">
+      <button data-m="once">Just this workout</button><button data-m="rest">The rest of this run</button>
+      <button class="${close ? 'primary' : ''}" data-m="keep">Replace in program · keep progression<span class="muted small block">${close ? 'Close variant: your weights carry over' : 'Weights carry over from ' + esc(from?.name || '')}</span></button>
+      <button class="${close ? '' : 'primary'}" data-m="fresh">Replace in program · start fresh<span class="muted small block">Weights from your max on ${esc(to?.name || '')}</span></button></div>`)
+      .then(async (c) => {
+        if (!c) return;
+        if (c === 'once' || c === 'rest') return go(c);
+        const p = structuredClone(S.get('programs', tagged.prog));
+        P.replaceInProgram(p, tagged.item, d.id, tagged.wk, c === 'keep');
+        await S.put('programs', p);
+        await P.refreshSession(S.get('programs', p.id), tagged.wk, tagged.dy, xs.date);
+        xs.exId = d.id; xs.sel = null;
+        toast(`Replaced in the program${c === 'keep' ? ', progression kept' : ''}`);
+        renderLayer();
+      });
     return;
   } else if (st.purpose === 'progress') {
     ui.prog.exId = d.id; ui.prog.metric = null; pop();
@@ -1615,8 +1669,12 @@ A.saveset = async () => {
   const sel = st.sel && S.get('sets', st.sel);
   if (sel) set = { ...sel, ...vals, done: true };
   else {
-    const planned = setsOn(st.date, e.id).find((s) => !C.isDone(s) && (s.kind === 'warm') === (vals.kind === 'warm'));
-    set = planned ? { ...planned, ...vals, done: true } : { id: S.uid(), date: st.date, exerciseId: e.id, ...vals, t: Date.now(), done: true };
+    const todays = setsOn(st.date, e.id);
+    const planned = todays.find((s) => !C.isDone(s) && !s.skipped && (s.kind === 'warm') === (vals.kind === 'warm'));
+    const tag = [...todays].reverse().find((s) => s.prog && s.item);
+    set = planned ? { ...planned, ...vals, done: true }
+      : { id: S.uid(), date: st.date, exerciseId: e.id, ...vals, t: Date.now(), done: true,
+          ...(tag ? { prog: tag.prog, run: tag.run, wk: tag.wk, dy: tag.dy, item: tag.item, block: tag.block, extra: true } : {}) };
   }
   const wasEdit = sel && C.isDone(sel);
   if (!wasEdit) set.at = Date.now();
@@ -1628,6 +1686,28 @@ A.saveset = async () => {
   await P.refreshRelative(set);
   if (!wasEdit) afterSet(st, e, set);
   renderLayer();
+};
+A.skipset = async () => {
+  const st = top();
+  const s = S.get('sets', st.sel);
+  await S.put('sets', { ...s, skipped: true });
+  st.sel = null;
+  toast("Skipped. It won't count as a miss.");
+  renderLayer();
+};
+A.unskip = async () => {
+  const st = top();
+  const s = S.get('sets', st.sel);
+  const { skipped, ...rest } = s;
+  void skipped;
+  await S.put('sets', rest);
+  st.sel = null;
+  renderLayer();
+};
+A.adjust = () => {
+  const st = top();
+  const tagged = setsOn(st.date, st.exId).find((s) => s.prog && s.item);
+  push({ type: 'adjust', date: st.date, exId: st.exId, prog: tagged.prog, item: tagged.item, wk: tagged.wk, dy: tagged.dy, scope: 'today', vals: null });
 };
 A.delset = async () => {
   const st = top();
@@ -1778,6 +1858,47 @@ A.doprogimport = async () => {
     toast(`Imported ${program.name}${createdExercises.length ? ` · ${createdExercises.length} new exercises` : ''}`);
   } catch (e) { st.err = e.message || String(e); renderLayer(); }
 };
+A.adjscope = (d) => { top().scope = d.v; renderLayer(); };
+A.adjapply = async () => {
+  const st = top();
+  const p = structuredClone(S.get('programs', st.prog));
+  const item = P.findItem(p, st.item);
+  const plans = P.plannedBlocks(p, item, st.wk, st.date);
+  if (st.scope === 'today') {
+    // rewrite today's unlogged sets for this item; mark the session as adjusted (neutral for progression)
+    const todays = S.data.sets.filter((s) => s.date === st.date && s.item === st.item && s.run === p.run?.id && s.kind !== 'warm');
+    const del = [], put = [];
+    for (const pl of plans) {
+      const v = st.vals[pl.block.id];
+      const mine = todays.filter((s) => (s.block || s.item) === pl.block.id && !s.extra);
+      const done = mine.filter((s) => C.isDone(s));
+      const open = mine.filter((s) => !C.isDone(s)).sort(C.setOrder);
+      const reps = v.reps || pl.reps;
+      for (const s of done) put.push({ ...s, adjusted: true });
+      const wantOpen = Math.max(0, (v.sets || 1) - done.length);
+      open.slice(wantOpen).forEach((s) => del.push(s.id));
+      open.slice(0, wantOpen).forEach((s) => put.push({ ...s, reps, rpeTarget: v.rpe || s.rpeTarget, adjusted: true }));
+      const proto = open[0] || mine[0];
+      for (let i = open.length; i < wantOpen; i++) put.push({ ...proto, id: S.uid() + 'a' + i, reps, done: false, skipped: undefined, at: undefined, t: (proto?.t || Date.now()) + 50 + i, rpeTarget: v.rpe || proto?.rpeTarget || 0, adjusted: true });
+    }
+    await S.delMany('sets', del);
+    await S.putMany('sets', put);
+    toast('Changed for today only');
+  } else {
+    for (const pl of plans) {
+      const v = st.vals[pl.block.id];
+      const patch = { sets: v.sets, reps: v.reps, repMax: v.repMax > v.reps ? v.repMax : 0 };
+      if (v.mode === 'pct') patch.pct = v.pct; else patch.rpe = v.rpe;
+      if (patch.repMax) patch.rule = 'double';
+      P.patchBlock(p, st.item, pl.baseBlock.id, patch, st.wk, st.scope);
+    }
+    await S.put('programs', p);
+    const n = await P.refreshSession(S.get('programs', p.id), st.wk, st.dy, st.date);
+    toast(st.scope === 'week' ? `Week ${st.wk} updated` : st.scope === 'rest' ? 'Program updated from now on' : 'Program updated for all weeks');
+    void n;
+  }
+  pop();
+};
 A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
 A.openurl = (d) => installUpdate(d.url);
 A.picknew = async (d) => {
@@ -1837,6 +1958,8 @@ A.pgdelblock = (d) => {
   if (it.blocks.length === 1 && it.blocks[0].mode === 'relative') it.blocks[0].mode = 'progress';
   renderLayer();
 };
+A.pgweek = (d) => { const st = top(); st.ew = Number(d.w) || 0; st.escope ||= 'rest'; renderLayer(); };
+A.pgscope = (d) => { top().escope = d.v; renderLayer(); };
 A.pgaddphase = () => {
   const d = top().draft;
   d.phases ||= [];
@@ -1863,9 +1986,17 @@ A.saveprog = async () => {
   if (!d.days.some((x) => x.items.length)) return toast('Add at least one exercise.');
   d.days = d.days.filter((x) => x.items.length || d.days.length === 1);
   await S.put('programs', { ...d, name: d.name.trim() });
+  // re-plan an in-progress workout of this program so it reflects the edit
+  const saved = S.get('programs', d.id);
+  let refreshed = 0;
+  if (saved.run && !saved.run.ended) {
+    const nx = P.status(saved).next;
+    if (nx?.pending) refreshed = await P.refreshSession(saved, nx.wk, nx.dy, nx.pending.date);
+  }
   ui.stack.pop();
   if (!st.id) push({ type: 'program', id: d.id });
   else render();
+  if (refreshed) toast("Today's remaining sets updated");
 };
 A.delprog = async (d) => {
   if (!(await confirmBox('Delete this program? Workouts you logged with it stay in your log.', 'Delete', true))) return;
@@ -2070,6 +2201,7 @@ document.addEventListener('input', (ev) => {
     return;
   }
   if (el.id === 'pi-text' && st?.type === 'progimport') { st.text = el.value; return; }
+  if (el.dataset.bind === 'adj' && st?.vals) { st.vals[el.dataset.b][el.dataset.f] = parseFloat(el.value) || 0; return; }
   if (el.dataset.gen && st?.f) {
     const k = el.dataset.gen;
     st.f[k] = ['days', 'minutes', 'weeks'].includes(k) ? parseInt(el.value, 10) || 0 : el.value;
@@ -2094,32 +2226,36 @@ document.addEventListener('input', (ev) => {
     } else if (b === 'pblock') {
       const it = st.draft.days[st.di].items[el.dataset.ii];
       if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));
-      const blk = it.blocks[el.dataset.bi];
+      const blk0 = it.blocks[el.dataset.bi];
+      const blk = P.blockAt(blk0, st.ew || 0);
       const f = el.dataset.f, v = el.value;
       const numf = parseFloat(v);
-      if (f === 'name') blk.name = v;
-      if (f === 'sets') blk.sets = Math.max(1, parseInt(v, 10) || 1);
-      if (f === 'reps') blk.reps = parseInt(v, 10) || 0;
-      if (f === 'repMax') blk.repMax = parseInt(v, 10) || 0;
-      if (f === 'rpe') blk.rpe = numf > 0 ? Math.min(10, Math.max(5, numf)) : 0;
-      if (f === 'kind') blk.kind = v;
-      if (f === 'relPct') blk.relPct = numf > 0 ? numf : 80;
-      if (f === 'relKg') blk.relKg = Number.isFinite(numf) ? C.fromUnit(numf, unit()) : 0;
-      if (f === 'ref') blk.ref = v;
-      if (f === 'pct') blk.pct = Math.min(110, Math.max(30, numf || 75));
-      if (f === 'tmKg') blk.tmKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
-      if (f === 'inc') blk.inc = numf > 0 ? C.fromUnit(numf, unit()) : 0;
-      if (f === 'failLimit') blk.failLimit = parseInt(v, 10) || 0;
-      if (f === 'deloadPct') blk.deloadPct = (numf || 10) / 100;
-      if (f === 'startKg') blk.startKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      const patch = {};
+      if (f === 'name') patch.name = v;
+      if (f === 'sets') patch.sets = Math.max(1, parseInt(v, 10) || 1);
+      if (f === 'reps') patch.reps = parseInt(v, 10) || 0;
+      if (f === 'repMax') patch.repMax = parseInt(v, 10) || 0;
+      if (f === 'rpe') patch.rpe = numf > 0 ? Math.min(10, Math.max(5, numf)) : 0;
+      if (f === 'kind') patch.kind = v;
+      if (f === 'relPct') patch.relPct = numf > 0 ? numf : 80;
+      if (f === 'relKg') patch.relKg = Number.isFinite(numf) ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'ref') patch.ref = v;
+      if (f === 'pct') patch.pct = Math.min(110, Math.max(30, numf || 75));
+      if (f === 'tmKg') patch.tmKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'inc') patch.inc = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'failLimit') patch.failLimit = parseInt(v, 10) || 0;
+      if (f === 'deloadPct') patch.deloadPct = (numf || 10) / 100;
+      if (f === 'startKg') patch.startKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
       if (f === 'mode' || f === 'rule') {
-        blk[f] = v;
-        if (f === 'rule' && v === 'double' && !(blk.repMax > blk.reps)) { blk.reps = blk.reps || 8; blk.repMax = Math.max(blk.reps + 4, 12); }
-        if (f === 'mode' && v === 'relative' && !blk.ref) blk.ref = it.blocks.find((x) => x !== blk)?.id || '';
-        renderLayer();
+        patch[f] = v;
+        if (f === 'rule' && v === 'double' && !(blk.repMax > blk.reps)) { patch.reps = blk.reps || 8; patch.repMax = Math.max((blk.reps || 8) + 4, 12); }
+        if (f === 'mode' && v === 'relative' && !blk.ref) patch.ref = it.blocks.find((x) => x !== blk0)?.id || '';
       }
-      // keep the item's summary fields in step with its first block
-      Object.assign(it, { sets: it.blocks[0].sets, reps: it.blocks[0].reps, repMax: it.blocks[0].repMax, rule: it.blocks[0].rule });
+      // name, identity and links are program-wide; numbers follow the editor's week + scope
+      const structural = ['name', 'ref', 'kind'].includes(f);
+      P.patchBlock(st.draft, it.id, blk0.id, patch, structural ? 0 : st.ew || 0, structural || !st.ew ? 'all' : st.escope || 'rest');
+      st.dirtyWeeks = true;
+      if (f === 'mode' || f === 'rule') renderLayer();
     } else if (b === 'phase') {
       const ph = st.draft.phases[el.dataset.pi];
       const f = el.dataset.f, v = el.value;

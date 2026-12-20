@@ -135,4 +135,12 @@ t('rpe-aware e1rm', () => {
   assert.equal(C.round(C.e1rmAt(100, 3, 8), 2), C.round(C.e1rm(100, 5), 2));
 });
 
+t('skipped and extra sets', () => {
+  const item = { sets: 3, reps: 5, rule: 'linear', inc: 2.5 };
+  const r = C.progress(item, [{ sets: [{ kg: 100, reps: 5 }, { kg: 100, reps: 5 }, { kg: 100, reps: 5, skipped: true, done: false }] }], 100, 2.5);
+  assert.equal(r.last, 'hit');
+  const r2 = C.progress(item, [{ sets: [{ kg: 100, reps: 5 }, { kg: 100, reps: 5 }, { kg: 100, reps: 5 }, { kg: 100, reps: 3, extra: true }] }], 100, 2.5);
+  assert.equal(r2.last, 'hit');
+});
+
 console.log(`core checks passed (${n})`);

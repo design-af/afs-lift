@@ -307,13 +307,16 @@ export function defaultStepKg(unit) {
 
 // How one session of a program exercise went. `item` = {sets, reps, repMax, rule}.
 export function sessionOutcome(item, sets) {
-  const done = sets.filter((s) => isWork(s) && s.reps > 0);
+  // skipped planned sets lower what's required; extra sets never count for or against
+  const skipped = sets.filter((s) => s.skipped && !isDone(s)).length;
+  const need = Math.max(1, (item.sets || 1) - skipped);
+  const done = sets.filter((s) => isWork(s) && s.reps > 0 && !s.extra);
   if (!done.length) return null;
   const kg = Math.max(...done.map((s) => s.kg || 0));
   const work = done.filter((s) => (s.kg || 0) >= kg - 1e-6);
   const target = item.rule === 'double' && item.repMax > item.reps ? item.repMax : item.reps;
   const minReps = Math.min(...work.map((s) => s.reps));
-  const hit = work.length >= (item.sets || 1) && minReps >= target;
+  const hit = work.length >= need && minReps >= target;
   return { hit, kg, reps: minReps, count: work.length };
 }
 
@@ -331,6 +334,7 @@ export function progress(item, sessions, startKg, stepKg, opts = {}) {
     const o = sessionOutcome(item, s.sets);
     if (!o) continue;
     if (o.kg > 0 && opts.follow !== false) kg = o.kg; // follow what was actually lifted (not for % of training max)
+    if (s.neutral || s.sets.some((x) => x.adjusted)) { last = 'adjusted'; continue; } // a one-off change: no step up or down
     if (item.rule === 'none') { reps = item.reps; last = 'same'; continue; }
     if (o.hit) {
       kg += inc;
@@ -338,7 +342,7 @@ export function progress(item, sessions, startKg, stepKg, opts = {}) {
       fails = 0;
       last = 'hit';
     } else {
-      if (item.rule === 'double' && o.count >= (item.sets || 1) && o.reps >= reps) {
+      if (item.rule === 'double' && o.count >= Math.max(1, (item.sets || 1) - s.sets.filter((x) => x.skipped && !isDone(x)).length) && o.reps >= reps) {
         // Below the top of the range but at or above the current rep goal: that's progress, not a miss.
         reps = Math.min(Math.max(o.reps + 1, item.reps), item.repMax || item.reps);
         fails = 0;

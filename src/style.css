@@ -371,3 +371,13 @@ button.icon.sm { padding: 4px; }
 .libopt span { padding: 4px 6px; }
 .libopt.on { border-color: var(--accent); }
 .tech { margin: 6px 0 0; font-size: 14px; color: #ffd9c7; }
+
+/* plan changes */
+.sets li.skipped, .setrow.skipped { opacity: .45; text-decoration: line-through; }
+.scopes { display: grid; gap: 6px; }
+.scope { text-align: left; display: flex; flex-direction: column; gap: 2px; background: var(--bg2); border: 2px solid var(--line); font-weight: 500; }
+.scope.on { border-color: var(--accent); }
+.weekchips { flex-wrap: nowrap; overflow-x: auto; }
+.weekchips .chip { flex: none; }
+.btns.col2 { display: grid; grid-template-columns: 1fr; }
+.btns.col2 button { text-align: left; }
