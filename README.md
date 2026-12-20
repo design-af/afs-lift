@@ -31,6 +31,17 @@ Obtainium tracks this repo's releases and installs updates.
 - **Health Connect**: body weight both ways (@capgo/capacitor-health); finished workouts written as strength-training sessions (`WorkoutHealthPlugin.kt`).
 - **Generate a program** with Claude using your own API key (Settings), reviewed before saving.
 
+## Importing programs
+
+Programs → Import takes an AFS Lift program file (`docs/program-format.md`). Make one from a program PDF with the
+`afs-lift-program-json` Claude skill. Converted programs are personal copies: keep them out of this public repo.
+
+## Exercise library
+
+Form photos and steps come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense),
+bundled as `src/data/fedb.json`; photos load from GitHub. New exercises (typed, imported or generated) get category,
+type and photos matched by name; each exercise can also hold its own form link.
+
 ## Importing FitNotes data
 
 More → Import from FitNotes accepts either:

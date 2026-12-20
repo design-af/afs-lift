@@ -7,6 +7,8 @@ import * as Timer from './timer.js';
 import { shareFile, tap, isNative, hcAvailable, hcConnect, hcSaveWeight, hcReadWeights, hcSaveWorkout } from './native.js';
 import { importFile } from './importers.js';
 import * as P from './programs.js';
+import * as X from './exlib.js';
+import { validate as validateProgram, importProgram } from './programImport.js';
 import { seedIfEmpty, ensureCategory, PALETTE } from './seed.js';
 import { checkForUpdate, installUpdate, currentBuild } from './updater.js';
 
@@ -58,7 +60,8 @@ function fmtSet(s, e) {
   const blk = blockOf(s);
   const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind + (blk ? ` <span class="blk">${esc(blk.name)}</span>` : '');
   if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
-  if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.reps || '?'}</b>${tail}`;
+  if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.amrap ? 'AMRAP' : s.reps || '?'}</b>${tail}`;
+  if (!C.isDone(s) && s.amrap) return `<b>${W(s.kg)}</b> ${unit()} × <b>AMRAP</b>${tail}`;
   return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
 }
 
@@ -217,14 +220,15 @@ function upNextCard() {
   const day = p.days[n.dy];
   if (n.pending && n.pending.date === ui.date) return '';
   const deload = (p.deloadWeeks || []).includes(n.wk);
-  const items = day.items.slice(0, 6).map((it) => {
-    const e = ex(it.exerciseId);
+  const dayItems = P.itemsFor(p, n.dy, n.wk);
+  const items = dayItems.slice(0, 6).map((it) => {
+    const e = ex(P.itemAt(it, n.wk).exerciseId);
     return `<li><span>${esc(e?.name || '?')}</span><span class="muted">${itemTargetLine(p, it, n.wk)}</span></li>`;
   }).join('');
   return `<section class="card upnext">
     <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small">UP NEXT · ${esc(p.name).toUpperCase()}</span>
-      <h3>${esc(day.name)}</h3><span class="muted small">Week ${n.wk}${p.weeks ? ` of ${p.weeks}` : ''}${deload ? ' · deload week' : ''}${n.pending ? ` · started ${shortDate(n.pending.date)}` : ''}</span></div>
-    <ul class="unlist">${items}${day.items.length > 6 ? `<li class="muted">+${day.items.length - 6} more</li>` : ''}</ul>
+      <h3>${esc(day.name)}</h3><span class="muted small">Week ${n.wk}${p.weeks ? ` of ${p.weeks}` : ''}${p.weekLabels?.[n.wk] ? ` · ${esc(p.weekLabels[n.wk])}` : ''}${deload ? ' · deload week' : ''}${n.pending ? ` · started ${shortDate(n.pending.date)}` : ''}</span></div>
+    <ul class="unlist">${items}${dayItems.length > 6 ? `<li class="muted">+${dayItems.length - 6} more</li>` : ''}</ul>
     <div class="btns"><button class="primary" data-act="startday" data-id="${p.id}">${n.pending ? 'Continue' : 'Start workout'}</button><button data-act="skipday" data-id="${p.id}">Skip</button></div>
   </section>`;
 }
@@ -295,7 +299,7 @@ function viewPrograms() {
       <span class="muted small">${st.finished ? 'Complete' : `Week ${st.week}${act.weeks ? ` of ${act.weeks}` : ''} · next: ${esc(act.days[st.next.dy].name)}`} · ${st.done} workouts done</span>
       ${progBar(st)}</section>`;
   }
-  return `<header class="top"><h1>Programs</h1><button class="chip ghost" data-act="open" data-sheet="generate">Generate</button><button class="chip" data-act="newprog">+ New</button></header>
+  return `<header class="top"><h1>Programs</h1><button class="chip ghost" data-act="open" data-sheet="progimport">Import</button><button class="chip ghost" data-act="open" data-sheet="generate">Generate</button><button class="chip" data-act="newprog">+ New</button></header>
     <div class="scroll">
       ${activeHtml}
       ${list.length ? `<h2>${act ? 'Other programs' : 'Your programs'}</h2>` : ''}
@@ -400,6 +404,7 @@ function viewMore() {
     ['plates', 'Plate calculator', 'What to load on each side of the bar'],
     ['onerm', '1RM calculator', 'Estimated max and a percentage table'],
     ['library', 'Exercises', 'Edit, add or remove exercises and categories'],
+    ['progimport', 'Import a program', 'An AFS Lift program file (.json), e.g. converted from a PDF'],
     ['import', 'Import from FitNotes', 'Bring in your CSV export or backup file'],
     ['export', 'Export & backup', 'CSV for spreadsheets, full backup to restore'],
     ['settings', 'Settings', 'Units, rest timer, bar and plates'],
@@ -443,6 +448,7 @@ const SHEETS = {
   about: sheetAbout,
   note: sheetNote,
   datepick: sheetDatePick,
+  progimport: sheetProgImport,
   report: sheetReport,
   photocmp: sheetPhotoCompare,
   strength: sheetStrength,
@@ -453,6 +459,14 @@ const SHEETS = {
 function pickerList(st) {
   const q = (st.q || '').trim().toLowerCase();
   const row = (e) => `<button class="pickrow" data-act="pick" data-id="${e.id}" style="--cat:${cat(e).color}"><span>${esc(e.name)}</span>${e.fav ? `<span class="fav">${icon('star')}</span>` : ''}</button>`;
+  let subsHtml = '';
+  if (st.purpose === 'swap' && !q) {
+    const xs = ui.stack[ui.stack.length - 2];
+    const tagged = xs && setsOn(xs.date, xs.exId).find((s) => s.prog && s.item);
+    const p = tagged && S.get('programs', tagged.prog);
+    const item = p && P.findItem(p, tagged.item);
+    if (item?.subs?.length) subsHtml = `<h2>Program's suggested swaps</h2>${item.subs.map((n) => { const e = S.data.exercises.find((x) => x.name.toLowerCase() === n.toLowerCase()); return e ? row(e) : `<button class="pickrow" data-act="picknew" data-name="${esc(n)}"><span>${esc(n)}</span><span class="muted small">new</span></button>`; }).join('')}`;
+  }
   if (q) {
     const hits = S.data.exercises.filter((e) => e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
     return (hits.map(row).join('') || `<p class="muted">No match.</p>`) + `<button class="wide" data-act="newex" data-name="${esc(st.q)}">+ New exercise “${esc(st.q)}”</button>`;
@@ -462,6 +476,10 @@ function pickerList(st) {
     return list.map(row).join('') + `<button class="wide" data-act="newex">+ New exercise</button>`;
   }
   const favs = S.data.exercises.filter((e) => e.fav).sort((a, b) => a.name.localeCompare(b.name));
+  if (subsHtml) return subsHtml + `<h2>Or anything else</h2>` + pickerRest(st, row, favs);
+  return pickerRest(st, row, favs);
+}
+function pickerRest(st, row, favs) {
   const recentIds = [...new Set([...S.data.sets].sort((a, b) => C.setOrder(b, a)).slice(0, 300).map((s) => s.exerciseId))].filter((id) => ex(id)).slice(0, 6);
   const cats = [...S.data.categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   return `${favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : ''}
@@ -550,7 +568,20 @@ function trackTab(st, e) {
       <span class="n ${s.kind || ''}">${label(s)}</span><span class="v">${fmtSet(s, e)}</span>
       ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}${!C.isDone(s) ? '<span class="muted small">planned</span>' : ''}
       ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</li>`; }).join('')}</ol>
-    ${prev.length ? `<div class="lasttime"><span class="muted small">Last time · ${shortDate(prevDate)}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}`;
+    ${prev.length ? `<div class="lasttime"><span class="muted small">Last time · ${shortDate(prevDate)}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}
+    ${formBlock(e)}`;
+}
+
+// Form: a link (video) of your own and photos/steps from the public-domain exercise library.
+function formBlock(e) {
+  const L = X.libEntry(e.fedb);
+  if (e.fedb && !L) X.loadLib().then(() => { if (top()?.exId === e.id) renderLayer(); });
+  if (!e.formUrl && !L) return `<details class="form-card"><summary>Form</summary><p class="muted small">No form link or photos yet.</p><button class="chip ghost sm" data-act="editex">Add a link or find photos</button></details>`;
+  return `<details class="form-card" ${S.settings.formOpen ? 'open' : ''}><summary>Form${L ? ` · <span class="muted small">${esc(L.name)}</span>` : ''}</summary>
+    ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${/youtu/.test(e.formUrl) ? 'Watch the demo video' : 'Open form link'}</button>` : ''}
+    ${L?.images?.length ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
+    ${L?.steps?.length ? `<ol class="steps small">${L.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted small">Photos and steps: free-exercise-db (public domain).</p>` : ''}
+  </details>`;
 }
 
 // Program context shown above the entry form when today's sets came from a program.
@@ -568,14 +599,19 @@ function programBanner(st, e, list) {
       if (pl.source === 'projected') return `${pl.block.relPct}% of the ${esc(pl.ref.name.toLowerCase())}; updates when you log it`;
       if (pl.source === 'e1rm') return `From your max (e1RM ${C.num(C.toUnit(pl.e1, unit()), 0)}) for ${pl.reps} reps at RPE ${pl.block.rpe || 8}`;
       if (pl.source === 'tm') return `${pl.block.pct}% of training max ${W(pl.tm)}`;
+      if (pl.source === 'pct1rm') return `${C.num(pl.block.pct, 1)}% of your e1RM (${C.num(C.toUnit(pl.e1, unit()), 0)})`;
       if (pl.source === 'history') return pl.last === 'hit' ? `Hit it last time: +${W(P.stepKg(item))}` : pl.last === 'deload' ? 'Missed too often: reset lighter' : pl.last === 'reps' ? 'Rep range: add a rep' : pl.last === 'miss' ? 'Missed last time: same weight' : 'Same as last time';
       if (pl.source === 'start' || pl.source === 'last') return 'Starting weight';
       return 'No history yet: pick a weight';
     };
     const plans = P.plannedBlocks(p, item, tagged.wk, st.date);
+    const iw = P.itemAt(item, tagged.wk);
+    const perSet = (b) => (b.rpeBySet?.some((x) => x) ? ` · RPE by set ${b.rpeBySet.map((x) => x || '–').join(' / ')}` : b.lastRpe && b.lastRpe !== b.rpe ? ` · last set RPE ${b.lastRpe}` : '');
     return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}${P.phaseFor(p, tagged.wk) ? ` · ${esc(P.phaseFor(p, tagged.wk).name)}` : ''}</span></div>
-      ${plans.map((pl) => `<div class="bline ${pl.block.id === cur ? 'on' : ''}"><span class="bname">${esc(pl.block.name)}</span><b>${pl.block.sets}×${pl.reps}${pl.block.rpe ? ` @ RPE ${pl.block.rpe}` : ''}${e.type === 'weight_reps' && pl.kg > 0 ? ` · ${W(pl.kg)} ${unit()}` : ''}</b><span class="muted small">${why(pl)}</span></div>`).join('')}
-      ${item.note ? `<p class="coach">${esc(item.note)}</p>` : ''}</div>`;
+      ${plans.map((pl) => `<div class="bline ${pl.block.id === cur ? 'on' : ''}"><span class="bname">${esc(pl.block.name)}</span><b>${pl.block.sets}×${pl.block.amrap ? 'AMRAP' : pl.block.rule === 'double' && pl.block.repMax > pl.block.reps ? `${pl.block.reps}–${pl.block.repMax}` : pl.reps}${pl.block.rpe ? ` @ RPE ${pl.block.rpe}` : ''}${e.type === 'weight_reps' && pl.kg > 0 ? ` · ${W(pl.kg)} ${unit()}` : ''}</b><span class="muted small">${why(pl)}${perSet(pl.block)}</span></div>`).join('')}
+      ${iw.technique && iw.technique !== '-' && iw.technique !== 'N/A' ? `<p class="tech">Last set: <b>${esc(iw.technique)}</b></p>` : ''}
+      ${iw.rest ? `<p class="muted small">Rest ${C.fmtDuration(iw.rest)}${iw.warmupSets ? ` · ${iw.warmupSets} warm-up set${iw.warmupSets === 1 ? '' : 's'}` : ''}</p>` : ''}
+      ${iw.note ? `<p class="coach">${esc(iw.note)}</p>` : ''}</div>`;
   }
   const t = P.planned(p, item, tagged.wk);
   if (item.mode === 'rpe' || item.mode === 'pct') {
@@ -670,7 +706,21 @@ function sheetExercise(st) {
 }
 
 // ---- exercise editor
+async function fillLibPicker(st) {
+  const box = $('#ee-lib');
+  if (!box) return;
+  const name = $('#ee-name')?.value || st.name || '';
+  const cur = st.fedb !== undefined ? st.fedb : box.dataset.cur;
+  const hits = name.trim() ? await X.matchName(name, 4) : [];
+  await X.loadLib();
+  const curE = X.libEntry(cur);
+  const opts = [...(curE ? [{ x: curE }] : []), ...hits.filter((h) => h.x.id !== cur)].slice(0, 5);
+  box.innerHTML = opts.length
+    ? opts.map(({ x }) => `<button class="libopt ${x.id === cur ? 'on' : ''}" data-act="libpick" data-id="${esc(x.id)}"><img src="${X.FEDB_IMG}${esc(x.images?.[0] || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(x.name)}</span></button>`).join('') + (cur ? `<button class="chip ghost sm" data-act="libpick" data-id="">No photos</button>` : '')
+    : '<p class="muted small">No library match for this name.</p>';
+}
 function sheetExEdit(st) {
+  st.after = () => fillLibPicker(st);
   const e = st.exId ? ex(st.exId) : { name: st.name || '', categoryId: st.catId || S.data.categories[0]?.id, type: 'weight_reps', notes: '', increment: 0, rest: 0, fav: false };
   const cats = [...S.data.categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const types = [['weight_reps', 'Weight and reps'], ['reps', 'Reps (bodyweight)'], ['distance_time', 'Distance and time'], ['time', 'Time only']];
@@ -682,6 +732,9 @@ function sheetExEdit(st) {
       <label class="lab">Tracks</label><select id="ee-type">${types.map(([k, l]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="lab">Weight step (${unit()}) <span class="muted small">blank = default</span></label><input id="ee-inc" inputmode="decimal" value="${e.increment ? W(e.increment) : ''}">
       <label class="lab">Rest timer (seconds) <span class="muted small">blank = ${S.settings.rest}s default</span></label><input id="ee-rest" inputmode="numeric" value="${e.rest || ''}">
+      <label class="lab">Form link <span class="muted small">YouTube or any page</span></label><input id="ee-form" inputmode="url" value="${esc(e.formUrl || '')}" placeholder="https://…">
+      <label class="lab">Form photos</label>
+      <div id="ee-lib" class="libpick" data-cur="${esc(e.fedb || '')}"><p class="muted small">Looking for matches…</p></div>
       <label class="lab">Notes</label><textarea id="ee-notes" rows="3" placeholder="Setup cues, seat height…">${esc(e.notes)}</textarea>
       <label class="check"><input type="checkbox" id="ee-fav" ${e.fav ? 'checked' : ''}> Favourite</label>
       <div class="btns"><button class="primary" data-act="saveex">Save</button>${st.exId ? `<button class="danger" data-act="delex" data-count="${count}">Delete</button>` : ''}</div>
@@ -696,7 +749,7 @@ const ruleShort = (it) => it.blocks?.length ? it.blocks.map((b) => `${esc(b.name
 function itemTargetLine(p, it, wk) {
   const e = ex(it.exerciseId);
   if (it.blocks?.length) {
-    return P.plannedBlocks(p, it, wk).map((pl) => `${pl.block.sets}×${pl.block.rule === 'double' && pl.block.repMax > pl.block.reps ? `${pl.reps}(${pl.block.reps}–${pl.block.repMax})` : pl.reps || '—'}${pl.block.rpe ? ` @${pl.block.rpe}` : ''}${e?.type === 'weight_reps' && pl.kg > 0 ? ` ${W(pl.kg)}` : ''}`).join(' + ') + (e?.type === 'weight_reps' ? ` ${unit()}` : '');
+    return P.plannedBlocks(p, it, wk).map((pl) => `${pl.block.sets}×${pl.block.amrap ? 'AMRAP' : pl.block.rule === 'double' && pl.block.repMax > pl.block.reps ? `${pl.block.reps}–${pl.block.repMax}` : pl.reps || '—'}${pl.block.mode === 'pct' && pl.block.pctOf === '1rm' ? ` @${C.num(pl.block.pct, 1)}%` : pl.block.rpe ? ` @${pl.block.rpe}` : ''}${e?.type === 'weight_reps' && pl.kg > 0 ? ` ${W(pl.kg)}` : ''}`).join(' + ') + (e?.type === 'weight_reps' ? ` ${unit()}` : '');
   }
   const t = P.planned(p, it, wk);
   const reps = it.rule === 'double' && it.repMax > it.reps ? `${t.reps} (${it.reps}–${it.repMax})` : t.reps || it.reps;
@@ -745,19 +798,21 @@ function progOverview(p, running) {
   } else {
     head = `<button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button>`;
   }
-  const meta = `${p.weeks ? `${p.weeks} weeks` : 'Repeats until you end it'} · ${p.days.length} day${p.days.length === 1 ? '' : 's'} per week${(p.deloadWeeks || []).length ? ` · deload week${p.deloadWeeks.length > 1 ? 's' : ''} ${p.deloadWeeks.join(', ')} at −${Math.round((p.deloadPct ?? 0.2) * 100)}%` : ''}`;
+  const meta = `${p.weeks ? `${p.weeks} weeks` : 'Repeats until you end it'} · ${p.days.length} day${p.days.length === 1 ? '' : 's'} per week${(p.deloadWeeks || []).length ? ` · deload week${p.deloadWeeks.length > 1 ? 's' : ''} ${p.deloadWeeks.join(', ')}${p.deloadPct ? ` at −${Math.round(p.deloadPct * 100)}%` : ''}` : ''}`;
   const days = p.days.map((d, di) => `<section class="card pday">
       <h3>${esc(d.name)}${running && st.next && st.next.dy === di ? ' <span class="progtag">next</span>' : ''}</h3>
       ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
-      ${d.items.map((it) => {
+      ${P.itemsFor(p, di, running ? nextWk : 1).map((it0) => {
+        const it = P.itemAt(it0, running ? nextWk : 1);
         const e = ex(it.exerciseId);
-        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it, running ? nextWk : undefined)}</span></div>`;
+        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, running ? nextWk : 1)}</span></div>`;
       }).join('') || '<p class="muted small">No exercises yet.</p>'}
     </section>`).join('');
   const runs = (p.history || []).slice().reverse().map((h) => `<div class="card brow"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts</b></div>`).join('');
   return `${head}
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
-    <p class="muted small">${meta}</p>
+    <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
+    ${p.weekLabels && Object.keys(p.weekLabels).length ? `<p class="muted small">Showing week ${running ? nextWk : 1}${p.weekLabels[running ? nextWk : 1] ? ` (${esc(p.weekLabels[running ? nextWk : 1])})` : ''}. Sets, reps and targets change week to week.</p>` : ''}
     ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
     ${days}
     ${runs ? `<h2>Past runs</h2>${runs}` : ''}
@@ -992,6 +1047,31 @@ function sheetLibrary() {
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
         ${S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<button class="pickrow" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}`).join('')}
       <button class="wide" data-act="newcat">+ New category</button>
+    </div>`;
+}
+
+// ---- program file import
+function sheetProgImport(st) {
+  let preview = '';
+  if (st.doc) {
+    const v = validateProgram(st.doc);
+    const names = new Set();
+    for (const w of st.doc.weeks || []) for (const d of w.days || []) for (const it of d.items || []) names.add(String(it.exercise || ''));
+    const newNames = [...names].filter((n) => n && !S.data.exercises.some((e) => e.name.toLowerCase() === n.toLowerCase()));
+    preview = `<div class="card ${v.errors.length ? 'bad' : 'ok'}"><b>${esc(st.doc.program?.name || 'Program')}</b>
+      <p>${v.stats.weeks} weeks · ${v.stats.days} training days · ${v.stats.slots} exercise slots · ${names.size} exercises (${newNames.length} new)</p>
+      ${v.errors.length ? `<p><b>Can't import:</b></p><ul>${v.errors.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${v.warnings.length ? `<details><summary>${v.warnings.length} warning${v.warnings.length === 1 ? '' : 's'}</summary><ul>${v.warnings.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+      ${newNames.length ? `<details><summary>New exercises</summary><p class="small">${newNames.map(esc).join(', ')}</p><p class="muted small">They're created with category, type and form photos matched from the exercise library, and video links from the file.</p></details>` : ''}
+      ${!v.errors.length ? `<button class="primary wide" data-act="doprogimport">Import program</button>` : ''}</div>`;
+  }
+  return `${sheetHead('Import a program')}
+    <div class="scroll form">
+      <p>Pick an <b>AFS Lift program file</b> (.json). Make one from a program PDF with the <i>afs-lift-program-json</i> skill in Claude; later, the app will do this itself with your Claude key.</p>
+      <label class="filebtn primary">Choose file<input type="file" id="pi-file" accept=".json,application/json" hidden></label>
+      <details><summary>Or paste the JSON</summary><textarea id="pi-text" rows="6" placeholder='{"format":"afs-lift-program", …}'>${esc(st.text || '')}</textarea><button class="wide" data-act="pireadtext">Check it</button></details>
+      ${st.err ? `<div class="card bad"><p>${esc(st.err)}</p></div>` : ''}
+      ${preview}
     </div>`;
 }
 
@@ -1385,12 +1465,7 @@ async function saveGenerated(r) {
   for (const d of r.days) {
     const items = [];
     for (const it of d.items) {
-      let e = S.data.exercises.find((x) => x.name.toLowerCase() === String(it.exercise).toLowerCase());
-      if (!e) {
-        const c = await ensureCategory(it.category || 'Uncategorised');
-        e = { id: S.uid(), name: it.exercise, categoryId: c.id, type: it.type || 'weight_reps', notes: '', increment: 0, rest: 0, fav: false };
-        await S.put('exercises', e);
-      }
+      const { ex: e } = await X.findOrCreate(String(it.exercise), { category: it.category, type: it.type });
       const item = P.newItem(e.id);
       Object.assign(item, {
         sets: Math.max(1, it.sets || 3), reps: it.reps || 0, repMax: it.rep_max || 0,
@@ -1566,16 +1641,26 @@ A.checkset = async (d) => {
   if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
   await S.put('sets', { ...s, done: true, at: Date.now() });
   await P.refreshRelative(s);
-  if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(e.rest || S.settings.rest);
-  else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest); }
+  if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(restFor(e, s));
+  else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(restFor(e, s)); }
   render();
 };
 
 // After a set: rest timer, or move to the next exercise in a superset (rest after the last one).
+// Rest: the program item's rest if this set came from a program, else the exercise's, else the default.
+function restFor(e, set) {
+  if (set?.prog && set.item) {
+    const p = S.get('programs', set.prog);
+    const it = p && P.findItem(p, set.item);
+    const r = it && P.itemAt(it, set.wk).rest;
+    if (r > 0) return r;
+  }
+  return e.rest || S.settings.rest;
+}
 function afterSet(st, e, set) {
   const grp = P.supersetOf(st.date, e.id);
   if (!grp) {
-    if (set.kind !== 'warm' && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+    if (set.kind !== 'warm' && S.settings.autoTimer) Timer.start(restFor(e, set));
     return;
   }
   const i = grp.indexOf(e.id);
@@ -1583,7 +1668,7 @@ function afterSet(st, e, set) {
     st.exId = grp[i + 1];
     toast(`Superset → ${ex(grp[i + 1])?.name}`);
   } else {
-    if (S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
+    if (S.settings.autoTimer) Timer.start(restFor(e, set));
     const firstLeft = setsOn(st.date, grp[0]).some((s) => !C.isDone(s));
     if (firstLeft) st.exId = grp[0];
   }
@@ -1672,7 +1757,9 @@ A.saveex = async () => {
   const inc = parseFloat($('#ee-inc').value);
   const rest = parseInt($('#ee-rest').value, 10);
   const base = st.exId ? ex(st.exId) : { id: S.uid() };
-  const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked };
+  const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
+    formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '' };
+  if (!st.exId && st.fedb === undefined) await X.autofill(obj);
   await S.put('exercises', obj);
   ui.stack.pop();
   if (!st.exId && st.returnTo) {
@@ -1680,6 +1767,22 @@ A.saveex = async () => {
     if (picker?.type === 'picker') A.pick({ id: obj.id });
     else renderLayer();
   } else render();
+};
+A.pireadtext = () => { const st = top(); try { st.doc = JSON.parse(st.text || ''); st.err = ''; } catch (e) { st.doc = null; st.err = `Not valid JSON: ${e.message}`; } renderLayer(); };
+A.doprogimport = async () => {
+  const st = top();
+  try {
+    const { program, createdExercises } = await importProgram(st.doc);
+    ui.stack.pop();
+    push({ type: 'program', id: program.id });
+    toast(`Imported ${program.name}${createdExercises.length ? ` · ${createdExercises.length} new exercises` : ''}`);
+  } catch (e) { st.err = e.message || String(e); renderLayer(); }
+};
+A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
+A.openurl = (d) => installUpdate(d.url);
+A.picknew = async (d) => {
+  const { ex: e } = await X.findOrCreate(d.name);
+  A.pick({ id: e.id });
 };
 A.delex = async (d) => {
   const st = top();
@@ -1961,6 +2064,12 @@ document.addEventListener('input', (ev) => {
     $('#pick-list').innerHTML = pickerList(st);
     return;
   }
+  if (el.id === 'ee-name' && st?.type === 'exedit') {
+    clearTimeout(st.nameT);
+    st.nameT = setTimeout(() => fillLibPicker(st), 250);
+    return;
+  }
+  if (el.id === 'pi-text' && st?.type === 'progimport') { st.text = el.value; return; }
   if (el.dataset.gen && st?.f) {
     const k = el.dataset.gen;
     st.f[k] = ['days', 'minutes', 'weeks'].includes(k) ? parseInt(el.value, 10) || 0 : el.value;
@@ -2057,6 +2166,13 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
   if (el.name === 'imode') top().mode = el.value;
+  if (el.id === 'pi-file' && el.files[0]) {
+    const st = top();
+    const f = el.files[0];
+    el.value = '';
+    try { st.doc = JSON.parse(await f.text()); st.err = ''; } catch (e) { st.doc = null; st.err = `That file isn't valid JSON: ${e.message}`; }
+    renderLayer();
+  }
   if (el.id === 'photo-file' && el.files[0]) {
     const file = el.files[0];
     el.value = '';

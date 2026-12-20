@@ -123,23 +123,24 @@ export async function startSession(p, wk, dy, date) {
   const base = Date.now();
   const out = [];
   const groups = {};
-  day.items.forEach((item, ii) => {
-    const t = planned(p, item, wk);
+  itemsFor(p, dy, wk).forEach((item0, ii) => {
+    const item = itemAt(item0, wk);
     const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     let k = 0;
-    const plans = plannedBlocks(p, item, wk);
+    const plans = plannedBlocks(p, item0, wk);
     const heaviest = Math.max(0, ...plans.map((x) => x.kg || 0));
     if (item.warmup && heaviest > 0) {
       const bar = S.settings.bar || 20;
-      for (const w of C.warmupSets(heaviest, bar, stepKg(item))) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
+      let ramp = C.warmupSets(heaviest, bar, stepKg(item));
+      if (item.warmupSets > 0 && ramp.length > item.warmupSets) ramp = ramp.slice(-item.warmupSets);
+      for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
     plans.forEach((pl, bi) => {
       for (let i = 0; i < (pl.block.sets || 1); i++) {
-        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: pl.block.rpe || 0, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
       }
     });
-    void t;
     const g = (item.group || '').trim().toUpperCase();
     if (g) (groups[g] ||= []).push(exId);
   });
@@ -198,6 +199,12 @@ export async function swapExercise(date, fromExId, toExId, scope) {
   return sets.length;
 }
 
+// ---------- week variation (imported programs list every week) ----------
+export const activeIn = (x, wk) => !wk || !x.weeks || x.weeks.includes(wk);
+export const itemAt = (item, wk) => (wk && item.byWeek?.[wk] ? { ...item, ...item.byWeek[wk] } : item);
+export const blockAt = (b, wk) => (wk && b.byWeek?.[wk] ? { ...b, ...b.byWeek[wk] } : b);
+export const itemsFor = (p, dy, wk) => (p.days[dy]?.items || []).filter((it) => activeIn(it, wk));
+
 // ---------- set blocks ----------
 // An item can hold several blocks of sets for the same exercise (e.g. a top set and back-off sets),
 // each with its own target and progression. Items without `blocks` behave as one block whose id is the
@@ -225,7 +232,9 @@ export function doneTop(date, exerciseId, blockId) {
 //  1. relative blocks: a % of an earlier block in today's workout (what you actually lifted, else its plan)
 //  2. this block's own last result (its progression rule moves it), across runs of this program
 //  3. your estimated max (RPE-aware) for the block's reps and RPE
-export function plannedBlock(p, item, b, wk, date, depth = 0) {
+export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
+  const item = itemAt(item0, wk);
+  const b = blockAt(b0, wk);
   const exId = (p.run?.swaps || {})[item.id] || item.exerciseId;
   const step = item.inc > 0 ? item.inc : b.inc > 0 ? b.inc : stepKg(item);
   const blocks = blocksOf(item);
@@ -235,7 +244,7 @@ export function plannedBlock(p, item, b, wk, date, depth = 0) {
     const ref = blocks.find((x) => x.id === b.ref && x.id !== b.id) || blocks.find((x) => x.id !== b.id);
     if (!ref) return res(0, reps0, 'none');
     const top = date ? doneTop(date, exId, ref.id) : null;
-    const base = top ? top.kg : plannedBlock(p, item, ref, wk, date, depth + 1).kg;
+    const base = top ? top.kg : plannedBlock(p, item0, ref, wk, date, depth + 1).kg;
     const kg = base > 0 ? Math.max(0, C.roundToStep(base * (b.relPct || 100) / 100 + (b.relKg || 0), step)) : 0;
     return res(kg, reps0, top ? 'today' : 'projected', { ref, base });
   }
@@ -268,6 +277,11 @@ export function plannedBlock(p, item, b, wk, date, depth = 0) {
   }
   const hist = [...groups.values()].sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)).map((g) => ({ deload: g.run === p.run?.id && deload.has(g.wk), sets: g.sets }));
   const blk = { sets: b.sets, reps: b.reps, repMax: b.repMax, rule: b.mode === 'progress' || b.mode === 'pct' ? b.rule : 'none', inc: step, failLimit: b.failLimit, deloadPct: b.deloadPct };
+  if (b.mode === 'pct' && b.pctOf === '1rm') {
+    // % of your estimated 1RM (how most published programs write it); the max itself rises as you log
+    const kg = e1 ? C.roundToStep(e1 * (b.pct || 75) / 100, step) : 0;
+    return finish(res(kg, reps0, e1 ? 'pct1rm' : 'none', { e1, last: 'start', fails: 0 }));
+  }
   if (b.mode === 'pct') {
     const tm = b.tmKg > 0 ? b.tmKg : e1 ? C.roundToStep(e1 * 0.9, step) : 0;
     const r = C.progress(blk, hist, tm, step, { follow: false });
@@ -285,7 +299,17 @@ export function plannedBlock(p, item, b, wk, date, depth = 0) {
 }
 
 export function plannedBlocks(p, item, wk, date) {
-  return blocksOf(item).map((b) => plannedBlock(p, item, b, wk, date));
+  return blocksOf(item).filter((b) => activeIn(b, wk)).map((b) => {
+    const pl = plannedBlock(p, item, b, wk, date);
+    return { ...pl, block: blockAt(b, wk), baseBlock: b };
+  });
+}
+
+// Target RPE for set i of a block (per-set targets, else last-set target on the last set).
+export function rpeForSet(b, i) {
+  if (b.rpeBySet?.length && b.rpeBySet[i]) return b.rpeBySet[i];
+  if (b.lastRpe && i === (b.sets || 1) - 1) return b.lastRpe;
+  return b.rpe || 0;
 }
 
 // After a set is logged, re-aim back-off blocks that key off the block it belongs to.
