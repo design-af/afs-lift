@@ -251,6 +251,7 @@ export function readWorkoutCSV(text) {
     d: find((h) => h.startsWith('distance') && h !== 'distance unit'),
     t: find((h) => h === 'time' || h.startsWith('time (') || h === 'duration'),
     note: find((h) => h === 'comment' || h === 'note' || h === 'notes'),
+    rpe: find((h) => h === 'rpe'),
   };
   if (col.date < 0 || col.ex < 0) throw new Error('This CSV needs Date and Exercise columns.');
   const wUnit = col.w >= 0 && /lb/.test(head[col.w]) ? 'lb' : 'kg';
@@ -274,6 +275,7 @@ export function readWorkoutCSV(text) {
       dist: dv > 0 ? toMetres(dv, (col.du >= 0 && r[col.du]) || dDefault) : 0,
       secs: col.t >= 0 ? parseDuration(r[col.t]) : 0,
       note: col.note >= 0 ? (r[col.note] || '').trim() : '',
+      rpe: col.rpe >= 0 ? parseFloat(r[col.rpe]) || 0 : 0,
       row: i,
     });
   }
@@ -366,4 +368,42 @@ export function suggestFree(lastSets, stepKg) {
   const held = work.every((s) => s.reps >= firstReps);
   if (held && work.length >= 2) return { kg: kg + stepKg, reps: firstReps, up: true, from: { kg, reps: firstReps, sets: work.length } };
   return { kg, reps: firstReps + (held ? 1 : 0), up: false, from: { kg, reps: Math.min(...work.map((s) => s.reps)), sets: work.length } };
+}
+
+// ---------- effort, streaks, volume ----------
+export const RPE_CHOICES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+export const RIR_CHOICES = [5, 4, 3, 2, 1, 0]; // stored as RPE = 10 - RIR
+export function effortLabel(rpe, mode) {
+  if (!(rpe > 0) || mode === 'off') return '';
+  if (mode === 'rir') { const r = 10 - rpe; return `${r >= 5 ? '5+' : num(r, 1)} RIR`; }
+  return `RPE ${num(rpe, 1)}`;
+}
+
+export function weekStartOf(iso, weekStart = 0) {
+  const d = parseIso(iso);
+  d.setDate(d.getDate() - ((d.getDay() - weekStart + 7) % 7));
+  return isoDate(d);
+}
+
+// Consecutive weeks with at least one workout. The current week counts if trained; if not, the streak
+// is still alive from last week.
+export function weekStreak(dates, todayIso, weekStart = 0) {
+  const weeks = new Set(dates.map((d) => weekStartOf(d, weekStart)));
+  let w = weekStartOf(todayIso, weekStart);
+  if (!weeks.has(w)) w = addDays(w, -7);
+  let n = 0;
+  while (weeks.has(w)) { n++; w = addDays(w, -7); }
+  return n;
+}
+
+// Working sets per category between two dates (inclusive start, exclusive end).
+export function setsByCategory(sets, exById, from, to) {
+  const m = new Map();
+  for (const s of sets) {
+    if (s.date < from || s.date >= to || !isDone(s) || !(s.reps > 0)) continue;
+    const e = exById(s.exerciseId);
+    if (!e) continue;
+    m.set(e.categoryId, (m.get(e.categoryId) || 0) + 1);
+  }
+  return m;
 }

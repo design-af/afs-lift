@@ -56,7 +56,7 @@ export async function importWorkoutCSV(text, mode) {
     seen.set(key, n);
     const id = 'csv' + hashStr(key + '#' + n);
     if (S.get('sets', id)) return; // already imported
-    sets.push({ id, date: r.date, exerciseId: exIds.get(r.exercise), kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, t: i, done: true });
+    sets.push({ id, date: r.date, exerciseId: exIds.get(r.exercise), kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, rpe: r.rpe || 0, t: i, done: true });
   });
   await S.putMany('sets', sets);
   return { kind: 'workout CSV', sets: sets.length, exercises: newExercises, skipped };

@@ -52,8 +52,10 @@ function fmtSet(s, e) {
     if (s.kg > 0) parts.push(`${W(s.kg)} ${unit()}`);
     return parts.join(' · ') || '—';
   }
-  if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps`;
-  return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>`;
+  const eff = C.effortLabel(s.rpe, S.settings.effort);
+  const tail = eff ? ` <span class="rpe">${eff}</span>` : '';
+  if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
+  return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
 }
 
 let prCache = { v: -1, map: new Map() };
@@ -305,6 +307,31 @@ function graphBlock(e, st) {
     ${pts.length ? `<div class="daystats"><div><b>${fmt(best.y)}${suffix}</b><span>best · ${shortDate(best.date)}</span></div><div><b>${fmt(last.y)}${suffix}</b><span>latest · ${shortDate(last.date)}</span></div><div><b>${pts.length}</b><span>sessions</span></div></div>` : ''}`;
 }
 
+// Working sets per muscle group (category): this week vs last week, with a 4-week average tick.
+function muscleBlock() {
+  ui.mv ||= 'this';
+  const ws = C.weekStartOf(today(), S.settings.weekStart);
+  const from = ui.mv === 'this' ? ws : C.addDays(ws, -7);
+  const to = C.addDays(from, 7);
+  const cur = C.setsByCategory(S.data.sets, ex, from, to);
+  const prev = C.setsByCategory(S.data.sets, ex, C.addDays(from, -7), from);
+  const four = C.setsByCategory(S.data.sets, ex, C.addDays(from, -28), from);
+  const cats = S.data.categories.filter((c) => (cur.get(c.id) || prev.get(c.id) || four.get(c.id)) && S.data.exercises.some((e) => e.categoryId === c.id && e.type !== 'distance_time' && e.type !== 'time'));
+  if (!cats.length) return '';
+  const max = Math.max(...cats.map((c) => Math.max(cur.get(c.id) || 0, (four.get(c.id) || 0) / 4, prev.get(c.id) || 0)), 1);
+  cats.sort((a, b) => (cur.get(b.id) || 0) - (cur.get(a.id) || 0));
+  const rows = cats.map((c) => {
+    const n = cur.get(c.id) || 0, p = prev.get(c.id) || 0, avg = (four.get(c.id) || 0) / 4;
+    const diff = n - p;
+    return `<div class="mrow"><span class="mname">${esc(c.name)}</span>
+      <div class="mbar"><i style="width:${(n / max) * 100}%;background:${c.color}"></i>${avg ? `<em style="left:${(avg / max) * 100}%"></em>` : ''}</div>
+      <b>${n}</b><span class="mdiff ${diff > 0 ? 'up' : diff < 0 ? 'down' : 'muted'}">${diff > 0 ? '+' : ''}${diff || '='}</span></div>`;
+  }).join('');
+  return `<h2>Sets per muscle group</h2>
+    <div class="chips"><button class="chip sm ${ui.mv === 'this' ? 'on' : ''}" data-act="mv" data-v="this">This week</button><button class="chip sm ${ui.mv === 'last' ? 'on' : ''}" data-act="mv" data-v="last">Last week</button></div>
+    <div class="card mcard">${rows}<p class="muted small">Working sets by category. ± is against the week before; the tick is your 4-week average.</p></div>`;
+}
+
 function viewProgress() {
   if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
   const e = ex(ui.prog.exId);
@@ -316,13 +343,16 @@ function viewProgress() {
     for (const s of setsFor(id)) if (s.date >= since && prs.has(s.id)) recent.push(s);
   }
   recent.sort((a, b) => C.setOrder(b, a));
-  const weekStart = C.addDays(today(), -((new Date().getDay() - S.settings.weekStart + 7) % 7));
+  const weekStart = C.weekStartOf(today(), S.settings.weekStart);
   const weekSets = S.data.sets.filter((s) => s.date >= weekStart && C.isDone(s));
   const weekDays = new Set(weekSets.map((s) => s.date)).size;
-  const yearDays = new Set(S.data.sets.filter((s) => s.date.startsWith(today().slice(0, 4)) && C.isDone(s)).map((s) => s.date)).size;
+  const doneDates = [...new Set(S.data.sets.filter(C.isDone).map((s) => s.date))];
+  const streak = C.weekStreak(doneDates, today(), S.settings.weekStart);
+  const yearDays = doneDates.filter((d) => d.startsWith(today().slice(0, 4))).length;
   return `<header class="top"><h1>Progress</h1></header>
     <div class="scroll">
-      <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${weekSets.length}</b><span>sets this week</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
+      <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
+      ${muscleBlock()}
       ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
         ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}
       <h2>PRs in the last 30 days</h2>
@@ -444,6 +474,13 @@ function entryForm(st, e) {
       <input id="in-s" inputmode="numeric" value="${s || ''}" placeholder="0"><span>s</span></div>`;
   }
   const isPlanned = sel && !C.isDone(sel);
+  const mode = S.settings.effort;
+  if (st.effort === undefined) st.effort = sel?.rpe || 0;
+  if ((e.type === 'weight_reps' || e.type === 'reps') && mode !== 'off') {
+    const choices = mode === 'rir' ? C.RIR_CHOICES.map((r) => [10 - r, r >= 5 ? '5+' : String(r)]) : C.RPE_CHOICES.map((r) => [r, String(r)]);
+    fields += `<label class="lab">${mode === 'rir' ? 'Reps in reserve' : 'RPE'} <span class="muted small">optional${mode === 'rpe' ? ' · 10 = nothing left, 8 = 2 more in the tank' : ' · how many more you could have done'}</span></label>
+      <div class="effort">${choices.map(([v, l]) => `<button class="${st.effort === v ? 'on' : ''}" data-act="effort" data-v="${v}">${l}</button>`).join('')}</div>`;
+  }
   return `<div class="entry">${fields}
     <input id="in-note" class="notein" placeholder="Note (optional)" value="${esc(sel?.note || '')}">
     <div class="btns">${sel
@@ -868,6 +905,7 @@ function sheetSettings() {
       <label class="check"><input type="checkbox" id="st-auto" data-setting ${s.autoTimer ? 'checked' : ''}> Start the rest timer when I save a set</label>
       <label class="lab">Bar weight (${s.unit})</label><input id="st-bar" data-setting inputmode="decimal" value="${C.num(C.toUnit(s.bar, s.unit), 2)}">
       <label class="lab">Plates I have (${s.unit}, comma separated)</label><input id="st-plates" data-setting value="${(s.plates[s.unit] || []).join(', ')}">
+      <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}
       <label class="lab">Week starts on</label>${sel('st-week', [[0, 'Sunday'], [1, 'Monday']], s.weekStart)}
       <p class="muted small">Weights are stored in kilograms, so switching units never loses precision.</p>
     </div>`;
@@ -960,6 +998,7 @@ A.metric = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.pro
 A.range = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.prog; st.range = d.r; top()?.type === 'exercise' ? renderLayer() : render(); };
 A.chartpt = (d) => { const [date, v] = d.tip.split('|'); const r = $(top() ? '#layer #readout' : '#main #readout'); if (r) r.textContent = `${shortDate(date)}: ${v}`; };
 A.progpick = () => push({ type: 'picker', purpose: 'progress' });
+A.mv = (d) => { ui.mv = d.v; render(); };
 
 A.step = (d) => {
   const inp = $('#' + d.f);
@@ -971,13 +1010,20 @@ A.step = (d) => {
   inp.value = C.num(v, 2);
   tap();
 };
-A.clearset = () => { for (const id of ['in-w', 'in-r', 'in-d', 'in-h', 'in-m', 'in-s', 'in-note']) { const el = $('#' + id); if (el) el.value = ''; } };
-A.selset = (d) => { const st = top(); st.sel = st.sel === d.id ? null : d.id; renderLayer(); };
-A.unsel = () => { top().sel = null; renderLayer(); };
+A.clearset = () => { top().effort = 0; document.querySelectorAll('.effort button').forEach((b) => b.classList.remove('on')); for (const id of ['in-w', 'in-r', 'in-d', 'in-h', 'in-m', 'in-s', 'in-note']) { const el = $('#' + id); if (el) el.value = ''; } };
+A.selset = (d) => { const st = top(); st.sel = st.sel === d.id ? null : d.id; st.effort = undefined; renderLayer(); };
+A.unsel = () => { top().sel = null; top().effort = undefined; renderLayer(); };
+A.effort = (d, el) => {
+  const st = top();
+  const v = Number(d.v);
+  st.effort = st.effort === v ? 0 : v;
+  el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === st.effort));
+  tap();
+};
 
 function readEntry(e) {
   const v = (id) => parseFloat($('#' + id)?.value) || 0;
-  const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim() };
+  const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim(), rpe: top().effort || 0 };
   if ($('#in-w')) vals.kg = C.fromUnit(v('in-w'), unit());
   if ($('#in-r')) vals.reps = Math.round(v('in-r'));
   if ($('#in-d')) vals.dist = C.toMetres(v('in-d'), dUnit());
@@ -1004,6 +1050,7 @@ A.saveset = async () => {
   const wasEdit = sel && C.isDone(sel);
   await S.put('sets', set);
   st.sel = null;
+  st.effort = undefined;
   if (!wasEdit && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest);
   toast(prsFor(e.id).has(set.id) ? 'New PR! Saved.' : wasEdit ? 'Updated' : 'Saved');
   renderLayer();
@@ -1222,11 +1269,11 @@ A.delmeasure = async () => {
 
 // export
 A.expcsv = async () => {
-  const head = ['Date', 'Exercise', 'Category', `Weight (${unit()})`, 'Reps', 'Distance', 'Distance Unit', 'Time', 'Note'];
+  const head = ['Date', 'Exercise', 'Category', `Weight (${unit()})`, 'Reps', 'Distance', 'Distance Unit', 'Time', 'RPE', 'Note'];
   const lines = [head.join(',')];
   for (const s of [...S.data.sets].filter(C.isDone).sort(C.setOrder)) {
     const e = ex(s.exerciseId);
-    lines.push([s.date, e?.name, cat(e).name, s.kg ? W(s.kg) : '', s.reps || '', s.dist ? C.num(C.fromMetres(s.dist, dUnit()), 3) : '', s.dist ? dUnit() : '', s.secs ? C.fmtDuration(s.secs) : '', s.note].map(C.csvCell).join(','));
+    lines.push([s.date, e?.name, cat(e).name, s.kg ? W(s.kg) : '', s.reps || '', s.dist ? C.num(C.fromMetres(s.dist, dUnit()), 3) : '', s.dist ? dUnit() : '', s.secs ? C.fmtDuration(s.secs) : '', s.rpe || '', s.note].map(C.csvCell).join(','));
   }
   try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
 };
@@ -1354,6 +1401,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-auto') patch.autoTimer = el.checked;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
+    if (el.id === 'st-effort') patch.effort = el.value;
     if (el.id === 'st-plates') {
       const list = el.value.split(/[,\s]+/).map(Number).filter((n) => n > 0);
       patch.plates = { ...s.plates, [oldUnit]: list };

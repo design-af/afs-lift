@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   bar: 20,
   plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] },
   weekStart: 0,
+  effort: 'rpe', // 'rpe' | 'rir' | 'off'
 };
 export let settings = structuredClone(DEFAULT_SETTINGS);
 

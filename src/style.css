@@ -254,3 +254,17 @@ button.icon.sm { padding: 4px; }
 .suggest { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; background: #12271c; border: 1px solid #1f5a3b; margin: 10px 0 0; font-weight: 500; }
 .suggest b { grid-column: 1; color: #9fe3bf; font-size: 17px; }
 .suggest .use { grid-column: 2; grid-row: 1 / span 2; background: var(--ok); color: #04170d; padding: 6px 12px; border-radius: 8px; font-weight: 800; }
+
+/* effort, muscle volume */
+.rpe { font-size: 12px; font-weight: 700; color: #c9b8ff; background: #241c3a; padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+.effort { display: grid; grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 6px; }
+.effort button { padding: 10px 0; font-variant-numeric: tabular-nums; }
+.effort button.on { background: #6b4bd6; color: #fff; }
+.mcard { padding: 12px 14px; }
+.mrow { display: grid; grid-template-columns: 84px 1fr 28px 30px; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+.mname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mbar { position: relative; height: 12px; background: var(--bg3); border-radius: 6px; }
+.mbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.mbar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .7; }
+.mrow b { text-align: right; font-variant-numeric: tabular-nums; }
+.mdiff { font-size: 12px; font-weight: 700; text-align: right; }

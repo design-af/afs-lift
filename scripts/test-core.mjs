@@ -98,4 +98,19 @@ t('free suggestion', () => {
   assert.equal(m.kg, 100); assert.ok(!m.up);
 });
 
+t('streaks and effort', () => {
+  // weeks start Sunday; 2026-12-20 is a Sunday
+  assert.equal(C.weekStartOf('2026-12-23', 0), '2026-12-20');
+  assert.equal(C.weekStartOf('2026-12-23', 1), '2026-12-21');
+  assert.equal(C.weekStreak(['2026-12-01', '2026-12-08', '2026-12-15'], '2026-12-21'), 3);
+  assert.equal(C.weekStreak(['2026-12-01', '2026-12-15', '2026-12-21'], '2026-12-21'), 2);
+  assert.equal(C.weekStreak(['2026-11-01'], '2026-12-21'), 0);
+  assert.equal(C.effortLabel(8, 'rpe'), 'RPE 8');
+  assert.equal(C.effortLabel(8, 'rir'), '2 RIR');
+  assert.equal(C.effortLabel(8, 'off'), '');
+  const sets = [{ date: '2026-12-21', exerciseId: 'a', reps: 5 }, { date: '2026-12-21', exerciseId: 'b', reps: 5 }, { date: '2026-12-10', exerciseId: 'a', reps: 5 }];
+  const m = C.setsByCategory(sets, (id) => ({ a: { categoryId: 'legs' }, b: { categoryId: 'chest' } })[id], '2026-12-20', '2026-12-27');
+  assert.equal(m.get('legs'), 1);
+});
+
 console.log(`core checks passed (${n})`);
