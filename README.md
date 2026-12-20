@@ -23,6 +23,7 @@ Obtainium tracks this repo's releases and installs updates.
 - **Set types**: working, warm-up (never counted in stats or progression) and drop sets; one-tap warm-up ramps.
 - **Supersets**: link exercises for a day (or give program items the same letter); saving a set moves you to the next exercise and rests after the last.
 - **Program prescriptions**: weight with linear / rep-range progression, % of a training max (TM rises when you hit every rep), or an RPE target (weight estimated from your recent best). Phases scale weights and set reps for a range of weeks; deload weeks too.
+- **Set blocks**: one exercise in a program can hold several groups of sets (e.g. a top set and back-offs), each progressing on its own. Targets come from, in order: a % of an earlier block as lifted today, that block's own last result, then your RPE-aware estimated max.
 - **Swap exercise** for one workout or the rest of a program run.
 - **RPE / RIR** per set, **sets per muscle group**, **week streak**, **weekly report**.
 - **Body**: 7-entry moving average, progress photos with side-by-side compare.

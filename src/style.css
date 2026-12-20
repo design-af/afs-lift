@@ -338,3 +338,17 @@ button.icon.sm { padding: 4px; }
 .maprow { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
 .maprow select { padding: 8px; }
 .filebtn.sm { padding: 10px; }
+
+/* set blocks */
+.blk { font-size: 11px; font-weight: 700; color: #ffb48f; border: 1px solid #5a2a10; padding: 0 7px; border-radius: 999px; margin-left: 4px; }
+.bline { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; padding: 6px 0 4px; border-top: 1px solid #3a2010; }
+.bline:first-of-type { border-top: 0; }
+.bline .bname { grid-row: span 2; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: #ffb48f; padding-top: 4px; min-width: 64px; }
+.bline b { font-size: 17px; }
+.bline.on .bname { color: var(--accent); }
+.bline.on b { color: var(--accent); }
+.blocks { margin-top: 6px; }
+.blockedit { border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px 10px; margin: 8px 0; background: var(--bg); }
+.bhead { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.bhead input { font-weight: 700; padding: 8px 10px; }
+.setsub { list-style: none; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #ffb48f; margin: 12px 0 2px; }

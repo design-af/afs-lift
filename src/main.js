@@ -55,10 +55,18 @@ function fmtSet(s, e) {
   const eff = C.effortLabel(s.rpe, S.settings.effort);
   const tgt = !eff && s.rpeTarget && !C.isDone(s) ? C.effortLabel(s.rpeTarget, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
   const kind = s.kind === 'warm' ? '<span class="kind warm">warm-up</span>' : s.kind === 'drop' ? '<span class="kind drop">drop</span>' : '';
-  const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind;
+  const blk = blockOf(s);
+  const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind + (blk ? ` <span class="blk">${esc(blk.name)}</span>` : '');
   if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
   if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.reps || '?'}</b>${tail}`;
   return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
+}
+
+function blockOf(s) {
+  if (!s.prog || !s.block) return null;
+  const p = S.get('programs', s.prog);
+  const item = p && P.findItem(p, s.item);
+  return item?.blocks?.length > 1 ? item.blocks.find((b) => b.id === s.block) || null : null;
 }
 
 let prCache = { v: -1, map: new Map() };
@@ -538,10 +546,10 @@ function trackTab(st, e) {
     ${e.notes ? `<p class="exnotes">${esc(e.notes)}</p>` : ''}
     <label class="lab">Note for this exercise today</label>
     <textarea id="ex-note" rows="2" placeholder="How it felt, form cues, what to change next time">${esc(exNote?.text || '')}</textarea>
-    <ol class="sets">${list.map((s) => `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : 'planned'}" data-act="selset" data-id="${s.id}">
+    <ol class="sets">${list.map((s, i) => { const bk = blockOf(s); const prevBk = i ? blockOf(list[i - 1]) : null; return (bk && bk.id !== prevBk?.id ? `<li class="setsub">${esc(bk.name)}</li>` : '') + `<li class="${st.sel === s.id ? 'sel' : ''} ${C.isDone(s) ? '' : 'planned'}" data-act="selset" data-id="${s.id}">
       <span class="n ${s.kind || ''}">${label(s)}</span><span class="v">${fmtSet(s, e)}</span>
       ${prs.has(s.id) ? `<span class="pr">${icon('trophy')}PR</span>` : ''}${!C.isDone(s) ? '<span class="muted small">planned</span>' : ''}
-      ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</li>`).join('')}</ol>
+      ${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</li>`; }).join('')}</ol>
     ${prev.length ? `<div class="lasttime"><span class="muted small">Last time · ${shortDate(prevDate)}</span><p>${prev.map((s) => fmtSet(s, e)).join('<i>,</i> ')}</p></div>` : ''}`;
 }
 
@@ -552,6 +560,23 @@ function programBanner(st, e, list) {
   const p = S.get('programs', tagged.prog);
   const item = p && P.findItem(p, tagged.item);
   if (!p || !item) return '';
+  if (item.blocks?.length) {
+    const sel = st.sel && S.get('sets', st.sel);
+    const cur = sel?.block || list.find((s) => !C.isDone(s) && s.block)?.block;
+    const why = (pl) => {
+      if (pl.source === 'today') return `${pl.block.relPct}% of today's ${esc(pl.ref.name.toLowerCase())} (${W(pl.base)} ${unit()})`;
+      if (pl.source === 'projected') return `${pl.block.relPct}% of the ${esc(pl.ref.name.toLowerCase())}; updates when you log it`;
+      if (pl.source === 'e1rm') return `From your max (e1RM ${C.num(C.toUnit(pl.e1, unit()), 0)}) for ${pl.reps} reps at RPE ${pl.block.rpe || 8}`;
+      if (pl.source === 'tm') return `${pl.block.pct}% of training max ${W(pl.tm)}`;
+      if (pl.source === 'history') return pl.last === 'hit' ? `Hit it last time: +${W(P.stepKg(item))}` : pl.last === 'deload' ? 'Missed too often: reset lighter' : pl.last === 'reps' ? 'Rep range: add a rep' : pl.last === 'miss' ? 'Missed last time: same weight' : 'Same as last time';
+      if (pl.source === 'start' || pl.source === 'last') return 'Starting weight';
+      return 'No history yet: pick a weight';
+    };
+    const plans = P.plannedBlocks(p, item, tagged.wk, st.date);
+    return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}${P.phaseFor(p, tagged.wk) ? ` · ${esc(P.phaseFor(p, tagged.wk).name)}` : ''}</span></div>
+      ${plans.map((pl) => `<div class="bline ${pl.block.id === cur ? 'on' : ''}"><span class="bname">${esc(pl.block.name)}</span><b>${pl.block.sets}×${pl.reps}${pl.block.rpe ? ` @ RPE ${pl.block.rpe}` : ''}${e.type === 'weight_reps' && pl.kg > 0 ? ` · ${W(pl.kg)} ${unit()}` : ''}</b><span class="muted small">${why(pl)}</span></div>`).join('')}
+      ${item.note ? `<p class="coach">${esc(item.note)}</p>` : ''}</div>`;
+  }
   const t = P.planned(p, item, tagged.wk);
   if (item.mode === 'rpe' || item.mode === 'pct') {
     const line = item.mode === 'rpe'
@@ -665,10 +690,14 @@ function sheetExEdit(st) {
 
 // ---- program: its own space (overview / schedule / history / stats)
 const RULE_LABEL = { linear: 'Add weight when all reps are hit', double: 'Rep range, then add weight', none: 'Fixed (no auto progression)' };
-const ruleShort = (it) => (it.mode === 'pct' ? `${it.pct || 75}% of training max${it.rule !== 'none' ? ' · TM +' : ''}` : it.mode === 'rpe' ? `RPE ${it.rpe || 8} target` : it.rule === 'linear' ? 'Linear' : it.rule === 'double' ? `Reps ${it.reps}–${it.repMax || it.reps}` : 'Fixed') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '');
+const blockShort = (b) => (b.mode === 'relative' ? `${b.relPct || 100}% of ${b.ref ? 'an earlier block' : 'the first block'}${b.relKg ? ` ${b.relKg > 0 ? '+' : '−'}${W(Math.abs(b.relKg))}` : ''}` : b.mode === 'rpe' ? `RPE ${b.rpe || 8} from your max` : b.mode === 'pct' ? `${b.pct || 75}% TM` : b.rule === 'double' ? `reps ${b.reps}–${b.repMax}` : b.rule === 'linear' ? 'linear' : 'fixed');
+const ruleShort = (it) => it.blocks?.length ? it.blocks.map((b) => `${esc(b.name)}: ${blockShort(b)}`).join(' · ') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '') : (it.mode === 'pct' ? `${it.pct || 75}% of training max${it.rule !== 'none' ? ' · TM +' : ''}` : it.mode === 'rpe' ? `RPE ${it.rpe || 8} target` : it.rule === 'linear' ? 'Linear' : it.rule === 'double' ? `Reps ${it.reps}–${it.repMax || it.reps}` : 'Fixed') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '');
 
 function itemTargetLine(p, it, wk) {
   const e = ex(it.exerciseId);
+  if (it.blocks?.length) {
+    return P.plannedBlocks(p, it, wk).map((pl) => `${pl.block.sets}×${pl.block.rule === 'double' && pl.block.repMax > pl.block.reps ? `${pl.reps}(${pl.block.reps}–${pl.block.repMax})` : pl.reps || '—'}${pl.block.rpe ? ` @${pl.block.rpe}` : ''}${e?.type === 'weight_reps' && pl.kg > 0 ? ` ${W(pl.kg)}` : ''}`).join(' + ') + (e?.type === 'weight_reps' ? ` ${unit()}` : '');
+  }
   const t = P.planned(p, it, wk);
   const reps = it.rule === 'double' && it.repMax > it.reps ? `${t.reps} (${it.reps}–${it.repMax})` : t.reps || it.reps;
   let line = `${it.sets}×${reps || '—'}`;
@@ -792,6 +821,39 @@ function progStats(p) {
     <p class="muted small">Working weight: where the lift started in this program → what it'll be next session. e1RM % compares your best in this program with your best before it.</p>` : '<p class="muted">Log a few workouts and the numbers show up here.</p>'}`;
 }
 
+// ---- set blocks editor (inside a program item)
+const BLOCK_MODES = [['progress', 'Last time, then progression'], ['rpe', 'RPE target, from your max'], ['pct', '% of training max'], ['relative', '% of another block today']];
+function blockEditor(it, ii) {
+  const u = unit();
+  const blocks = P.blocksOf(it);
+  return `<div class="blocks">${blocks.map((b, bi) => {
+    const f = (k, v, mode = 'numeric', ph = '') => `<input data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="${k}" inputmode="${mode}" value="${v}" placeholder="${ph}">`;
+    const others = blocks.filter((x) => x.id !== b.id);
+    const modes = BLOCK_MODES.filter(([k]) => k !== 'relative' || others.length);
+    return `<div class="blockedit">
+      <div class="bhead">${f('name', esc(b.name || ''), 'text', 'Block name')}${blocks.length > 1 ? `<button class="icon sm" data-act="pgdelblock" data-ii="${ii}" data-bi="${bi}" aria-label="Remove block">${icon('x')}</button>` : ''}</div>
+      <div class="row4"><div><label class="lab">Sets</label>${f('sets', b.sets || 1)}</div>
+        <div><label class="lab">${b.rule === 'double' && b.mode === 'progress' ? 'Reps from' : 'Reps'}</label>${f('reps', b.reps || '')}</div>
+        <div><label class="lab">${b.rule === 'double' && b.mode === 'progress' ? 'to' : 'RPE'}</label>${b.rule === 'double' && b.mode === 'progress' ? f('repMax', b.repMax || '') : f('rpe', b.rpe || '', 'decimal', '—')}</div>
+        <div><label class="lab">Type</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="kind"><option value="" ${!b.kind ? 'selected' : ''}>Work</option><option value="drop" ${b.kind === 'drop' ? 'selected' : ''}>Drop</option></select></div></div>
+      <label class="lab">Weight comes from</label>
+      <select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="mode">${modes.map(([k, l]) => `<option value="${k}" ${b.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${b.mode === 'relative' ? `<div class="row3"><div><label class="lab">% of</label>${f('relPct', b.relPct || 80)}</div>
+          <div><label class="lab">± ${u}</label>${f('relKg', b.relKg ? C.num(C.toUnit(b.relKg, u), 2) : '', 'decimal', '0')}</div>
+          <div><label class="lab">Block</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="ref">${others.map((o) => `<option value="${o.id}" ${(b.ref || others[0].id) === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div></div>
+        <p class="muted small">Uses the heaviest set you actually logged in that block today, so a big top set pulls this block up with it.</p>` : ''}
+      ${b.mode === 'pct' ? `<div class="row3"><div><label class="lab">% of TM</label>${f('pct', b.pct || 75)}</div><div><label class="lab">TM (${u})</label>${f('tmKg', b.tmKg ? W(b.tmKg) : '', 'decimal', 'auto')}</div><div></div></div>` : ''}
+      ${b.mode === 'rpe' ? `<p class="muted small">Weight for ${b.reps || '?'} reps at RPE ${b.rpe || 8}, worked out from your best recent sets (logged RPE counts). Rises as you get stronger.</p>` : ''}
+      ${b.mode === 'progress' || b.mode === 'pct' ? `<label class="lab">Progression</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${b.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${b.rule !== 'none' ? `<div class="row3"><div><label class="lab">Add (${u})</label>${f('inc', b.inc ? W(b.inc) : '', 'decimal', W(P.stepKg({ ...it, inc: 0 })))}</div>
+          <div><label class="lab">Misses → reset</label>${f('failLimit', b.failLimit || '', 'numeric', 'never')}</div>
+          <div><label class="lab">Reset %</label>${f('deloadPct', b.failLimit ? Math.round((b.deloadPct ?? 0.1) * 100) : '', 'numeric', '10')}</div></div>` : ''}
+        ${b.mode === 'progress' ? `<label class="lab">Starting weight (${u}) <span class="muted small">blank = from your max${b.rpe ? ` at RPE ${b.rpe}` : ' at RPE 8'}</span></label>${f('startKg', b.startKg ? W(b.startKg) : '', 'decimal')}` : ''}` : ''}
+    </div>`;
+  }).join('')}
+  <div class="chips"><button class="chip ghost sm" data-act="pgaddblock" data-ii="${ii}" data-kind="backoff">+ Back-off block</button><button class="chip ghost sm" data-act="pgaddblock" data-ii="${ii}">+ Block</button></div></div>`;
+}
+
 // ---- program editor
 function sheetProgEdit(st) {
   const d = st.draft;
@@ -804,21 +866,11 @@ function sheetProgEdit(st) {
     const f = (k, v, mode = 'numeric', ph = '') => `<input data-bind="pitem" data-ii="${ii}" data-f="${k}" inputmode="${mode}" value="${v}" placeholder="${ph}">`;
     const weighted = e?.type === 'weight_reps';
     return `<section class="card ritem" style="--cat:${cat(e).color}">
-      <div class="rihead" data-act="pgopen" data-id="${it.id}"><div class="grow col"><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${it.sets}×${it.rule === 'double' ? `${it.reps}–${it.repMax || it.reps}` : it.reps || '—'} · ${ruleShort(it)}</span></div>${icon(open ? 'up' : 'down')}</div>
+      <div class="rihead" data-act="pgopen" data-id="${it.id}"><div class="grow col"><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${it.blocks?.length ? it.blocks.map((b) => `${b.sets}×${b.rule === 'double' && b.repMax > b.reps ? `${b.reps}–${b.repMax}` : b.reps || '—'}`).join(' + ') : `${it.sets}×${it.rule === 'double' ? `${it.reps}–${it.repMax || it.reps}` : it.reps || '—'}`} · ${ruleShort(it)}</span></div>${icon(open ? 'up' : 'down')}</div>
       ${open ? `<div class="iedit">
-        <div class="row3"><div><label class="lab">Sets</label>${f('sets', it.sets)}</div>
-          <div><label class="lab">${it.rule === 'double' ? 'Reps from' : 'Reps'}</label>${f('reps', it.reps || '')}</div>
-          ${it.rule === 'double' ? `<div><label class="lab">to</label>${f('repMax', it.repMax || '')}</div>` : '<div></div>'}</div>
-        ${weighted ? `<label class="lab">Prescription</label><select data-bind="pitem" data-ii="${ii}" data-f="mode">${[['weight', 'Weight, with progression'], ['pct', '% of training max'], ['rpe', 'RPE target (weight from your recent best)']].map(([k, l]) => `<option value="${k}" ${(it.mode || 'weight') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        ${it.mode === 'pct' ? `<div class="row3"><div><label class="lab">% of TM</label>${f('pct', it.pct || 75)}</div><div><label class="lab">Training max (${u})</label>${f('tmKg', it.tmKg ? W(it.tmKg) : '', 'decimal', 'auto')}</div><div></div></div>
-          <p class="muted small">Blank training max = 90% of your best recent estimated max. With progression on, the training max goes up each time you hit every rep.</p>` : ''}
-        ${it.mode === 'rpe' ? `<div class="row3"><div><label class="lab">Target RPE</label>${f('rpe', it.rpe || 8, 'decimal')}</div><div></div><div></div></div>` : ''}
-        ${it.mode !== 'rpe' ? `<label class="lab">Progression</label><select data-bind="pitem" data-ii="${ii}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${it.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        ${it.rule !== 'none' ? `<div class="row3"><div><label class="lab">Add (${u})</label>${f('inc', it.inc ? W(it.inc) : '', 'decimal', W(P.stepKg({ ...it, inc: 0 })))}</div>
-          <div><label class="lab">Misses before reset</label>${f('failLimit', it.failLimit || '', 'numeric', 'never')}</div>
-          <div><label class="lab">Reset by %</label>${f('deloadPct', it.failLimit ? Math.round((it.deloadPct ?? 0.1) * 100) : '', 'numeric', '10')}</div></div>` : ''}
-        ${(it.mode || 'weight') === 'weight' ? `<label class="lab">Starting weight (${u}) <span class="muted small">blank = what you last lifted</span></label>${f('startKg', it.startKg ? W(it.startKg) : '', 'decimal')}` : ''}` : ''}
-        <label class="check"><input type="checkbox" data-bind="pitem" data-ii="${ii}" data-f="warmup" ${it.warmup ? 'checked' : ''}> Add warm-up sets automatically</label>` : ''}
+        ${weighted ? blockEditor(it, ii) : `<div class="row3"><div><label class="lab">Sets</label>${f('sets', it.sets)}</div>
+          <div><label class="lab">Reps</label>${f('reps', it.reps || '')}</div><div></div></div>`}
+        ${weighted ? `<label class="check"><input type="checkbox" data-bind="pitem" data-ii="${ii}" data-f="warmup" ${it.warmup ? 'checked' : ''}> Add warm-up sets automatically</label>` : ''}
         <div class="row3"><div><label class="lab">Superset</label><input data-bind="pitem" data-ii="${ii}" data-f="group" value="${esc(it.group || '')}" placeholder="—" maxlength="2"></div><div class="span2 muted small sshelp">Give exercises the same letter (A, B…) to do them back to back.</div></div>
         <label class="lab">Note for this exercise <span class="muted small">shown while you log it</span></label>
         <textarea data-bind="pitem" data-ii="${ii}" data-f="note" rows="2" placeholder="e.g. 2-second pause, belt on last set">${esc(it.note || '')}</textarea>
@@ -1236,6 +1288,16 @@ const GEN_TOOL = {
                   superset: { type: 'string', description: 'Same letter for exercises done back to back, else empty' },
                   warmup: { type: 'boolean' },
                   note: { type: 'string', description: 'One short coaching cue' },
+                  blocks: {
+                    type: 'array',
+                    description: 'Optional. Use when one exercise has differently progressed groups of sets, e.g. a heavy top set then back-off sets. When present it replaces sets/reps/prescription for this exercise.',
+                    items: { type: 'object', required: ['name', 'sets', 'reps', 'source'], properties: {
+                      name: { type: 'string' }, sets: { type: 'integer' }, reps: { type: 'integer' }, rep_max: { type: 'integer' },
+                      rpe: { type: 'number' },
+                      source: { type: 'string', enum: ['progress', 'rpe', 'pct', 'relative'], description: 'progress = last time then progression; rpe = from estimated max at that RPE; pct = % of training max; relative = % of the first block as lifted today' },
+                      progression: { type: 'string', enum: ['linear', 'double', 'none'] }, pct: { type: 'number' }, relative_pct: { type: 'number' },
+                    } },
+                  },
                 },
               },
             },
@@ -1336,6 +1398,13 @@ async function saveGenerated(r) {
         rule: e.type === 'weight_reps' ? (it.progression === 'double' && !(it.rep_max > it.reps) ? 'linear' : it.progression || 'linear') : 'none',
         inc: it.increment_kg > 0 ? it.increment_kg : 0, group: (it.superset || '').toUpperCase(), warmup: !!it.warmup, note: it.note || '',
       });
+      if (e.type === 'weight_reps' && it.blocks?.length) {
+        const ids = it.blocks.map(() => S.uid());
+        item.blocks = it.blocks.map((b, bi) => ({ ...P.newBlock(b.name), id: ids[bi], sets: b.sets || 1, reps: b.reps || 0, repMax: b.rep_max || 0, rpe: b.rpe || 0,
+          mode: b.source === 'relative' && bi > 0 ? 'relative' : b.source === 'relative' ? 'progress' : b.source || 'progress',
+          rule: b.progression === 'double' && !(b.rep_max > b.reps) ? 'linear' : b.progression || 'linear', pct: b.pct || 75, relPct: b.relative_pct || 80, ref: bi > 0 ? ids[0] : '' }));
+        Object.assign(item, { sets: item.blocks[0].sets, reps: item.blocks[0].reps });
+      }
       items.push(item);
     }
     days.push({ id: S.uid(), name: d.name, notes: d.notes || '', items });
@@ -1481,6 +1550,7 @@ A.saveset = async () => {
   st.effort = undefined;
   st.kind = undefined;
   toast(prsFor(e.id).has(set.id) ? 'New PR! Saved.' : wasEdit ? 'Updated' : 'Saved');
+  await P.refreshRelative(set);
   if (!wasEdit) afterSet(st, e, set);
   renderLayer();
 };
@@ -1495,6 +1565,7 @@ A.checkset = async (d) => {
   const e = ex(s.exerciseId);
   if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
   await S.put('sets', { ...s, done: true, at: Date.now() });
+  await P.refreshRelative(s);
   if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(e.rest || S.settings.rest);
   else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(e.rest || S.settings.rest); }
   render();
@@ -1648,6 +1719,21 @@ A.pgdelday = async () => {
   renderLayer();
 };
 A.pgaddex = () => push({ type: 'picker', purpose: 'program' });
+A.pgaddblock = (d) => {
+  const it = top().draft.days[top().di].items[Number(d.ii)];
+  if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));
+  if (it.blocks.length === 1 && it.blocks[0].name === 'Working sets') it.blocks[0].name = 'Top set';
+  const blk = d.kind === 'backoff' ? P.newBlock('Back-off', it.blocks[0].id) : { ...P.newBlock('Block'), mode: 'progress' };
+  it.blocks.push(blk);
+  renderLayer();
+};
+A.pgdelblock = (d) => {
+  const it = top().draft.days[top().di].items[Number(d.ii)];
+  const gone = it.blocks.splice(Number(d.bi), 1)[0];
+  for (const b of it.blocks) if (b.ref === gone.id) b.ref = it.blocks.find((x) => x !== b)?.id || '';
+  if (it.blocks.length === 1 && it.blocks[0].mode === 'relative') it.blocks[0].mode = 'progress';
+  renderLayer();
+};
 A.pgaddphase = () => {
   const d = top().draft;
   d.phases ||= [];
@@ -1896,6 +1982,35 @@ document.addEventListener('input', (ev) => {
       if (f === 'weeks') st.draft.weeks = Math.max(0, parseInt(el.value, 10) || 0);
       if (f === 'deloadWeeks') st.draft.deloadWeeks = el.value.split(/[,\s]+/).map(Number).filter((n) => n > 0);
       if (f === 'deloadPct') st.draft.deloadPct = Math.min(90, Math.max(0, parseFloat(el.value) || 0)) / 100;
+    } else if (b === 'pblock') {
+      const it = st.draft.days[st.di].items[el.dataset.ii];
+      if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));
+      const blk = it.blocks[el.dataset.bi];
+      const f = el.dataset.f, v = el.value;
+      const numf = parseFloat(v);
+      if (f === 'name') blk.name = v;
+      if (f === 'sets') blk.sets = Math.max(1, parseInt(v, 10) || 1);
+      if (f === 'reps') blk.reps = parseInt(v, 10) || 0;
+      if (f === 'repMax') blk.repMax = parseInt(v, 10) || 0;
+      if (f === 'rpe') blk.rpe = numf > 0 ? Math.min(10, Math.max(5, numf)) : 0;
+      if (f === 'kind') blk.kind = v;
+      if (f === 'relPct') blk.relPct = numf > 0 ? numf : 80;
+      if (f === 'relKg') blk.relKg = Number.isFinite(numf) ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'ref') blk.ref = v;
+      if (f === 'pct') blk.pct = Math.min(110, Math.max(30, numf || 75));
+      if (f === 'tmKg') blk.tmKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'inc') blk.inc = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'failLimit') blk.failLimit = parseInt(v, 10) || 0;
+      if (f === 'deloadPct') blk.deloadPct = (numf || 10) / 100;
+      if (f === 'startKg') blk.startKg = numf > 0 ? C.fromUnit(numf, unit()) : 0;
+      if (f === 'mode' || f === 'rule') {
+        blk[f] = v;
+        if (f === 'rule' && v === 'double' && !(blk.repMax > blk.reps)) { blk.reps = blk.reps || 8; blk.repMax = Math.max(blk.reps + 4, 12); }
+        if (f === 'mode' && v === 'relative' && !blk.ref) blk.ref = it.blocks.find((x) => x !== blk)?.id || '';
+        renderLayer();
+      }
+      // keep the item's summary fields in step with its first block
+      Object.assign(it, { sets: it.blocks[0].sets, reps: it.blocks[0].reps, repMax: it.blocks[0].repMax, rule: it.blocks[0].rule });
     } else if (b === 'phase') {
       const ph = st.draft.phases[el.dataset.pi];
       const f = el.dataset.f, v = el.value;

@@ -129,4 +129,10 @@ t('warm-ups, prescriptions, body, score', () => {
   assert.ok(C.isWork({ reps: 5 }) && !C.isWork({ reps: 5, kind: 'warm' }));
 });
 
+t('rpe-aware e1rm', () => {
+  assert.equal(C.round(C.e1rmAt(100, 5, 10), 2), C.round(C.e1rm(100, 5), 2));
+  assert.ok(C.e1rmAt(100, 5, 8) > C.e1rmAt(100, 5, 10));
+  assert.equal(C.round(C.e1rmAt(100, 3, 8), 2), C.round(C.e1rm(100, 5), 2));
+});
+
 console.log(`core checks passed (${n})`);

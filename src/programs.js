@@ -81,38 +81,23 @@ export function phaseFor(p, wk) {
 export function recentE1rm(exerciseId, beforeDate, days = 120) {
   const since = C.addDays(beforeDate || C.isoDate(new Date()), -days);
   let best = 0;
-  for (const s of S.data.sets) if (s.exerciseId === exerciseId && C.isWork(s) && s.date >= since && (!beforeDate || s.date <= beforeDate)) best = Math.max(best, C.e1rm(s.kg, s.reps));
+  for (const s of S.data.sets) if (s.exerciseId === exerciseId && C.isWork(s) && s.date >= since && (!beforeDate || s.date <= beforeDate)) best = Math.max(best, C.e1rmAt(s.kg, s.reps, s.rpe));
   return best;
 }
 
-// Next target for a program item, optionally for a specific week (phases and deload weeks adjust it).
-export function planned(p, item, wk) {
-  const step = stepKg(item);
-  const deload = new Set(p.deloadWeeks || []);
-  const phase = phaseFor(p, wk);
-  const mode = item.mode || 'weight';
-  if (mode === 'rpe') {
-    const reps = phase?.reps > 0 ? phase.reps : item.reps;
-    const base = recentE1rm(item.exerciseId);
-    let kg = base ? C.roundToStep(base * C.pctFor(reps, item.rpe || 8), step) : 0;
-    if (phase?.intensity && phase.intensity !== 1) kg = C.roundToStep(kg * phase.intensity, step);
-    return { kg, reps, fails: 0, last: 'rpe', deload: false, start: base, step, sessions: 0, phase, mode };
-  }
-  const sess = [...sessions(p).values()]
-    .filter((g) => sessionDone(g) && g.sets.some((s) => s.item === item.id))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.wk - b.wk || a.dy - b.dy))
-    .map((g) => ({ wk: g.wk, deload: deload.has(g.wk), sets: g.sets.filter((s) => s.item === item.id) }));
-  const start = mode === 'pct' ? trainingMax(p, item) : startKgFor(p, item);
-  const r = C.progress(item, sess, start, step, { follow: mode !== 'pct' });
-  let kg = mode === 'pct' ? C.roundToStep(r.kg * (item.pct || 75) / 100, step) : r.kg;
-  let reps = r.reps;
-  if (phase) {
-    if (phase.intensity && phase.intensity !== 1) kg = C.roundToStep(kg * phase.intensity, step);
-    if (phase.reps > 0 && item.rule !== 'double') reps = phase.reps;
-  }
-  const isDeload = wk && deload.has(wk);
-  if (isDeload) kg = C.roundToStep(kg * (1 - (p.deloadPct ?? 0.2)), step);
-  return { ...r, kg, reps, tm: mode === 'pct' ? r.kg : 0, deload: !!isDeload, start, step, sessions: sess.length, phase, mode };
+// Next target for a program item (its first block), optionally for a specific week.
+// Every item runs through plannedBlock, so the overview, banner and planned sets always agree.
+export function planned(p, item, wk, date) {
+  const b = blocksOf(item)[0];
+  const r = plannedBlock(p, item, b, wk, date);
+  const fromHistory = r.source === 'history' || r.source === 'tm';
+  return {
+    fails: 0, deload: false, phase: phaseFor(p, wk), sessions: 0, tm: 0, ...r,
+    step: stepKg(item),
+    mode: item.blocks?.length ? 'blocks' : item.mode || 'weight',
+    last: fromHistory ? r.last : b.mode === 'rpe' ? 'rpe' : 'start',
+    start: b.mode === 'rpe' || b.mode === 'pct' || r.source === 'e1rm' ? r.e1 || 0 : r.kg,
+  };
 }
 
 export async function startRun(p, date) {
@@ -143,13 +128,18 @@ export async function startSession(p, wk, dy, date) {
     const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     let k = 0;
-    if (item.warmup && t.kg > 0) {
+    const plans = plannedBlocks(p, item, wk);
+    const heaviest = Math.max(0, ...plans.map((x) => x.kg || 0));
+    if (item.warmup && heaviest > 0) {
       const bar = S.settings.bar || 20;
-      for (const w of C.warmupSets(t.kg, bar, stepKg(item))) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
+      for (const w of C.warmupSets(heaviest, bar, stepKg(item))) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
-    for (let i = 0; i < (item.sets || 1); i++) {
-      out.push({ id: S.uid() + ii + '_' + i, date, exerciseId: exId, kg: t.kg, reps: t.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: item.mode === 'rpe' ? item.rpe : 0, ...tag });
-    }
+    plans.forEach((pl, bi) => {
+      for (let i = 0; i < (pl.block.sets || 1); i++) {
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: pl.block.rpe || 0, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+      }
+    });
+    void t;
     const g = (item.group || '').trim().toUpperCase();
     if (g) (groups[g] ||= []).push(exId);
   });
@@ -206,4 +196,112 @@ export async function swapExercise(date, fromExId, toExId, scope) {
     if (p?.run?.id === tagged.run) await S.put('programs', { ...p, run: { ...p.run, swaps: { ...(p.run.swaps || {}), [tagged.item]: toExId } } });
   }
   return sets.length;
+}
+
+// ---------- set blocks ----------
+// An item can hold several blocks of sets for the same exercise (e.g. a top set and back-off sets),
+// each with its own target and progression. Items without `blocks` behave as one block whose id is the
+// item id, so history logged before blocks existed still lines up.
+export function newBlock(name = 'Back-off', ref = '') {
+  return { id: S.uid(), name, sets: 2, reps: 8, repMax: 0, mode: ref ? 'relative' : 'progress', rule: 'linear', inc: 0, failLimit: 3, deloadPct: 0.1, pct: 75, rpe: 0, ref, relPct: 80, relKg: 0, startKg: 0, tmKg: 0, kind: '' };
+}
+export function blocksOf(item) {
+  if (item.blocks?.length) return item.blocks;
+  return [{
+    id: item.id, name: 'Working sets', sets: item.sets, reps: item.reps, repMax: item.repMax,
+    mode: item.mode === 'pct' ? 'pct' : item.mode === 'rpe' ? 'rpe' : 'progress', rule: item.rule, inc: item.inc, failLimit: item.failLimit,
+    deloadPct: item.deloadPct, pct: item.pct, rpe: item.mode === 'rpe' ? item.rpe : 0, startKg: item.startKg, tmKg: item.tmKg, ref: '', relPct: 80, relKg: 0, kind: '', legacy: true,
+  }];
+}
+const inBlock = (s, b) => (s.block || s.item) === b.id;
+
+// Heaviest set of a block already done on a date (for back-offs relative to it).
+export function doneTop(date, exerciseId, blockId) {
+  const list = S.data.sets.filter((s) => s.date === date && s.exerciseId === exerciseId && C.isDone(s) && (s.block || s.item) === blockId && s.kg > 0);
+  return list.length ? list.reduce((a, s) => (s.kg > a.kg ? s : a)) : null;
+}
+
+// Target for one block. Sources, in order:
+//  1. relative blocks: a % of an earlier block in today's workout (what you actually lifted, else its plan)
+//  2. this block's own last result (its progression rule moves it), across runs of this program
+//  3. your estimated max (RPE-aware) for the block's reps and RPE
+export function plannedBlock(p, item, b, wk, date, depth = 0) {
+  const exId = (p.run?.swaps || {})[item.id] || item.exerciseId;
+  const step = item.inc > 0 ? item.inc : b.inc > 0 ? b.inc : stepKg(item);
+  const blocks = blocksOf(item);
+  const reps0 = b.reps || 0;
+  const res = (kg, reps, source, extra = {}) => ({ block: b, kg, reps, source, ...extra });
+  if (b.mode === 'relative' && depth < 4) {
+    const ref = blocks.find((x) => x.id === b.ref && x.id !== b.id) || blocks.find((x) => x.id !== b.id);
+    if (!ref) return res(0, reps0, 'none');
+    const top = date ? doneTop(date, exId, ref.id) : null;
+    const base = top ? top.kg : plannedBlock(p, item, ref, wk, date, depth + 1).kg;
+    const kg = base > 0 ? Math.max(0, C.roundToStep(base * (b.relPct || 100) / 100 + (b.relKg || 0), step)) : 0;
+    return res(kg, reps0, top ? 'today' : 'projected', { ref, base });
+  }
+  const phase = phaseFor(p, wk);
+  const deload = new Set(p.deloadWeeks || []);
+  const finish = (r) => {
+    let kg = r.kg;
+    let reps = r.reps;
+    if (phase) {
+      if (phase.intensity && phase.intensity !== 1) kg = C.roundToStep(kg * phase.intensity, step);
+      if (phase.reps > 0 && b.rule !== 'double') reps = phase.reps;
+    }
+    const isDeload = wk && deload.has(wk);
+    if (isDeload) kg = C.roundToStep(kg * (1 - (p.deloadPct ?? 0.2)), step);
+    return { ...r, kg, reps, deload: !!isDeload, phase };
+  };
+  const e1 = recentE1rm(exId);
+  const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
+  if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
+
+  // this block's history: current run first, then earlier runs of the same program
+  const mine = S.data.sets.filter((s) => s.prog === p.id && s.exerciseId === exId && inBlock(s, b) && C.isDone(s));
+  const groups = new Map();
+  for (const s of mine) {
+    const k = s.run + '|' + s.wk + '|' + s.dy;
+    if (!groups.has(k)) groups.set(k, { date: s.date, wk: s.wk, run: s.run, sets: [] });
+    const g = groups.get(k);
+    g.sets.push(s);
+    if (s.date < g.date) g.date = s.date;
+  }
+  const hist = [...groups.values()].sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)).map((g) => ({ deload: g.run === p.run?.id && deload.has(g.wk), sets: g.sets }));
+  const blk = { sets: b.sets, reps: b.reps, repMax: b.repMax, rule: b.mode === 'progress' || b.mode === 'pct' ? b.rule : 'none', inc: step, failLimit: b.failLimit, deloadPct: b.deloadPct };
+  if (b.mode === 'pct') {
+    const tm = b.tmKg > 0 ? b.tmKg : e1 ? C.roundToStep(e1 * 0.9, step) : 0;
+    const r = C.progress(blk, hist, tm, step, { follow: false });
+    return finish(res(C.roundToStep(r.kg * (b.pct || 75) / 100, step), r.reps, 'tm', { ...r, tm: r.kg, e1 }));
+  }
+  let start = b.startKg > 0 ? b.startKg : 0;
+  let source = start ? 'start' : 'history';
+  if (!start && !hist.length) {
+    if (b.legacy && blocks.length === 1) start = startKgFor(p, item);
+    if (!start) start = fromMax(reps0, b.rpe || 8);
+    source = start ? (b.legacy ? 'last' : 'e1rm') : 'none';
+  }
+  const r = C.progress(blk, hist, start, step);
+  return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1 }));
+}
+
+export function plannedBlocks(p, item, wk, date) {
+  return blocksOf(item).map((b) => plannedBlock(p, item, b, wk, date));
+}
+
+// After a set is logged, re-aim back-off blocks that key off the block it belongs to.
+export async function refreshRelative(set) {
+  if (!set.prog || !(set.block || set.item)) return;
+  const p = S.get('programs', set.prog);
+  const item = p && findItem(p, set.item);
+  if (!item?.blocks?.length) return;
+  const changed = [];
+  for (const b of item.blocks) {
+    if (b.mode !== 'relative') continue;
+    const refId = b.ref || item.blocks.find((x) => x.id !== b.id)?.id;
+    if (refId !== (set.block || set.item)) continue;
+    const pl = plannedBlock(p, item, b, set.wk, set.date);
+    for (const s of S.data.sets) if (s.date === set.date && s.item === item.id && s.block === b.id && !C.isDone(s) && Math.abs((s.kg || 0) - pl.kg) > 1e-6) changed.push({ ...s, kg: pl.kg });
+  }
+  if (changed.length) await S.putMany('sets', changed);
+  return changed.length;
 }

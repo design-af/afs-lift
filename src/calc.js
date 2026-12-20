@@ -466,3 +466,9 @@ export function scoreLevel(score) {
   if (score >= 30) return 'Novice';
   return 'Beginner';
 }
+
+// Estimated 1RM that respects a logged RPE (reps left in the tank count as reps you could have done).
+export function e1rmAt(kg, reps, rpe) {
+  if (!(kg > 0) || !(reps > 0)) return 0;
+  return kg / pctFor(reps, rpe > 0 ? rpe : 10);
+}
