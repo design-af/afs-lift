@@ -13,7 +13,7 @@ import { isNative } from './native.js';
 import { A, SHEETS, ui } from './ui/state.js';
 import { $, esc, icon, modal, pop, render, toast, today } from './ui/core.js';
 import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js';
-import { sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
+import { sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
 import { sheetAbout, sheetDatePick, sheetExport, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
 import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
@@ -44,6 +44,7 @@ Object.assign(SHEETS, {
   strength: sheetStrength,
   club: sheetClub,
   generate: sheetGenerate,
+  needmax: sheetNeedMax,
 });
 
 

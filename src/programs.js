@@ -77,17 +77,8 @@ export function phaseFor(p, wk) {
   return wk ? (p.phases || []).find((ph) => wk >= ph.from && wk <= (ph.to || ph.from)) || null : null;
 }
 
-// Best estimated 1RM from recent work sets (for % and RPE prescriptions).
-// With targetReps, sets done near that rep count are preferred: strength at 5 reps doesn't map cleanly to 15,
-// especially on cables and machines. Falls back to all sets when there's nothing nearby.
-export function recentE1rm(exerciseId, beforeDate, days = 120, targetReps = 0) {
-  const since = C.addDays(beforeDate || C.isoDate(new Date()), -days);
-  const sets = S.data.sets.filter((s) => s.exerciseId === exerciseId && C.isWork(s) && s.kg > 0 && s.reps > 0 && s.date >= since && (!beforeDate || s.date <= beforeDate));
-  const near = targetReps > 0 ? sets.filter((s) => Math.abs(s.reps - targetReps) <= Math.max(3, targetReps * 0.25)) : [];
-  let best = 0;
-  for (const s of near.length ? near : sets) best = Math.max(best, C.e1rmAt(s.kg, s.reps, s.rpe));
-  return best;
-}
+// Best estimated 1RM from logged sets up to a date (see maxOf for the rule).
+export function recentE1rm(exerciseId, beforeDate) { return maxOf(exerciseId, beforeDate).logged; }
 
 // Next target for a program item (its first block), optionally for a specific week.
 // Every item runs through plannedBlock, so the overview, banner and planned sets always agree.
@@ -342,20 +333,30 @@ export function warmupTemplate(count) {
 }
 
 // ---------- your maxes ----------
-// The 1RM the app plans from: the higher of the max you entered yourself and the best estimate from your
-// logged sets (recent sets first, sets near the target reps preferred). Logging a stronger set updates it.
-export function maxFor(exId, targetReps = 0) {
-  const logged = recentE1rm(exId, undefined, 120, targetReps) || recentE1rm(exId, undefined, 36500, targetReps);
-  const manual = S.get('exercises', exId)?.max1rm || 0;
-  return Math.max(logged, manual);
-}
-export function maxInfo(exId) {
-  const sets = S.data.sets.filter((s) => s.exerciseId === exId && C.isWork(s) && s.kg > 0 && s.reps > 0);
-  let best = null;
-  for (const s of sets) { const v = C.e1rmAt(s.kg, s.reps, s.rpe); if (!best || v > best.v) best = { v, s }; }
+// ONE max per lift, used everywhere: programs, 1RM tags, My maxes, clubs and the strength score.
+// It is the higher of (a) a max you entered and (b) the best estimated 1RM from a logged working set of
+// 1–10 reps in the last 12 months. With no such set in a year it falls back to your best ever ('old');
+// a lift only ever done for more than 10 reps uses those sets. source: entered | logged | old | none.
+export function maxOf(exId, beforeDate) {
   const e = S.get('exercises', exId);
-  return { logged: best?.v || 0, set: best?.s || null, manual: e?.max1rm || 0, manualDate: e?.maxDate || '', value: maxFor(exId) };
+  const until = beforeDate || C.isoDate(new Date());
+  const since = C.addDays(until, -365);
+  let year = null, ever = null, high = null;
+  for (const s of S.data.sets) {
+    if (s.exerciseId !== exId || !C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until) continue;
+    const v = C.e1rmAt(s.kg, s.reps, s.rpe);
+    if (s.reps > 10) { if (!high || v > high.v) high = { v, s }; continue; }
+    if (!ever || v > ever.v) ever = { v, s };
+    if (s.date >= since && (!year || v > year.v)) year = { v, s };
+  }
+  const best = year || ever || high;
+  const manual = e?.max1rm || 0;
+  const logged = best?.v || 0;
+  const source = !manual && !logged ? 'none' : manual >= logged ? 'entered' : year || (!ever && high) ? 'logged' : 'old';
+  return { value: Math.max(manual, logged), source, set: best?.s || null, logged, manual, manualDate: e?.maxDate || '' };
 }
+export const maxFor = (exId) => maxOf(exId).value;
+export const maxInfo = (exId) => maxOf(exId);
 
 // ---------- the slot's own history ----------
 // Last session of this program slot (item, optionally block) before a date, across runs of the program.

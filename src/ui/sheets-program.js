@@ -264,6 +264,12 @@ export function sheetAdjust(st) {
 }
 
 // ---- maxes: the 1RM per lift that programs plan from
+export function maxSource(m) {
+  if (!m.value) return 'Not set — tap to add';
+  if (m.source === 'entered') return `You set it${m.manualDate ? ` · ${shortDate(m.manualDate)}` : ''}`;
+  const set = `${W(m.set.kg)}×${m.set.reps}${m.set.rpe ? ` @${m.set.rpe}` : ''} · ${shortDate(m.set.date)}`;
+  return m.source === 'old' ? `From ${set} · over a year ago` : `From ${set}`;
+}
 export function sheetMaxes(st) {
   const act = P.active();
   const progIds = new Set(act ? act.days.flatMap((d) => d.items.flatMap((it) => [it.exerciseId, ...Object.values(it.byWeek || {}).map((w) => w.exerciseId).filter(Boolean)])) : []);
@@ -272,7 +278,7 @@ export function sheetMaxes(st) {
   const q = (st.q || '').toLowerCase();
   const row = (e) => {
     const m = P.maxInfo(e.id);
-    const src = !m.value ? 'Not set — tap to add' : m.manual >= m.logged ? `You set it${m.manualDate ? ` · ${shortDate(m.manualDate)}` : ''}` : `From ${W(m.set.kg)}×${m.set.reps}${m.set.rpe ? ` @${m.set.rpe}` : ''} · ${shortDate(m.set.date)}`;
+    const src = maxSource(m);
     return `<button class="maxrow" data-act="setmax" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${src}</small></span><em class="${m.value ? '' : 'muted'}">${m.value ? `${W(m.value)} ${unit()}` : '—'}</em></button>`;
   };
   const inProg = withData.filter((e) => progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
@@ -280,7 +286,7 @@ export function sheetMaxes(st) {
   return `${sheetHead('My maxes')}
     <div class="searchwrap"><input id="max-q" type="search" placeholder="Find a lift" value="${esc(st.q || '')}"></div>
     <div class="scroll">
-      <p class="muted small">Programs plan every %-of-max, RPE and first-time weight from these. Each one is the higher of what you enter and what your logged sets show, so a strong set raises it automatically. Enter a 1RM or any recent set like <b>185x8</b>.</p>
+      <p class="muted small">One max per lift, used everywhere: programs, the 1RM tags in a workout, clubs and the strength score. Each is the higher of what you enter and your best logged set of 1–10 reps in the last 12 months, so a strong set raises it automatically. Enter a 1RM or any recent set like <b>185x8</b>.</p>
       ${inProg.length ? `<h2>In ${esc(act.name)}</h2>${inProg.map(row).join('')}` : ''}
       ${others.length ? `<h2>${inProg.length ? 'Other lifts' : 'Your lifts'}</h2>${others.map(row).join('')}` : ''}
     </div>`;
@@ -308,5 +314,31 @@ export function sheetProgImport(st) {
       <details><summary>Or paste the JSON</summary><textarea id="pi-text" rows="6" placeholder='{"format":"afs-lift-program", …}'>${esc(st.text || '')}</textarea><button class="wide" data-act="pireadtext">Check it</button></details>
       ${st.err ? `<div class="card bad"><p>${esc(st.err)}</p></div>` : ''}
       ${preview}
+    </div>`;
+}
+
+// ---- missing maxes: asked when a program or a day starts, so targets aren't blank
+export function missingMaxes(p, dayIdx) {
+  const ids = new Set();
+  const days = dayIdx == null ? p.days : [p.days[dayIdx]];
+  for (const d of days) for (const it of d.items) {
+    for (const id of [it.exerciseId, ...Object.values(it.byWeek || {}).map((w) => w.exerciseId).filter(Boolean)]) {
+      const e = S.get('exercises', id);
+      if (e && e.type === 'weight_reps' && !P.maxOf(id).value) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+export function sheetNeedMax(st) {
+  const rows = st.ids.map((id) => {
+    const e = S.get('exercises', id);
+    return `<div class="needrow"><label for="nm-${id}"><b>${esc(e.name)}</b><small class="muted">1RM, or a recent set like 185x8</small></label><input id="nm-${id}" data-nm="${id}" inputmode="decimal" placeholder="${unit()}" value="${esc(st.vals?.[id] || '')}"></div>`;
+  }).join('');
+  return `${sheetHead('Missing maxes')}
+    <div class="scroll form">
+      <p class="muted small">${st.ids.length === 1 ? 'This lift has' : `These ${st.ids.length} lifts have`} no logged sets or max yet, so ${st.dayName ? `today's ${esc(st.dayName)}` : 'the program'} can't fill in ${st.ids.length === 1 ? 'its' : 'their'} weights. Add what you know; anything left blank stays empty and you fill it in as you lift.</p>
+      ${rows}
+      <button class="wide primary" data-act="needmaxsave">Save and continue</button>
+      <button class="wide ghost" data-act="needmaxskip">Skip for now</button>
     </div>`;
 }

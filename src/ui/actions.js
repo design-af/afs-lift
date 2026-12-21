@@ -14,6 +14,7 @@ import { dayGroups, dayOrder, lastWorkoutBefore } from './log.js';
 import { fillLibPicker } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
+import { missingMaxes, maxSource } from './sheets-program.js';
 
 A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
@@ -421,17 +422,20 @@ A.adjapply = async () => {
   pop();
 };
 A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
+// A max typed as a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts. Returns kg (0 = none).
+export function parseMaxInput(v) {
+  const t = String(v || '').trim().toLowerCase();
+  const mm = t.match(/^([\d.]+)\s*[x×*]\s*(\d+)(?:\s*@\s*([\d.]+))?/);
+  if (mm) return C.e1rmAt(C.fromUnit(parseFloat(mm[1]), unit()), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
+  return parseFloat(t) > 0 ? C.fromUnit(parseFloat(t), unit()) : 0;
+}
 // Set a max: a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts.
 A.setmax = async (d) => {
   const e = ex(d.id);
   const m = P.maxInfo(d.id);
-  const v = await promptBox(`${esc(e.name)}: your 1RM in ${unit()}, or a recent set like 185x8 (add @9 for RPE)`, m.manual ? W(m.manual) : '');
+  const v = await promptBox(`${esc(e.name)}: ${m.value ? `now ${W(m.value)} ${unit()} (${esc(maxSource(m))}). ` : ''}Enter your 1RM in ${unit()}, or a recent set like 185x8 (add @9 for RPE)`, m.manual ? W(m.manual) : '');
   if (v === null) return;
-  const t = v.trim().toLowerCase();
-  let kg = 0;
-  const mm = t.match(/^([\d.]+)\s*[x×*]\s*(\d+)(?:\s*@\s*([\d.]+))?/);
-  if (mm) kg = C.e1rmAt(C.fromUnit(parseFloat(mm[1]), unit()), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
-  else if (parseFloat(t) > 0) kg = C.fromUnit(parseFloat(t), unit());
+  const kg = parseMaxInput(v);
   await S.put('exercises', { ...e, max1rm: kg > 0 ? kg : 0, maxDate: kg > 0 ? today() : '' });
   // re-aim any unfinished program workout that uses this lift
   const act = P.active();
@@ -571,8 +575,24 @@ A.startprog = async (d) => {
   }
   await P.startRun(p, ui.date);
   toast(`${p.name} started`);
+  const miss = missingMaxes(p);
+  if (miss.length) return push({ type: 'needmax', ids: miss, progId: p.id });
   renderLayer();
 };
+A.needmaxsave = async () => {
+  const st = top();
+  for (const el of document.querySelectorAll('#layer [data-nm]')) {
+    const kg = parseMaxInput(el.value);
+    if (kg > 0) { const e = ex(el.dataset.nm); await S.put('exercises', { ...e, max1rm: kg, maxDate: today() }); }
+  }
+  await finishNeedMax(st);
+};
+A.needmaxskip = async () => { const st = top(); try { sessionStorage.setItem(`needmax|${st.progId}|${today()}`, '1'); } catch {} await finishNeedMax(st); };
+async function finishNeedMax(st) {
+  pop();
+  if (st.then === 'day') return A.startday({ id: st.progId, asked: true });
+  renderLayer();
+}
 A.endprog = async (d) => {
   const p = S.get('programs', d.id);
   const st = P.status(p);
@@ -587,6 +607,12 @@ A.startday = async (d) => {
   const p = S.get('programs', d.id);
   const st = P.status(p);
   if (!st.next) return;
+  // ask once a day for maxes this day's lifts still lack (skipped → not asked again today)
+  let asked = d.asked; try { asked ||= sessionStorage.getItem(`needmax|${p.id}|${today()}`) === '1'; } catch {}
+  if (!asked) {
+    const miss = missingMaxes(p, st.next.dy);
+    if (miss.length) return push({ type: 'needmax', ids: miss, progId: p.id, then: 'day', dayName: p.days[st.next.dy].name });
+  }
   if (st.next.pending) {
     ui.date = st.next.pending.date;
   } else {

@@ -535,3 +535,7 @@ button.icon.sm { padding: 4px; }
 .pllimits button.set span { color: var(--accent); font-weight: 700; }
 .pllimits button.off { opacity: .45; }
 .linkbtn { background: none; border: 0; color: var(--accent); padding: 0; align-self: flex-start; font-size: 13px; }
+
+.needrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.needrow label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.needrow input { width: 110px; text-align: right; }

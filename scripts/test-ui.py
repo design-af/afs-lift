@@ -63,10 +63,17 @@ async def run():
         await pg.set_input_files('#pi-file', str(FIX / 'test-program.afs-program.json')); await T(800)
         await pg.click('[data-act=doprogimport]'); await T(2000)
         check('program import', await pg.locator('[data-act=startprog]').count() > 0, 'no start button')
-        await pg.click('[data-act=startprog]'); await T()
+        await pg.click('[data-act=startprog]'); await T(400)
+        # Cable Crunch has no history or max → asked when the program starts
+        asked = await pg.locator('#layer [data-nm]').count()
+        check('asks for missing maxes at program start', asked >= 1, str(asked))
+        if asked:
+            await pg.locator('#layer [data-nm]').first.fill('100x12'); await pg.click('[data-act=needmaxsave]'); await T(400)
         await pg.click('[data-act=back]'); await T()
         await pg.click('[data-tab=log]'); await T()
         await pg.click('[data-act=startday]'); await T(800)
+        if await pg.locator('#layer [data-nm]').count():
+            await pg.click('[data-act=needmaxskip]'); await T(800)
         secs = pg.locator('.wex')
         check('workout shows the day', await secs.count() == 3, f'{await secs.count()} exercises')
 
@@ -94,6 +101,10 @@ async def run():
         await pg.click('[data-act=back]'); await T()
 
         # clubs fit on one screen
+        await more('My maxes')
+        txt = await pg.inner_text('#layer')
+        check('My maxes shows where each max came from', 'From ' in txt and ('You set it' in txt), txt[:200])
+        await pg.click('[data-act=back]')
         await more('Lifting clubs')
         fit = await pg.evaluate("(()=>{const f=document.querySelector('.clubfit');return f?[f.scrollHeight,f.clientHeight]:[0,1]})()")
         check('clubs fit without scrolling', fit[0] <= fit[1], str(fit))

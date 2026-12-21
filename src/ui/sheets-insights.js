@@ -116,7 +116,14 @@ export function scoreExercise(key) {
 export function liftBest(key, bw) {
   const e = scoreExercise(key);
   if (!e) return null;
-  const since = C.addDays(today(), -180);
+  if (e.type === 'weight_reps') {
+    // weighted lifts use the one max rule, same as programs and clubs
+    const m = P.maxOf(e.id);
+    if (!m.value) return { e, e1: 0 };
+    const rowAdj = key === 'pull' && /row/i.test(e.name) ? 0.75 : 1;
+    return { e, e1: m.value, set: m.set || { kg: m.value, reps: 1, date: m.manualDate }, score: C.liftScore(m.value / rowAdj, bw, key, S.settings.sex, S.settings.age), ratio: m.value / bw };
+  }
+  const since = C.addDays(today(), -365);
   let best = null;
   for (const s of S.data.sets) {
     if (s.exerciseId !== e.id || !C.isWork(s) || s.date < since || !(s.reps > 0)) continue;
@@ -184,7 +191,7 @@ export function clubData() {
       e, weekly, lastDate, tested,
       ageWeeks: firstDate ? (C.parseIso(now) - C.parseIso(firstDate)) / (7 * 864e5) : 0,
       // Club max: best estimate from a 1–10 rep set in the last 12 months (or all time if none), or your entered max if higher.
-      cur: Math.max(info.manual || 0, (C.trailingBest(weekly, 365).filter((p) => p.date >= C.addDays(now, -365)).pop()?.y) || weekly.reduce((a, p) => Math.max(a, p.y), 0)),
+      cur: info.value, // the one max rule (programs/maxes.js): entered max or best 1–10 rep set in 12 months
       manualOnly: !info.logged && info.manual > 0,
       curve: C.progressCurve(weekly),
       sinceBest: (() => { const lb = C.progressCurve(weekly).lastBestDate; return lb ? (C.parseIso(now) - C.parseIso(lb)) / (7 * 864e5) : null; })(),
