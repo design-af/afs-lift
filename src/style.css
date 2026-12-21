@@ -580,3 +580,11 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .calgrid .day.has { background: color-mix(in srgb, var(--accent) 26%, var(--bg2)); }
 .calgrid .day.has span { font-weight: 800; }
 .calgrid .day span { font-family: var(--display); font-size: 18px; }
+
+/* exercise number as a supergraphic */
+.wexh { align-items: center; }
+.wnum { font: 800 52px/.82 var(--display); color: var(--accent); min-width: 0; padding: 0; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.wex.collapsed .wnum, .wnum.done { color: var(--mute); }
+.wname { font: 800 24px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; text-align: left; }
+
+.wname::after { display: none; }
