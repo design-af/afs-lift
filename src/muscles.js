@@ -35,11 +35,18 @@ const OLD = { chest: 'chest', pecs: 'chest', back: 'lats', lats: 'lats', 'upper 
   cardio: 'cardio', conditioning: 'cardio', neck: 'neck', adductors: 'adductors', abductors: 'abductors' };
 
 const split = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+// Muscles the library leaves out: [name pattern, muscle to add as "also works"].
+// Squats, lunges, split squats and step-ups load the side glutes (abductors) as stabilisers.
+const SUPPLEMENT = [[/squat|lunge|step[- ]?up|bulgarian|pistol/i, 'abductors']];
+export function supplement(name, m) {
+  for (const [re, k] of SUPPLEMENT) if (re.test(name) && !m.primary.includes(k) && !m.secondary.includes(k)) m.secondary = [...m.secondary, k];
+  return m;
+}
 export function libMuscles(entry) {
   if (!entry) return null;
   const primary = split(entry.muscles).filter((k) => MUSCLE[k]);
   const secondary = split(entry.secondary).filter((k) => MUSCLE[k] && !primary.includes(k));
-  return primary.length ? { primary, secondary } : null;
+  return primary.length ? supplement(entry.name, { primary, secondary }) : null;
 }
 
 // The category for a muscle (made if missing). Reuses an old category with the same name (e.g. "Chest").
@@ -59,7 +66,7 @@ export function guessMuscles(e) {
   if (e.type === 'distance_time') return { primary: ['cardio'], secondary: [], source: 'guess' };
   const old = S.get('categories', e.categoryId);
   const k = old && (old.muscle || OLD[old.name.toLowerCase()]);
-  if (k) return { primary: [k], secondary: [], source: 'guess' };
+  if (k) return supplement(e.name, { primary: [k], secondary: [], source: 'guess' });
   const n = e.name.toLowerCase();
   for (const [word, key] of [['squat', 'quadriceps'], ['leg press', 'quadriceps'], ['lunge', 'quadriceps'], ['curl', 'biceps'], ['bench', 'chest'], ['fly', 'chest'], ['row', 'middle back'], ['pulldown', 'lats'], ['pull', 'lats'], ['press', 'shoulders'], ['raise', 'shoulders'], ['deadlift', 'hamstrings'], ['crunch', 'abdominals'], ['plank', 'abdominals'], ['calf', 'calves'], ['shrug', 'traps'], ['pushdown', 'triceps'], ['extension', 'triceps']]) if (n.includes(word)) return { primary: [key], secondary: [], source: 'guess' };
   return null;
@@ -75,8 +82,17 @@ export async function setMuscles(e, muscles) {
 // Give every exercise without muscles its muscles, then drop old categories nothing uses.
 // Runs on start (once per new exercise) and after imports. Idempotent.
 export async function assignMuscles() {
+  // v3: add the supplements to exercises the app filled in before (not ones you set yourself)
+  if (S.settings.muscleModel === 2) {
+    for (const e of S.data.exercises) {
+      if (!e.muscles?.primary?.length || e.muscleSource === 'you') continue;
+      const m = supplement(e.name, { primary: [...e.muscles.primary], secondary: [...(e.muscles.secondary || [])] });
+      if (m.secondary.length !== (e.muscles.secondary || []).length) await S.put('exercises', { ...e, muscles: m });
+    }
+    await S.saveSettings({ muscleModel: 3 });
+  }
   const todo = S.data.exercises.filter((e) => !e.muscles?.primary?.length);
-  if (!todo.length && S.settings.muscleModel === 2) return 0;
+  if (!todo.length && S.settings.muscleModel === 3) return 0;
   await loadLib();
   let n = 0;
   for (const e of todo) {
@@ -93,7 +109,7 @@ export async function assignMuscles() {
     if (c.muscle) continue;
     if (!S.data.exercises.some((e) => e.categoryId === c.id)) await S.del('categories', c.id);
   }
-  if (S.settings.muscleModel !== 2) await S.saveSettings({ muscleModel: 2 });
+  if (S.settings.muscleModel !== 3) await S.saveSettings({ muscleModel: 3 });
   return n;
 }
 

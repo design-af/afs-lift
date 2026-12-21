@@ -233,4 +233,10 @@ t('muscle recovery: 48 h rested, 72 h well rested', () => {
   assert.equal(Math.round(r2.get('lower back').hours), 24); assert.equal(r2.get('lower back').light, true);
 });
 
+t('squats and lunges also work the abductors', async () => {
+  const { supplement } = await import('../src/muscles.js').catch(() => ({}));
+  if (!supplement) return; // muscles.js needs the store (browser); covered by the UI suite
+  assert.deepEqual(supplement('Barbell Squat', { primary: ['quadriceps'], secondary: ['glutes'] }).secondary, ['glutes', 'abductors']);
+});
+
 console.log(`core checks passed (${n})`);

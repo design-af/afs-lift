@@ -114,7 +114,7 @@ App.addListener('appStateChange', ({ isActive }) => {
   applyAccent();
   // the Home tab is new: open to it unless a start page was chosen on purpose
   if (!S.settings.homeTab) await S.saveSettings({ homeTab: true, ...(S.settings.startPage === 'log' ? { startPage: 'home' } : {}) });
-  if (S.settings.muscleModel !== 2 && (S.data.sets.length || S.data.exercises.length)) {
+  if (!S.settings.muscleModel && (S.data.sets.length || S.data.exercises.length)) {
     try { await backupNow('before-muscle-groups'); } catch {}
   }
   await assignMuscles().catch((e) => console.warn('muscles', e));

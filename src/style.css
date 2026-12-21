@@ -647,3 +647,5 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .wtbig b { font: 800 72px/1 var(--display); font-variant-numeric: tabular-nums; }
 .unitin { position: relative; display: block; }
 .unitin span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mute); }
+
+.rstale { margin: 4px 0 8px; line-height: 1.6; }

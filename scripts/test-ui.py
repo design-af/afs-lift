@@ -73,8 +73,8 @@ async def run():
             await pg.locator('#layer [data-nm]').first.fill('100x12'); await pg.click('[data-act=needmaxsave]'); await T(400)
         await pg.click('[data-act=back]'); await T()
         await pg.click('[data-tab=log]'); await T()
-        rc = await pg.locator('.recovery .rchip').count()
-        check('Today shows muscle recovery', rc >= 2, str(rc))
+        rtxt = await pg.inner_text('.recovery') if await pg.locator('.recovery').count() else ''
+        check('Today shows muscle recovery, months-old muscles listed as not trained lately', 'Not trained lately' in rtxt or 'Nothing trained in the last 4 weeks' in rtxt, rtxt[:200])
         await pg.click('[data-act=startday]'); await T(800)
         if await pg.locator('#layer [data-nm]').count():
             await pg.click('[data-act=needmaxskip]'); await T(800)

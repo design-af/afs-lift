@@ -460,7 +460,7 @@ export function setsByCategory(sets, exById, from, to) {
 // ---------- muscle recovery ----------
 // Hours since each muscle group (category) last did a working set. Under 48 h: recovering;
 // 48 h: rested; 72 h: well rested. A set's time is when it was ticked off, or 6 pm on its day.
-export const RESTED_H = 48, WELL_RESTED_H = 72;
+export const RESTED_H = 48, WELL_RESTED_H = 72, NOT_TRAINED_H = 28 * 24; // 4 weeks: not rest, just not trained
 export function setTime(s) {
   const day = parseIso(s.date).getTime();
   // the tick time only counts if it was on the set's own day (sets logged for a past date get 6 pm)

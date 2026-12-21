@@ -51,7 +51,7 @@ export const INSIGHTS = [
     return bw ? { label: 'Body weight', value: `${C.num(C.toUnit(bw, unit()), 1)} ${unit()}` } : null;
   }],
   ['ready', 'Muscles ready to train', () => {
-    const r = recoveryData();
+    const r = recoveryData().filter((x) => x.hours < C.NOT_TRAINED_H);
     if (!r.length) return null;
     const ok = r.filter((x) => x.state !== 'recovering').map((x) => x.c.name);
     return { label: 'Rested', value: ok.length ? ok.slice(0, 3).join(', ') + (ok.length > 3 ? ` +${ok.length - 3}` : '') : 'Nothing yet' };

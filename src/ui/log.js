@@ -272,8 +272,12 @@ export function recoveryData() {
     .sort((a, b) => b.effHours - a.effHours || MUSCLE[a.c.key].order - MUSCLE[b.c.key].order);
 }
 export function recoveryCard() {
-  const rows = recoveryData();
-  if (!rows.length) return '';
+  const all = recoveryData();
+  const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
+  const stale = all.filter((r) => r.hours >= C.NOT_TRAINED_H);
+  const ago = (h) => { const d = h / 24; return d < 60 ? `${Math.round(d / 7)} wk` : d < 365 ? `${Math.round(d / 30.4)} mo` : `${C.num(d / 365, 1)} yr`; };
+  const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${stale.sort((a, b) => a.hours - b.hours).map((r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`).join(' · ')}</p>` : '';
+  if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
   const fmtH = (h) => (h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d${Math.round(h % 24) >= 12 && h < 24 * 7 ? ' ½' : ''}`);
   const label = { well: 'Well rested', rested: 'Rested', recovering: 'Recovering' };
   const chips = rows.map(({ c, hours, effHours, light, state }) => `<div class="rchip ${state}" style="--cat:${c.color}">
@@ -284,7 +288,8 @@ export function recoveryCard() {
   const ready = rows.filter((r) => r.state !== 'recovering').length;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
     <div class="rgrid">${chips}</div>
-    <p class="muted small">Time since each muscle last worked. Rested after 48 hours, well rested after 72. Muscles an exercise only helps with (a deadlift's lower back) count as a lighter hit and recover a day sooner.</p></section>`;
+    ${staleLine}
+    <p class="muted small">Time since each muscle last worked; muscles not worked in 4 weeks are listed separately. Rested after 48 hours, well rested after 72. Muscles an exercise only helps with (a deadlift's lower back) count as a lighter hit and recover a day sooner.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();
