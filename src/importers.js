@@ -2,6 +2,10 @@
 import * as S from './store.js';
 import { readWorkoutCSV, inferType, hashStr, argbToHex, normaliseDate } from './calc.js';
 import { ensureCategory } from './seed.js';
+import { norm } from './exlib.js';
+
+// Same lift under a slightly different name ("DB" vs "Dumbbell", plurals) counts as one exercise.
+const findByName = (name) => { const l = String(name).toLowerCase(), n = norm(name); return S.data.exercises.find((e) => e.name.toLowerCase() === l || (e.aliases || []).some((a) => a.toLowerCase() === l)) || S.data.exercises.find((e) => norm(e.name) === n); };
 
 const LOG_COLLS = ['sets', 'notes'];
 
@@ -20,7 +24,7 @@ export async function importFile(file, mode) {
 }
 
 async function findOrMakeExercise(name, categoryName, type) {
-  let ex = S.data.exercises.find((e) => e.name.toLowerCase() === name.toLowerCase());
+  let ex = findByName(name);
   if (!ex) {
     const cat = await ensureCategory(categoryName);
     ex = { id: S.uid(), name, categoryId: cat.id, type, notes: '', increment: 0, rest: 0, fav: false };
@@ -105,7 +109,7 @@ export async function importFitNotesBackup(buffer, mode) {
   const exRows = rows('SELECT * FROM exercise');
   for (const e of exRows) {
     const its = logs.filter((l) => l.exercise_id === e._id).map((l) => ({ kg: +l.metric_weight || 0, reps: +l.reps || 0, dist: +l.distance || 0, secs: +l.duration_seconds || 0 }));
-    let ex = S.data.exercises.find((x) => x.name.toLowerCase() === String(e.name).toLowerCase());
+    let ex = findByName(e.name);
     if (!ex) {
       const cat = catMap.get(e.category_id) || (await ensureCategory('Uncategorised'));
       const rest = Number(e.default_rest_time) || 0;
