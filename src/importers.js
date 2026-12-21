@@ -9,10 +9,77 @@ const findByName = (name) => { const l = String(name).toLowerCase(), n = norm(na
 
 const LOG_COLLS = ['sets', 'notes'];
 
-export async function importFile(file, mode) {
-  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  const isSqlite = new TextDecoder().decode(head).startsWith('SQLite format 3');
-  if (isSqlite) return importFitNotesBackup(await file.arrayBuffer(), mode);
+// What to bring in. only: Set of lower-case exercise names (null = all logged ones); from/to: ISO dates;
+// notes / routines / body: the backup's other data. Missing options mean "everything".
+const wants = (opts, name, date) => (!opts.only || opts.only.has(String(name).toLowerCase())) && (!opts.from || !date || date >= opts.from) && (!opts.to || !date || date <= opts.to);
+const isSqliteFile = async (file) => new TextDecoder().decode(new Uint8Array(await file.slice(0, 16).arrayBuffer())).startsWith('SQLite format 3');
+
+async function openDb(buffer) {
+  const [{ default: initSqlJs }, { default: wasmUrl }] = await Promise.all([
+    import('sql.js'),
+    import('sql.js/dist/sql-wasm.wasm?url'),
+  ]);
+  const SQL = await initSqlJs({ locateFile: () => wasmUrl });
+  const db = new SQL.Database(new Uint8Array(buffer));
+  const rows = (sql) => {
+    try {
+      const r = db.exec(sql);
+      if (!r.length) return [];
+      const { columns, values } = r[0];
+      return values.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
+    } catch {
+      return [];
+    }
+  };
+  const tables = new Set(rows("SELECT name FROM sqlite_master WHERE type='table'").map((r) => r.name));
+  if (!tables.has('training_log') || !tables.has('exercise')) {
+    db.close();
+    throw new Error("This doesn't look like a FitNotes backup.");
+  }
+  return { rows, close: () => db.close() };
+}
+
+// Read a file without importing: what's in it, for choosing what to bring in.
+// { kind, exercises: [{ name, category, color, sets, first, last, match }], notes, routines: [names], body }
+export async function previewFile(file) {
+  if (await isSqliteFile(file)) {
+    const { rows, close } = await openDb(await file.arrayBuffer());
+    const ex = rows(`SELECT e.name AS name, c.name AS cat, c.colour AS colour, COUNT(t._id) AS n, MIN(t.date) AS first, MAX(t.date) AS last
+      FROM exercise e LEFT JOIN Category c ON c._id = e.category_id LEFT JOIN training_log t ON t.exercise_id = e._id GROUP BY e._id`);
+    const days = new Map();
+    for (const r of rows('SELECT e.name AS name, t.date AS date, COUNT(*) AS n FROM training_log t JOIN exercise e ON e._id = t.exercise_id GROUP BY t.exercise_id, t.date')) {
+      const k = String(r.name);
+      if (!days.has(k)) days.set(k, []);
+      days.get(k).push([normaliseDate(r.date), Number(r.n)]);
+    }
+    const out = {
+      kind: 'FitNotes backup',
+      exercises: ex.map((e) => ({ name: String(e.name), category: e.cat || 'Uncategorised', color: e.colour ? argbToHex(e.colour) : '', sets: Number(e.n) || 0, first: normaliseDate(e.first) || '', last: normaliseDate(e.last) || '', match: findByName(e.name)?.name || '', days: days.get(String(e.name)) || [] })),
+      notes: Number(rows('SELECT COUNT(*) AS n FROM WorkoutComment')[0]?.n) || 0,
+      routines: rows('SELECT name FROM Routine').map((r) => String(r.name)),
+      body: (Number(rows('SELECT COUNT(*) AS n FROM BodyWeight')[0]?.n) || 0) + (Number(rows('SELECT COUNT(*) AS n FROM MeasurementRecord')[0]?.n) || 0),
+    };
+    close();
+    return out;
+  }
+  const text = await file.text();
+  if (text.trimStart().startsWith('{')) return { kind: 'AFS Lift backup', exercises: [], notes: 0, routines: [], body: 0, whole: true };
+  const { rows } = readWorkoutCSV(text);
+  if (!rows.length) throw new Error('No workout rows found in this CSV.');
+  const m = new Map();
+  for (const r of rows) {
+    if (!m.has(r.exercise)) m.set(r.exercise, { name: r.exercise, category: r.category || 'Uncategorised', color: '', sets: 0, first: r.date, last: r.date, match: findByName(r.exercise)?.name || '', byDay: new Map() });
+    const e = m.get(r.exercise);
+    e.sets++;
+    e.byDay.set(r.date, (e.byDay.get(r.date) || 0) + 1);
+    if (r.date < e.first) e.first = r.date;
+    if (r.date > e.last) e.last = r.date;
+  }
+  return { kind: 'workout CSV', exercises: [...m.values()].map(({ byDay, ...e }) => ({ ...e, days: [...byDay] })), notes: 0, routines: [], body: 0 };
+}
+
+export async function importFile(file, mode, opts = {}) {
+  if (await isSqliteFile(file)) return importFitNotesBackup(await file.arrayBuffer(), mode, opts);
   const text = await file.text();
   const trimmed = text.trimStart();
   if (trimmed.startsWith('{')) {
@@ -20,7 +87,7 @@ export async function importFile(file, mode) {
     await S.restore(JSON.parse(text));
     return { kind: 'AFS Lift backup', sets: S.data.sets.length, exercises: S.data.exercises.length };
   }
-  return importWorkoutCSV(text, mode);
+  return importWorkoutCSV(text, mode, opts);
 }
 
 async function findOrMakeExercise(name, categoryName, type) {
@@ -33,9 +100,11 @@ async function findOrMakeExercise(name, categoryName, type) {
   return ex;
 }
 
-export async function importWorkoutCSV(text, mode) {
-  const { rows, skipped } = readWorkoutCSV(text);
-  if (!rows.length) throw new Error('No workout rows found in this CSV.');
+export async function importWorkoutCSV(text, mode, opts = {}) {
+  const read = readWorkoutCSV(text);
+  const { skipped } = read;
+  if (!read.rows.length) throw new Error('No workout rows found in this CSV.');
+  const rows = read.rows.filter((r) => wants(opts, r.exercise, r.date));
   if (mode === 'replace') await S.clear(LOG_COLLS);
 
   const byEx = new Map();
@@ -67,38 +136,19 @@ export async function importWorkoutCSV(text, mode) {
 }
 
 // FitNotes backups are SQLite databases. sql.js (WebAssembly SQLite) reads them in the app.
-export async function importFitNotesBackup(buffer, mode) {
-  const [{ default: initSqlJs }, { default: wasmUrl }] = await Promise.all([
-    import('sql.js'),
-    import('sql.js/dist/sql-wasm.wasm?url'),
-  ]);
-  const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  const db = new SQL.Database(new Uint8Array(buffer));
-  const rows = (sql) => {
-    try {
-      const r = db.exec(sql);
-      if (!r.length) return [];
-      const { columns, values } = r[0];
-      return values.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
-    } catch {
-      return [];
-    }
-  };
-  const tables = new Set(rows("SELECT name FROM sqlite_master WHERE type='table'").map((r) => r.name));
-  if (!tables.has('training_log') || !tables.has('exercise')) {
-    db.close();
-    throw new Error("This doesn't look like a FitNotes backup.");
-  }
+export async function importFitNotesBackup(buffer, mode, opts = {}) {
+  const { rows, close } = await openDb(buffer);
+  const db = { close };
 
   if (mode === 'replace') await S.clear(['sets', 'notes', 'programs', 'records']);
 
   // Categories and exercises, matched to existing ones by name.
-  const catMap = new Map();
-  for (const c of rows('SELECT * FROM Category')) {
-    const color = c.colour ? argbToHex(c.colour) : undefined;
-    catMap.set(c._id, await ensureCategory(c.name, color));
-  }
-  const logs = rows('SELECT * FROM training_log ORDER BY date, _id');
+  // categories are made only when an imported exercise needs one
+  const catRows = new Map(rows('SELECT * FROM Category').map((c) => [c._id, c]));
+  const catMap = { get: async (id) => { const c = catRows.get(id); return c ? ensureCategory(c.name, c.colour ? argbToHex(c.colour) : undefined) : null; } };
+  const exNames = new Map(rows('SELECT _id, name FROM exercise').map((e) => [e._id, String(e.name)]));
+  const logs = rows('SELECT * FROM training_log ORDER BY date, _id').filter((l) => wants(opts, exNames.get(l.exercise_id), normaliseDate(l.date)));
+  const logged = new Set(logs.map((l) => l.exercise_id));
 
   // Distances: assume metres, but scale down if they're clearly stored 1000x larger.
   const dists = logs.map((l) => Number(l.distance) || 0).filter((d) => d > 0).sort((a, b) => a - b);
@@ -106,12 +156,13 @@ export async function importFitNotesBackup(buffer, mode) {
 
   const exMap = new Map();
   let newExercises = 0;
-  const exRows = rows('SELECT * FROM exercise');
+  // only the chosen exercises (default: the ones with sets) are created or linked
+  const exRows = rows('SELECT * FROM exercise').filter((e) => (opts.only ? opts.only.has(String(e.name).toLowerCase()) : logged.has(e._id)));
   for (const e of exRows) {
     const its = logs.filter((l) => l.exercise_id === e._id).map((l) => ({ kg: +l.metric_weight || 0, reps: +l.reps || 0, dist: +l.distance || 0, secs: +l.duration_seconds || 0 }));
     let ex = findByName(e.name);
     if (!ex) {
-      const cat = catMap.get(e.category_id) || (await ensureCategory('Uncategorised'));
+      const cat = (await catMap.get(e.category_id)) || (await ensureCategory('Uncategorised'));
       const rest = Number(e.default_rest_time) || 0;
       ex = { id: S.uid(), name: e.name, categoryId: cat.id, type: its.length ? inferType(its) : 'weight_reps', notes: e.notes || '', increment: 0, rest: rest >= 10 && rest <= 900 ? rest : 0, fav: !!e.is_favourite };
       await S.put('exercises', ex);
@@ -133,16 +184,16 @@ export async function importFitNotesBackup(buffer, mode) {
 
   // Workout notes
   const notes = [];
-  for (const c of rows('SELECT * FROM WorkoutComment')) {
+  if (opts.notes !== false) for (const c of rows('SELECT * FROM WorkoutComment')) {
     const date = normaliseDate(c.date);
-    if (date && c.comment) notes.push({ id: date, text: String(c.comment) });
+    if (date && c.comment && wants({ from: opts.from, to: opts.to }, '', date)) notes.push({ id: date, text: String(c.comment) });
   }
   const newNotes = notes.filter((n) => !S.get('notes', n.id));
   await S.putMany('notes', notes);
 
   // Routines become programs; each routine section becomes a program day.
   const programs = [];
-  for (const r of rows('SELECT * FROM Routine')) {
+  if (opts.routines !== false) for (const r of rows('SELECT * FROM Routine')) {
     const days = [];
     const sections = rows(`SELECT * FROM RoutineSection WHERE routine_id=${Number(r._id)} ORDER BY sort_order`);
     for (const sec of sections) {
@@ -166,13 +217,13 @@ export async function importFitNotesBackup(buffer, mode) {
 
   // Body weight, body fat and custom measurements
   const records = [];
-  for (const b of rows('SELECT * FROM BodyWeight')) {
+  if (opts.body !== false) for (const b of rows('SELECT * FROM BodyWeight')) {
     const date = normaliseDate(b.date);
     if (!date) continue;
     if (b.body_weight_metric > 0) records.push({ id: 'fnbw' + b._id, measureId: 'bodyweight', date, value: Number(b.body_weight_metric), note: b.comments || '' });
     if (b.body_fat > 0) records.push({ id: 'fnbf' + b._id, measureId: 'bodyfat', date, value: Number(b.body_fat), note: '' });
   }
-  for (const m of rows('SELECT * FROM Measurement')) {
+  if (opts.body !== false) for (const m of rows('SELECT * FROM Measurement')) {
     const recs = rows(`SELECT * FROM MeasurementRecord WHERE measurement_id=${Number(m._id)}`);
     if (!recs.length) continue;
     let measure = S.data.measures.find((x) => x.name.toLowerCase() === String(m.name).toLowerCase());

@@ -2,7 +2,7 @@
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import * as S from '../store.js';
-import { importFile } from '../importers.js';
+import { importFile, previewFile } from '../importers.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
@@ -213,15 +213,18 @@ document.addEventListener('change', async (ev) => {
     const st = top();
     const file = el.files[0];
     el.value = '';
-    if (st.mode === 'replace' && !(await confirmBox('Replace your logged workouts with this file?', 'Replace', true))) return;
-    $('#imp-out').innerHTML = '<p class="muted">Importing…</p>';
+    $('#imp-out').innerHTML = '<p class="muted">Reading the file…</p>';
     try {
-      const r = await importFile(file, st.mode || 'merge');
-      await assignMuscles(); // FitNotes categories → muscle groups
-      st.result = `<div class="card ok"><b>Imported from ${esc(r.kind)}</b><p>${r.sets} sets${r.exercises ? `, ${r.exercises} new exercises` : ''}${r.routines ? `, ${r.routines} routines (now programs)` : ''}${r.body ? `, ${r.body} body entries` : ''}${r.notes ? `, ${r.notes} workout notes` : ''}.${r.skipped ? ` Skipped ${r.skipped} unreadable rows.` : ''}</p>
-        ${r.cardio ? '<p class="muted small">Check one cardio entry: if distances look 1000× off, tell Claude and the importer gets adjusted.</p>' : ''}</div>`;
+      const pv = await previewFile(file);
+      if (pv.whole) {
+        // an AFS Lift backup restores everything
+        if (!(await confirmBox('This is an AFS Lift backup. Replace everything here with it?', 'Replace', true))) { $('#imp-out').innerHTML = ''; return; }
+        const r = await importFile(file, 'replace');
+        await assignMuscles();
+        st.result = `<div class="card ok"><b>Restored</b><p>${r.sets} sets, ${r.exercises} exercises.</p></div>`;
+      } else { st.file = file; st.preview = pv; st.result = ''; }
     } catch (e) {
-      st.result = `<div class="card bad"><b>Import failed</b><p>${esc(e.message || e)}</p></div>`;
+      st.result = `<div class="card bad"><b>Couldn't read that file</b><p>${esc(e.message || e)}</p></div>`;
     }
     renderLayer();
   }

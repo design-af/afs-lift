@@ -104,29 +104,35 @@ A.pick = (d) => {
   } else if (st.purpose === 'swap') {
     ui.stack.pop();
     const xs = st.ssFor || st.swapFor ? { date: st.date, exId: st.ssFor || st.swapFor, pseudo: true } : top();
-    const tagged = setsOn(xs.date, xs.exId).find((s) => s.prog && s.run && !C.isDone(s));
+    const day = setsOn(xs.date, xs.exId);
+    // the program slot this exercise fills today (unlogged sets first; a fully logged one still counts)
+    const tagged = day.find((s) => s.prog && s.run && s.item && !C.isDone(s)) || day.find((s) => s.prog && s.run && s.item);
+    const pending = day.some((s) => !C.isDone(s));
     const go = async (scope) => {
       const n = await P.swapExercise(xs.date, xs.exId, d.id, scope);
       xs.exId = d.id; xs.sel = null;
       toast(n ? `Swapped ${n} planned set${n === 1 ? '' : 's'}${scope === 'rest' ? ' (and the rest of this program run)' : ''}` : 'Swapped');
       (xs.pseudo ? render() : renderLayer());
     };
-    if (!setsOn(xs.date, xs.exId).some((s) => !C.isDone(s))) { if (xs.pseudo) return addToWorkout(d.id); xs.exId = d.id; return renderLayer(); }
-    if (!tagged) return go('once');
+    if (!tagged) {
+      if (!pending) { if (xs.pseudo) return addToWorkout(d.id); xs.exId = d.id; return renderLayer(); }
+      return go('once');
+    }
     const from = ex(xs.exId), to = ex(d.id);
     const close = from && to && (from.categoryId === to.categoryId) && (X.norm(from.name).split(' ').filter((w) => X.norm(to.name).split(' ').includes(w)).length >= 1);
-    modal(`<p>Swap to <b>${esc(to?.name)}</b> for…</p><div class="btns col2">
-      <button data-m="once">Just this workout</button><button data-m="rest">The rest of this run</button>
+    const prog = S.get('programs', tagged.prog);
+    modal(`<p>Swap <b>${esc(from?.name)}</b> for <b>${esc(to?.name)}</b>. Change it in <b>${esc(prog?.name || 'the program')}</b> too?</p>${pending ? '' : `<p class="muted small">Today's sets are already logged and stay as ${esc(from?.name || '')}.</p>`}<div class="btns col2">
+      ${pending ? '<button data-m="once">No, just today</button>' : ''}<button data-m="rest">${pending ? 'Today and the rest of this run' : 'For the rest of this run'}</button>
       <button class="${close ? 'primary' : ''}" data-m="keep">Replace in program · keep progression<span class="muted small block">${close ? 'Close variant: your weights carry over' : 'Weights carry over from ' + esc(from?.name || '')}</span></button>
       <button class="${close ? '' : 'primary'}" data-m="fresh">Replace in program · start fresh<span class="muted small block">Weights from your max on ${esc(to?.name || '')}</span></button></div>`)
       .then(async (c) => {
         if (!c) return;
-        if (c === 'once' || c === 'rest') return go(c);
+        if (c === 'once' || c === 'rest') { if (!pending && c === 'rest') { await P.swapExercise(xs.date, xs.exId, d.id, 'rest'); toast(`${to?.name} for the rest of this run`); return xs.pseudo ? render() : renderLayer(); } return go(c); }
         const p = structuredClone(S.get('programs', tagged.prog));
         P.replaceInProgram(p, tagged.item, d.id, tagged.wk, c === 'keep');
         await S.put('programs', p);
-        await P.refreshSession(S.get('programs', p.id), tagged.wk, tagged.dy, xs.date);
-        xs.exId = d.id; xs.sel = null;
+        if (pending) await P.refreshSession(S.get('programs', p.id), tagged.wk, tagged.dy, xs.date);
+        if (pending) { xs.exId = d.id; xs.sel = null; }
         toast(`Replaced in the program${c === 'keep' ? ', progression kept' : ''}`);
         (xs.pseudo ? render() : renderLayer());
       });

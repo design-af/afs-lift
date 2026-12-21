@@ -181,11 +181,15 @@ export async function setSupersets(date, groups, merge = false) {
 // ---------- swaps ----------
 // scope 'once': only this workout's sets. 'rest': also future workouts in this run (program itself unchanged).
 export async function swapExercise(date, fromExId, toExId, scope) {
-  const sets = S.data.sets.filter((s) => s.date === date && s.exerciseId === fromExId && !C.isDone(s));
-  const tagged = sets.find((s) => s.prog && s.run);
+  const all = S.data.sets.filter((s) => s.date === date && s.exerciseId === fromExId);
+  const sets = all.filter((s) => !C.isDone(s));
+  // the program slot: from the unlogged sets, or (all logged) from the logged ones
+  const tagged = sets.find((s) => s.prog && s.run) || all.find((s) => s.prog && s.run && s.item);
   await S.putMany('sets', sets.map((s) => ({ ...s, exerciseId: toExId, swappedFrom: fromExId })));
-  const groups = supersets(date).map((g) => g.map((id) => (id === fromExId ? toExId : id)));
-  await setSupersets(date, groups);
+  if (sets.length && sets.length === all.length) {
+    const groups = supersets(date).map((g) => g.map((id) => (id === fromExId ? toExId : id)));
+    await setSupersets(date, groups);
+  }
   if (tagged) {
     const p = structuredClone(S.get('programs', tagged.prog));
     const item = p && findItem(p, tagged.item);

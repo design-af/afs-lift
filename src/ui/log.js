@@ -201,10 +201,13 @@ export function exerciseSection(exId, list, n) {
     const label = s.kind === 'warm' ? 'W' : s.kind === 'drop' ? 'D' : String(++wn);
     const prev = prevOf(s);
     const tk = s.tkg ?? (done ? 0 : s.kg), tr = s.treps ?? (done ? 0 : s.reps);
+    // the program's rep range for this set's group (e.g. 4–6), shown in the target
+    const rb = s.prog && s.item && s.kind !== 'warm' ? (bk ? P.blockAt(bk, s.wk) : blocks.length === 1 ? blocks[0] : null) : null;
+    const range = rb && rb.repMax > rb.reps ? `${rb.reps}–${rb.repMax}` : '';
     let target = '';
     if (s.kind === 'warm' && tk) target = `${W(tk)}×${tr}`;
     else if (s.kind !== 'warm' || tk) {
-      if (tagged && (tk || tr)) target = e?.type === 'reps' ? `${tk > 0 ? '+' + W(tk) : 'BW'}×${s.amrap ? 'AMRAP' : tr || '?'}` : `${tk > 0 ? W(tk) : '?'}×${s.amrap ? 'AMRAP' : tr || '?'}`;
+      if (tagged && (tk || tr)) target = e?.type === 'reps' ? `${tk > 0 ? '+' + W(tk) : 'BW'}×${s.amrap ? 'AMRAP' : range || tr || '?'}` : `${tk > 0 ? W(tk) : '?'}×${s.amrap ? 'AMRAP' : range || tr || '?'}`;
       else if (!tagged && free && s.kind !== 'warm' && !done) target = `${W(free.kg)}×${free.reps}`;
     }
     const up = prev && tk > (prev.kg || 0) + 1e-6;

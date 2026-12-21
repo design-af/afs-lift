@@ -7,22 +7,82 @@ import { hcAvailable, isNative } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { currentBuild } from '../updater.js';
-import { ui } from './state.js';
-import { $, dateLabel, esc, sheetHead, shortDate } from './core.js';
+import { A, top, ui } from './state.js';
+import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate } from './core.js';
+import { importFile } from '../importers.js';
+import { assignMuscles } from '../muscles.js';
 
 // ---- import / export
+// Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
+const lc = (n) => String(n).toLowerCase();
+export const impSets = (e, st) => e.days.reduce((a, [d, n]) => a + ((!st.from || d >= st.from) && (!st.to || d <= st.to) ? n : 0), 0);
+export function impGroups(st) {
+  const g = new Map();
+  for (const e of st.preview.exercises) {
+    const k = e.sets ? e.category : 'Never logged in FitNotes';
+    if (!g.has(k)) g.set(k, { name: k, color: e.sets ? e.color : '', list: [], never: !e.sets });
+    g.get(k).list.push(e);
+  }
+  const out = [...g.values()];
+  for (const x of out) x.list.sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name));
+  return out.sort((a, b) => a.never - b.never || b.list.reduce((t, e) => t + e.sets, 0) - a.list.reduce((t, e) => t + e.sets, 0));
+}
 export function sheetImport(st) {
-  return `${sheetHead('Import from FitNotes')}
+  if (!st.preview) {
+    return `${sheetHead('Import from FitNotes')}
     <div class="scroll form">
       <p>Bring your FitNotes history into AFS Lift. Either file works:</p>
       <ol class="steps">
         <li><b>Backup file (best)</b>: in FitNotes go to <i>Settings → Backup → Back up now</i> (or share the backup to your phone), then pick that file here. Brings workouts, routines, body weight, measurements and workout notes.</li>
         <li><b>CSV export</b>: in FitNotes go to <i>Settings → Spreadsheet export</i> and export workouts. Brings workouts only.</li>
       </ol>
-      <label class="lab">If you already have data here</label>
-      <label class="check"><input type="radio" name="imode" value="merge" ${st.mode !== 'replace' ? 'checked' : ''}> Merge (skips anything already imported)</label>
-      <label class="check"><input type="radio" name="imode" value="replace" ${st.mode === 'replace' ? 'checked' : ''}> Replace my logged workouts</label>
+      <p class="muted small">After you pick a file you choose what to bring in, by category or exercise. Nothing is imported until you confirm.</p>
       <label class="filebtn primary">Choose file<input type="file" id="imp-file" hidden></label>
+      <div id="imp-out">${st.result || ''}</div>
+    </div>`;
+  }
+  const pv = st.preview;
+  st.sel ||= new Set(pv.exercises.filter((e) => e.sets).map((e) => lc(e.name)));
+  st.open ||= new Set();
+  const groups = impGroups(st);
+  const chosen = pv.exercises.filter((e) => st.sel.has(lc(e.name)));
+  const nSets = chosen.reduce((a, e) => a + impSets(e, st), 0);
+  const nNew = chosen.filter((e) => !e.match).length;
+  const all = pv.exercises.filter((e) => e.sets);
+  const firstAll = all.reduce((a, e) => (!a || (e.first && e.first < a) ? e.first : a), '');
+  const lastAll = all.reduce((a, e) => (e.last > a ? e.last : a), '');
+  st.after = (layer) => layer.querySelectorAll('[data-ind]').forEach((el) => { el.indeterminate = true; });
+  const cats = groups.map((g, gi) => {
+    const on = g.list.filter((e) => st.sel.has(lc(e.name))).length;
+    const sets = g.list.reduce((a, e) => a + (st.sel.has(lc(e.name)) ? impSets(e, st) : 0), 0);
+    const rows = g.list.map((e) => `<label class="improw"><input type="checkbox" data-chg="impex" data-n="${esc(lc(e.name))}" ${st.sel.has(lc(e.name)) ? 'checked' : ''}>
+        <span class="mname"><b>${esc(e.name)}</b><span class="muted small">${e.sets ? `${impSets(e, st)} set${impSets(e, st) === 1 ? '' : 's'} · ${esc(shortDate(e.first))} – ${esc(shortDate(e.last))}` : 'no sets'}${e.match ? ` · <span class="impmatch">adds to your ${esc(e.match)}</span>` : ' · new exercise'}</span></span></label>`).join('');
+    return `<div class="impcat card">
+      <div class="imphead"><input type="checkbox" aria-label="All of ${esc(g.name)}" data-chg="impcat" data-g="${gi}" ${on === g.list.length ? 'checked' : ''} ${on && on < g.list.length ? 'data-ind="1"' : ''}>
+        <button class="impopen" data-act="imptoggle" data-g="${esc(g.name)}"><span class="dot" style="background:${g.color || 'var(--mute)'}"></span><b>${esc(g.name)}</b>
+        <span class="muted small">${on} of ${g.list.length}${g.never ? '' : ` · ${sets} sets`}</span><span class="chev">${st.open.has(g.name) ? '▴' : '▾'}</span></button></div>
+      ${st.open.has(g.name) ? `<div class="implist">${rows}</div>` : ''}
+    </div>`;
+  }).join('');
+  const backup = pv.kind === 'FitNotes backup';
+  const other = backup ? `<span class="lab">Also bring in</span>
+      <label class="check"><input type="checkbox" data-chg="impopt" data-k="notes" ${st.notes !== false ? 'checked' : ''}> Workout notes <span class="muted small">&nbsp;${pv.notes}</span></label>
+      <label class="check"><input type="checkbox" data-chg="impopt" data-k="routines" ${st.routines !== false ? 'checked' : ''}> Routines, as programs <span class="muted small">&nbsp;${pv.routines.length}${pv.routines.length ? ` · ${esc(pv.routines.slice(0, 3).join(', '))}${pv.routines.length > 3 ? '…' : ''}` : ''}</span></label>
+      <label class="check"><input type="checkbox" data-chg="impopt" data-k="body" ${st.body !== false ? 'checked' : ''}> Body weight &amp; measurements <span class="muted small">&nbsp;${pv.body}</span></label>
+      ${st.routines !== false && pv.routines.length ? '<p class="muted small">Routine exercises you leave out are left out of those programs too.</p>' : ''}` : '';
+  return `${sheetHead('Choose what to import')}
+    <div class="scroll form">
+      <p class="muted small">${esc(pv.kind)} · ${all.length} logged exercises · ${esc(shortDate(firstAll))} – ${esc(shortDate(lastAll))}</p>
+      <div class="imptools"><button class="chip" data-act="impall" data-v="1">Select all</button><button class="chip" data-act="impall" data-v="0">Select none</button><button class="chip ghost" data-act="impreset">Choose a different file</button></div>
+      <div class="imprange"><label class="lab" for="imp-from">Sets from</label><input id="imp-from" type="date" value="${esc(st.from || '')}" data-chg="impdate" data-k="from">
+        <label class="lab" for="imp-to">to</label><input id="imp-to" type="date" value="${esc(st.to || '')}" data-chg="impdate" data-k="to"></div>
+      ${cats}
+      ${other}
+      <span class="lab">If you already have data here</span>
+      <label class="check"><input type="radio" name="imode" value="merge" ${st.mode !== 'replace' ? 'checked' : ''}> Merge (skips anything already imported)</label>
+      <label class="check"><input type="radio" name="imode" value="replace" ${st.mode === 'replace' ? 'checked' : ''}> Replace my logged workouts first</label>
+      <button class="wide primary" data-act="impgo" ${nSets || (backup && (st.notes !== false || st.routines !== false || st.body !== false)) ? '' : 'disabled'}>Import ${nSets} set${nSets === 1 ? '' : 's'} from ${chosen.length} exercise${chosen.length === 1 ? '' : 's'}</button>
+      <p class="muted small">${nNew ? `${nNew} new exercise${nNew === 1 ? '' : 's'} will be added; the rest go onto exercises you already have.` : 'Everything goes onto exercises you already have.'}</p>
       <div id="imp-out">${st.result || ''}</div>
     </div>`;
 }
@@ -135,3 +195,28 @@ export function sheetDatePick() {
   return `${sheetHead('Go to date')}
     <div class="scroll form"><input id="dp" type="date" value="${ui.date}"><div class="btns"><button class="primary" data-act="godate">Go</button><button data-act="today">Today</button></div></div>`;
 }
+
+A.impex = (d) => { const st = top(); d.checked ? st.sel.add(d.n) : st.sel.delete(d.n); renderLayer(); };
+A.impcat = (d) => { const st = top(); const g = impGroups(st)[Number(d.g)]; for (const e of g.list) d.checked ? st.sel.add(lc(e.name)) : st.sel.delete(lc(e.name)); renderLayer(); };
+A.imptoggle = (d) => { const st = top(); st.open.has(d.g) ? st.open.delete(d.g) : st.open.add(d.g); renderLayer(); };
+A.impall = (d) => { const st = top(); st.sel = new Set(d.v === '1' ? st.preview.exercises.filter((e) => e.sets).map((e) => lc(e.name)) : []); renderLayer(); };
+A.impreset = () => { const st = top(); Object.assign(st, { preview: null, file: null, sel: null, open: null, from: '', to: '', result: '' }); renderLayer(); };
+A.impdate = (d) => { top()[d.k] = d.value; renderLayer(); };
+A.impopt = (d) => { top()[d.k] = d.checked; renderLayer(); };
+A.impgo = async () => {
+  const st = top();
+  if (st.mode === 'replace' && !(await confirmBox('Replace your logged workouts with what you chose from this file?', 'Replace', true))) return;
+  $('#imp-out').innerHTML = '<p class="muted">Importing…</p>';
+  try {
+    const r = await importFile(st.file, st.mode || 'merge', { only: st.sel, from: st.from || '', to: st.to || '', notes: st.notes !== false, routines: st.routines !== false, body: st.body !== false });
+    await assignMuscles(); // FitNotes categories → muscle groups
+    st.preview = null; st.file = null; st.sel = null; st.open = null;
+    st.result = `<div class="card ok"><b>Imported from ${esc(r.kind)}</b><p>${r.sets} sets${r.exercises ? `, ${r.exercises} new exercises` : ''}${r.routines ? `, ${r.routines} routines (now programs)` : ''}${r.body ? `, ${r.body} body entries` : ''}${r.notes ? `, ${r.notes} workout notes` : ''}.${r.skipped ? ` Skipped ${r.skipped} unreadable rows.` : ''}</p>
+      <p class="muted small">Import again from the same file any time to add what you left out; anything already imported is skipped.</p>
+      ${r.cardio ? '<p class="muted small">Check one cardio entry: if distances look 1000× off, tell Claude and the importer gets adjusted.</p>' : ''}</div>`;
+  } catch (e) {
+    st.result = `<div class="card bad"><b>Import failed</b><p>${esc(e.message || e)}</p></div>`;
+  }
+  renderLayer();
+  render();
+};
