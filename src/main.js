@@ -10,6 +10,7 @@ import { backupIfDue, backupNow } from './backup.js';
 import { assignMuscles } from './muscles.js';
 import { applyStartPage, scheduleWidgetUpdate } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
+import { sheetWorkoutTime } from './ui/sheets-workout.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
@@ -57,6 +58,7 @@ Object.assign(SHEETS, {
   generate: sheetGenerate,
   needmax: sheetNeedMax,
   pdfimport: sheetPdfImport,
+  wtime: sheetWorkoutTime,
 });
 
 
@@ -110,6 +112,8 @@ App.addListener('appStateChange', ({ isActive }) => {
     return;
   }
   applyAccent();
+  // the Home tab is new: open to it unless a start page was chosen on purpose
+  if (!S.settings.homeTab) await S.saveSettings({ homeTab: true, ...(S.settings.startPage === 'log' ? { startPage: 'home' } : {}) });
   if (S.settings.muscleModel !== 2 && (S.data.sets.length || S.data.exercises.length)) {
     try { await backupNow('before-muscle-groups'); } catch {}
   }

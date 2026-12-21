@@ -100,11 +100,24 @@ async def run():
         check('log a set', await squat.locator('.wrow:not(.warm).done').count() >= 1 or not errs, '; '.join(errs))
 
         check('exercises colour-coded by muscle group', await squat.locator('.wcat').count() == 1, '')
+        # tapping a number selects it, so typing replaces it
+        reps = squat.locator('.wrow:not(.done):not(.warm) .win[data-wf=reps]').first
+        await reps.click(); await T(150); await pg.keyboard.type('10'); await T(100)
+        check('typing into a number field replaces it', await reps.input_value() == '10', await reps.input_value())
+        await pg.keyboard.press('Escape')
         # swap suggestions by muscle
         await squat.locator('[data-act=wswap]').click(); await T(4000)
         sw = await pg.inner_text('#layer')
         check('swap suggests lifts for the same muscle', 'also works your' in sw.lower() or 'similar lifts' in sw.lower(), sw[:160])
         await pg.click('[data-act=back]'); await T()
+
+        # workout time sheet: pause, then resume
+        await pg.click('[data-act=wtime]'); await T(400)
+        check('workout time sheet opens from the timer', await pg.locator('#wt-big').count() == 1, '')
+        await pg.click('[data-act=wtpause]'); await T(300)
+        check('pause the workout', 'Paused' in await pg.inner_text('#layer'), '')
+        await pg.click('[data-act=wtpause]'); await T(300)
+        await pg.click('[data-act=wtsave]'); await T(300)
 
         # plates from the workout
         await pg.click('[data-act=wplates]'); await T(400)
@@ -165,11 +178,19 @@ async def run():
         check('clubs fit without scrolling', fit[0] <= fit[1], str(fit))
         await pg.click('[data-act=back]')
 
-        for tab in ('cal', 'programs', 'prog', 'log'):
+        for tab in ('home', 'cal', 'programs', 'prog', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)
             check(f'tab: {tab}', len(errs) == n, '; '.join(errs[n:]))
 
+        # Home tab, then clear today's workout from the day menu
+        await pg.click('[data-tab=home]'); await T(400)
+        check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')
+        await pg.click('[data-tab=log]'); await T(300)
+        await pg.click('[data-act=wdaymenu]'); await T(300)
+        await pg.click('.asheet [data-k=clearday]'); await T(300)
+        await pg.click('[data-m=ok]'); await T(600)
+        check('clear a whole day', await pg.locator('.wex').count() == 0, str(await pg.locator('.wex').count()))
         check('no page errors overall', not errs, '; '.join(errs))
         await b.close()
 

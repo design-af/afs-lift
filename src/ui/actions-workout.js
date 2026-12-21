@@ -1,5 +1,6 @@
 // AFS Lift UI: actions-workout. Split from main.js; see src/main.js for boot.
 import * as C from '../calc.js';
+import { clearDay } from './sheets-workout.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import { tap } from '../native.js';
@@ -228,8 +229,12 @@ A.wdaymenu = async () => {
     { k: 'add', label: 'Add exercise', icon: 'plus' },
     { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
     { k: 'report', label: 'Weekly report', icon: 'prog' },
+    { k: 'time', label: 'Workout time, pause, date', icon: 'timer' },
     { k: 'discard', label: groups.size ? 'Clear unlogged sets' : 'Nothing to clear', icon: 'trash', danger: true },
+    { k: 'clearday', label: 'Clear this whole day', icon: 'trash', danger: true },
   ]);
+  if (k === 'time') return A.wtime();
+  if (k === 'clearday') return clearDay(ui.date);
   if (k === 'add') A.add();
   if (k === 'note') A.note();
   if (k === 'report') push({ type: 'report' });

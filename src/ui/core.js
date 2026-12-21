@@ -3,6 +3,7 @@ import * as C from '../calc.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import { SHEETS, top, ui } from './state.js';
+import { viewHome } from './home.js';
 import { scheduleWidgetUpdate } from './widget.js';
 import { viewLog } from './log.js';
 import { viewCalendar, viewMore, viewPrograms, viewProgress } from './views.js';
@@ -97,6 +98,7 @@ export const promptBox = (msg, value = '', type = 'text') =>
 
 // ---------------------------------------------------------------- icons (drawn for this app)
 export const I = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   log: '<path d="M5 4h14v16H5z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="2"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',
   programs: '<path d="M5 6h3M5 12h3M5 18h3M11 6h8M11 12h8M11 18h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
@@ -125,7 +127,7 @@ export const I = {
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 // ---------------------------------------------------------------- nav + tabs
-export const TABS = [['log', 'Log'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'], ['more', 'More']];
+export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'], ['more', 'More']];
 
 export function renderNav() {
   $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');
@@ -133,7 +135,7 @@ export function renderNav() {
 
 export function render() {
   renderNav();
-  const views = { log: viewLog, cal: viewCalendar, programs: viewPrograms, prog: viewProgress, more: viewMore };
+  const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, prog: viewProgress, more: viewMore };
   const keep = $('#main .scroll')?.scrollTop || 0;
   const sameView = render.last === ui.tab + ui.date;
   $('#main').innerHTML = views[ui.tab]();

@@ -302,8 +302,10 @@ A.finish = async () => {
   const done = setsOn(date).filter(C.isDone);
   const ats = done.map((s) => s.at).filter((t) => t > 1e12);
   const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
-  const start = ats.length ? Math.min(...ats) - 120000 : 0;
-  const rec = { id: 'w|' + date, start, end, hc: false };
+  const prev = S.get('notes', 'w|' + date) || {};
+  const start = prev.start || (ats.length ? Math.min(...ats) - 120000 : 0);
+  const pausedMs = (prev.pausedMs || 0) + (prev.pausedAt ? end - prev.pausedAt : 0);
+  const rec = { id: 'w|' + date, start, end, pausedMs, hc: false };
   if (S.settings.hcWorkouts && start && end > start) {
     const exNames = [...new Set(done.map((s) => ex(s.exerciseId)?.name).filter(Boolean))];
     const prog = done.find((s) => s.prog) && S.get('programs', done.find((s) => s.prog).prog);

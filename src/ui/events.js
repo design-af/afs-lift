@@ -16,6 +16,15 @@ import { assignMuscles } from '../muscles.js';
 import { expandCompact } from '../programImport.js';
 
 // ---------------------------------------------------------------- events
+// Tapping a number field selects its value, so typing replaces it (tap "7", type "10").
+document.addEventListener('focusin', (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLInputElement) || el.readOnly) return;
+  const numeric = el.classList.contains('win') || el.type === 'number' || /^(decimal|numeric)$/.test(el.inputMode);
+  if (!numeric || !el.value) return;
+  // after the browser places the caret from the tap
+  setTimeout(() => { if (document.activeElement === el) { try { el.select(); } catch {} } }, 0);
+});
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el) return;

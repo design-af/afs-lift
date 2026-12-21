@@ -3,6 +3,7 @@ import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
+import { workoutRec, elapsedMs } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { ui } from './state.js';
 import { W, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
@@ -113,7 +114,7 @@ export function viewLog() {
   return `${dateBar}
     <div class="wbar">
       <div class="wtitle"><b>${title}</b><span>${sub}</span></div>
-      ${fin?.end ? `<span class="wdone">Done · ${Math.max(1, Math.round((fin.end - fin.start) / 60000))} min</span>` : `<span class="welapsed" id="welapsed">${elapsed}</span><button class="wfinish" data-act="finish">Finish</button>`}
+      ${fin?.end ? `<button class="wdone" data-act="wtime">Done · ${Math.max(1, Math.round(elapsedMs(workoutRec(ui.date)) / 60000))} min</button>` : `<button class="welapsed" id="welapsed" data-act="wtime" aria-label="Workout time">${elapsed}</button><button class="wfinish" data-act="finish">Finish</button>`}
     </div>
     <div class="wtools">
       <button data-act="wtimer">${icon('timer')}<span>Rest</span></button>
@@ -147,17 +148,16 @@ export function syncLiveWorkout(date, title, fin) {
   const all = setsOn(date);
   const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
   if (fin?.end || !ats.length || S.settings.liveTimers === false) return liveWorkoutClear();
-  const start = fin?.start || Math.min(...ats) - 120000;
+  const r = workoutRec(date);
+  if (r.pausedAt) return liveWorkoutClear();
+  const start = (r.start || Math.min(...ats) - 120000) + (r.pausedMs || 0);
   const work = all.filter((s) => s.kind !== 'warm');
   liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets`);
 }
 export function workoutElapsed(date) {
-  const fin = S.get('notes', 'w|' + date);
-  const ats = setsOn(date).map((s) => s.at).filter((t) => t > 1e12);
-  const start = fin?.start || (ats.length ? Math.min(...ats) - 120000 : 0);
-  if (!start || date !== today()) return '—';
-  const sec = Math.max(0, Math.round((Date.now() - start) / 1000));
-  return C.fmtDuration(sec);
+  const r = workoutRec(date);
+  if (!r.start || date !== today()) return '—';
+  return `${r.pausedAt ? '⏸ ' : ''}${C.fmtDuration(Math.round(elapsedMs(r) / 1000))}`;
 }
 setInterval(() => {
   const el = document.getElementById('welapsed');
