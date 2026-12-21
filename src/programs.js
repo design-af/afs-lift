@@ -346,13 +346,15 @@ export function warmupTemplate(count) {
 // It is the higher of (a) a max you entered and (b) the best estimated 1RM from a logged working set of
 // 1–10 reps in the last 12 months. With no such set in a year it falls back to your best ever ('old');
 // a lift only ever done for more than 10 reps uses those sets. source: entered | logged | old | none.
-export function maxOf(exId, beforeDate) {
+// Sets before the exercise's "count from" day (maxSince) are left out: use it when old logging was wrong.
+export function maxOf(exId, beforeDate, opts = {}) {
   const e = S.get('exercises', exId);
   const until = beforeDate || C.isoDate(new Date());
   const since = C.addDays(until, -365);
+  const from = 'from' in opts ? opts.from : e?.maxSince || '';
   let year = null, ever = null, high = null;
   for (const s of S.data.sets) {
-    if (s.exerciseId !== exId || !C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until) continue;
+    if (s.exerciseId !== exId || !C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until || (from && s.date < from)) continue;
     const v = C.e1rmAt(s.kg, s.reps, s.rpe);
     if (s.reps > 10) { if (!high || v > high.v) high = { v, s }; continue; }
     if (!ever || v > ever.v) ever = { v, s };
@@ -362,7 +364,7 @@ export function maxOf(exId, beforeDate) {
   const manual = e?.max1rm || 0;
   const logged = best?.v || 0;
   const source = !manual && !logged ? 'none' : manual >= logged ? 'entered' : year || (!ever && high) ? 'logged' : 'old';
-  return { value: Math.max(manual, logged), source, set: best?.s || null, logged, manual, manualDate: e?.maxDate || '' };
+  return { value: Math.max(manual, logged), source, set: best?.s || null, logged, manual, manualDate: e?.maxDate || '', from };
 }
 export const maxFor = (exId) => maxOf(exId).value;
 export const maxInfo = (exId) => maxOf(exId);
@@ -416,16 +418,18 @@ export function replaceInProgram(p, itemId, toExId, wk, carry) {
 }
 
 // Re-plan today's unfinished sets of a session after the plan changed; logged sets stay as they are.
-export async function refreshSession(p, wk, dy, date) {
+// onlyEx: re-plan just that exercise's sets (e.g. after its 1RM changed).
+export async function refreshSession(p, wk, dy, date, onlyEx = null) {
   const existing = S.data.sets.filter((s) => s.run === p.run?.id && s.wk === wk && s.dy === dy && s.date === date);
   if (!existing.length) return 0;
-  const drop = existing.filter((s) => !C.isDone(s) && !s.skipped && s.kind !== 'warm');
+  const drop = existing.filter((s) => !C.isDone(s) && !s.skipped && s.kind !== 'warm' && (!onlyEx || s.exerciseId === onlyEx));
   await S.delMany('sets', drop.map((s) => s.id));
   const out = [];
   const base = Date.now();
   itemsFor(p, dy, wk).forEach((item0, ii) => {
     const item = itemAt(item0, wk);
     const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
+    if (onlyEx && exId !== onlyEx) return;
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     plannedBlocks(p, item0, wk, date).forEach((pl, bi) => {
       const have = existing.filter((s) => s.item === item.id && (s.block || s.item) === pl.block.id && (C.isDone(s) || s.skipped) && !s.extra).length;

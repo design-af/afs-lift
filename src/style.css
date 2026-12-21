@@ -747,3 +747,24 @@ input.search { width: 100%; margin-bottom: 10px; }
 .pickrow2 { display: flex; align-items: center; gap: 4px; }
 .pickrow2 .pickrow { flex: 1; }
 .aka.mine { background: color-mix(in srgb, var(--accent) 22%, var(--bg3)); }
+
+/* 1RM chart */
+.mxnow { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.mxnow b { font: 800 40px/1 var(--display); }
+.mxchart .mxline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mxchart .mxline.out { stroke: var(--mute); opacity: .55; }
+.mxchart .mxarea { fill: var(--accent); opacity: .12; }
+.mxchart .mxtrend { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .6; }
+.mxchart .mxout { fill: var(--bg); opacity: .55; }
+.mxchart .mxcut { stroke: var(--mute); stroke-width: 1; stroke-dasharray: 2 3; }
+.mxchart .mxcross { stroke: var(--line); stroke-width: 1; }
+.mxchart .mxdot { fill: var(--accent); }
+.mxchart .mxdot.out { fill: var(--mute); }
+.mxchart .mxsel { fill: var(--accent); stroke: var(--bg2); stroke-width: 2.5; }
+.mxchart .mxsel.out { fill: var(--mute); }
+.mxchart .mxhit { fill: transparent; cursor: pointer; }
+.mxread { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; }
+.mxread .icon { font-size: 28px; line-height: 1; color: var(--accent); background: none; }
+.mxread .icon:disabled { opacity: .25; }
+.mxread b { font: 800 22px var(--display); }
+button .block { display: block; font-family: inherit; text-transform: none; font-size: 13px; font-weight: 500; letter-spacing: normal; opacity: .85; margin-top: 2px; }

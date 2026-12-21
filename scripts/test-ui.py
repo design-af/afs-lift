@@ -205,6 +205,27 @@ async def run():
             await pg.click(f'[data-tab={tab}]'); await T(300)
             check(f'tab: {tab}', len(errs) == n, '; '.join(errs[n:]))
 
+        # 1RM chart from the exercise's 1RM tag: count from a later day, recalculate today's sets
+        n = len(errs)
+        await pg.click('[data-tab=log]'); await T(300)
+        squat = pg.locator('.wex:has-text("Barbell Squat")').first
+        tag_before = await squat.locator('.maxtag').inner_text()
+        await squat.locator('.maxtag').click(); await T(500)
+        check('1RM tag opens the 1RM chart', await pg.locator('.mxchart').count() == 1, '')
+        hits = pg.locator('.mxhit')
+        nh = await hits.count()
+        await hits.nth(max(0, nh - 4)).evaluate('e => e.dispatchEvent(new MouseEvent("click", {bubbles: true}))'); await T(300)
+        read = await pg.inner_text('.mxread')
+        check('tapping a day shows its best set', '×' in read, read)
+        if await pg.locator('[data-act=mxfrom][data-date]:not([data-date=""])').count():
+            await pg.click('[data-act=mxfrom][data-date]:not([data-date=""])'); await T(500)
+            if await pg.locator('[data-m=ok]').count(): await pg.click('[data-m=ok]'); await T(700)
+        check('count-from day is saved (old days greyed)', await pg.locator('.mxchart .mxout').count() == 1 and await pg.locator('[data-act=mxfrom][data-date=""]').count() == 1, '')
+        await pg.click('[data-act=mxfrom][data-date=""]'); await T(400)
+        if await pg.locator('[data-m]').count(): await pg.locator('[data-m]').last.click(); await T(400)
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        check('1RM chart without errors', len(errs) == n, '; '.join(errs[n:]))
         # Home tab, then clear today's workout from the day menu
         await pg.click('[data-tab=home]'); await T(400)
         check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')

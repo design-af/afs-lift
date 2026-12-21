@@ -285,7 +285,7 @@ export function sheetMaxes(st) {
   const row = (e) => {
     const m = P.maxInfo(e.id);
     const src = maxSource(m);
-    return `<button class="maxrow" data-act="setmax" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${src}</small></span><em class="${m.value ? '' : 'muted'}">${m.value ? `${C.num(C.toUnit(m.value, unit()), unit() === 'lb' ? 0 : 1)} ${unit()}` : '—'}</em></button>`;
+    return `<button class="maxrow" data-act="maxchart" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${src}</small></span><em class="${m.value ? '' : 'muted'}">${m.value ? `${C.num(C.toUnit(m.value, unit()), unit() === 'lb' ? 0 : 1)} ${unit()}` : '—'}</em></button>`;
   };
   const inProg = withData.filter((e) => progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   const others = withData.filter((e) => !progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
