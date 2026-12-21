@@ -157,7 +157,12 @@ export function sheetHead(title, extra = '') {
 // Hide rows (data-name) that don't contain every word typed in a [data-filter] search box.
 export function applyFilter(inp) {
   const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
-  inp.closest('.scroll, .sheet')?.querySelectorAll(inp.dataset.filter).forEach((r) => { r.hidden = !words.every((w) => r.dataset.name.includes(w)); });
+  const box = inp.closest('.scroll, .sheet');
+  box?.querySelectorAll(inp.dataset.filter).forEach((r) => { r.hidden = !words.every((w) => r.dataset.name.includes(w)); });
+  // a group whose name matched shows all its rows
+  box?.querySelectorAll('section[data-name]:not([hidden])').forEach((g) => {
+    if (words.length && words.every((w) => (g.querySelector('h2')?.textContent || '').toLowerCase().includes(w))) g.querySelectorAll('[data-name]').forEach((r) => { r.hidden = false; });
+  });
 }
 export function renderLayer() {
   const layer = $('#layer');

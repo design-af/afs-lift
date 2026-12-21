@@ -132,10 +132,14 @@ export function sheetLibrary(st) {
   const ng = X.findGroups().length;
   const dupHtml = `<button class="card listbtn" data-act="exnames"><b>Exercise names${ng ? ` · ${ng} possible duplicate${ng === 1 ? '' : 's'}` : ''}</b><span class="muted small">Merge the same lift under different names, and see every pairing</span></button>`;
   return `${sheetHead('Exercises', '<button class="chip" data-act="newex">+ New</button>')}
-    <div class="scroll">${dupHtml}
-      ${cats.map((c) => `<h2 class="cathead"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}
+    <div class="scroll"><input class="search" type="search" placeholder="Search exercises or muscles" data-filter=".libcat, .librow" autocomplete="off">${dupHtml}
+      ${cats.map((c) => {
+        const list = S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name));
+        const key = (e) => esc([e.name, ...(e.aliases || []), c.name].join(' ').toLowerCase());
+        return `<section class="libcat" data-name="${esc([c.name, ...list.flatMap((e) => [e.name, ...(e.aliases || [])])].join(' ').toLowerCase())}"><h2 class="cathead"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
-        ${S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<button class="pickrow" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}`).join('')}
+        ${list.map((e) => `<button class="pickrow librow" data-name="${key(e)}" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}${(e.aliases || []).length ? ` <span class="muted small">aka ${esc(e.aliases.join(', '))}</span>` : ''}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}</section>`;
+      }).join('')}
       <p class="muted small">Exercises are grouped by their main muscle. Edit an exercise to change its muscles.</p>
     </div>`;
 }

@@ -256,6 +256,16 @@ async def run():
         vis = await pg.locator('.allrow:visible').count()
         check('search filters the list', 0 < vis < before, str(vis))
         check('exercise names page without errors', len(errs) == n, '; '.join(errs[n:]))
+        # Exercises list search (typed key by key, like a phone keyboard)
+        await pg.click('[data-act=back]'); await T(200)
+        await more('Exercises'); await T(500)
+        tot = await pg.locator('.librow').count()
+        await pg.click('.sheet input.search'); await pg.keyboard.type('squat', delay=30); await T(300)
+        vis = await pg.locator('.librow:visible').count()
+        check('Exercises list search', 0 < vis < tot and await pg.input_value('.sheet input.search') == 'squat', f'{vis}/{tot}')
+        await pg.fill('.sheet input.search', 'quads'); await pg.locator('.sheet input.search').dispatch_event('input'); await T(300)
+        check('Exercises search by muscle group', await pg.locator('.librow:visible').count() >= 1, '')
+
         check('no page errors overall', not errs, '; '.join(errs))
         await b.close()
 

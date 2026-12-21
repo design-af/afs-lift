@@ -741,3 +741,5 @@ input.search { width: 100%; margin-bottom: 10px; }
 .mgroup .mname span, .allrow .mname span { margin: 0; }
 .mrow .mspace { width: 22px; }
 .mbtns button { font-family: inherit; text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 700; padding: 11px 14px; min-height: 0; }
+
+.libcat[hidden], .librow[hidden] { display: none; }
