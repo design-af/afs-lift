@@ -96,3 +96,46 @@ export async function findOrCreate(name, hints = {}) {
   await S.put('exercises', ex);
   return { ex, created: true };
 }
+
+// Link exercises that have no library match yet (e.g. imported from FitNotes) to the library, once.
+export async function backfillLinks() {
+  await loadLib();
+  for (const e of S.data.exercises) {
+    if (e.fedb || e.fedbChecked) continue;
+    const [best] = await matchName(e.name, 1);
+    await S.put('exercises', { ...e, fedbChecked: true, ...(best && best.sc >= AUTO_MATCH ? { fedb: best.x.id } : {}) });
+  }
+}
+
+// Swap suggestions for an exercise (e.g. the machine is taken): your own exercises that work the same main
+// muscle, preferring other equipment and lifts you've actually logged; then a few from the library you
+// haven't added yet. Needs loadLib() first. Falls back to your same-category exercises without a match.
+const EQ_LABEL = { 'body only': 'bodyweight', kettlebells: 'kettlebell', 'e-z curl bar': 'EZ bar', other: '' };
+export const eqLabel = (eq) => (eq in EQ_LABEL ? EQ_LABEL[eq] : eq || '');
+export function swapSuggestions(exId, { mine = 6, more = 4 } = {}) {
+  const e = S.get('exercises', exId);
+  if (!e) return { mine: [], more: [], muscle: '' };
+  const me = libEntry(e.fedb);
+  const muscle = me ? String(me.muscles).split(',')[0] : '';
+  const used = new Map();
+  for (const s of S.data.sets) used.set(s.exerciseId, (used.get(s.exerciseId) || 0) + 1);
+  const scored = [];
+  for (const x of S.data.exercises) {
+    if (x.id === exId || x.type !== e.type) continue;
+    const le = libEntry(x.fedb);
+    let sc = 0;
+    if (me && le && String(le.muscles).split(',')[0] === muscle) sc += 3;
+    if (x.categoryId === e.categoryId) sc += 1;
+    if (!me && x.categoryId !== e.categoryId) continue;
+    if (me && sc < 3) continue;
+    if (le && me && le.eq !== me.eq) sc += 0.5; // the usual reason to swap is the equipment
+    sc += Math.min(1.5, Math.log10(1 + (used.get(x.id) || 0)));
+    scored.push({ e: x, sc, eq: le ? eqLabel(le.eq) : '' });
+  }
+  scored.sort((a, b) => b.sc - a.sc || a.e.name.localeCompare(b.e.name));
+  const have = new Set(S.data.exercises.map((x) => x.fedb).filter(Boolean));
+  const gymLift = (l) => l.eq !== 'other' && !/sled|sprint|drag|crawl|stretch|smr|jump|hop|bound|throw|toss|carry|tire|atlas|yoke|log lift|rope climb/i.test(l.name);
+  const fresh = me && lib ? lib.filter((l) => l.id !== me.id && !have.has(l.id) && String(l.muscles).split(',')[0] === muscle && l.type === e.type && gymLift(l))
+    .sort((a, b) => (a.eq === me.eq) - (b.eq === me.eq) || a.name.localeCompare(b.name)).slice(0, more) : [];
+  return { mine: scored.slice(0, mine), more: fresh.map((l) => ({ name: l.name, eq: eqLabel(l.eq), id: l.id })), muscle };
+}

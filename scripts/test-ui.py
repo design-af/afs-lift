@@ -95,6 +95,12 @@ async def run():
         await first_work.click(); await T(400)
         check('log a set', await squat.locator('.wrow:not(.warm).done').count() >= 1 or not errs, '; '.join(errs))
 
+        # swap suggestions by muscle
+        await squat.locator('[data-act=wswap]').click(); await T(4000)
+        sw = await pg.inner_text('#layer')
+        check('swap suggests lifts for the same muscle', 'also works your' in sw.lower() or 'similar lifts' in sw.lower(), sw[:160])
+        await pg.click('[data-act=back]'); await T()
+
         # plates from the workout
         await pg.click('[data-act=wplates]'); await T(400)
         check('plates open for the exercise', 'Saved for' in await pg.inner_text('#layer'), '')

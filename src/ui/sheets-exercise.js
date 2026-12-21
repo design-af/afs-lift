@@ -18,6 +18,14 @@ export function pickerList(st) {
     const p = tagged && S.get('programs', tagged.prog);
     const item = p && P.findItem(p, tagged.item);
     if (item?.subs?.length) subsHtml = `<h2>Program's suggested swaps</h2>${item.subs.map((n) => { const e = S.data.exercises.find((x) => x.name.toLowerCase() === n.toLowerCase()); return e ? row(e) : `<button class="pickrow" data-act="picknew" data-name="${esc(n)}"><span>${esc(n)}</span><span class="muted small">new</span></button>`; }).join('')}`;
+    const sg = st.libReady ? X.swapSuggestions(st.swapFor) : { mine: [], more: [] };
+    const taken = new Set((item?.subs || []).map((n) => n.toLowerCase()));
+    const mine = sg.mine.filter((x) => !taken.has(x.e.name.toLowerCase()));
+    if (mine.length || sg.more.length) {
+      subsHtml += `<h2>${sg.muscle ? `Also works your ${esc(sg.muscle)}` : 'Similar lifts'}</h2>`
+        + mine.map((x) => `<button class="pickrow" data-act="pick" data-id="${x.e.id}" style="--cat:${cat(x.e).color}"><span>${esc(x.e.name)}</span><span class="muted small">${esc(x.eq)}</span></button>`).join('')
+        + sg.more.map((l) => `<button class="pickrow" data-act="picknew" data-name="${esc(l.name)}"><span>${esc(l.name)}</span><span class="muted small">${esc(l.eq)}${l.eq ? ' · ' : ''}new</span></button>`).join('');
+    }
   }
   if (q) {
     const hits = S.data.exercises.filter((e) => e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
@@ -42,7 +50,10 @@ export function pickerRest(st, row, favs) {
 }
 export function sheetPicker(st) {
   const c = st.cat && S.get('categories', st.cat);
-  st.after = (layer) => { if (!st.cat) $('#pick-q', layer)?.focus({ preventScroll: true }); };
+  st.after = (layer) => {
+    if (st.purpose === 'swap' && !st.libReady) X.backfillLinks().then(() => { st.libReady = true; if (top() === st) { const el = $('#pick-list', layer); if (el) el.innerHTML = pickerList(st); } });
+    else if (!st.cat && st.purpose !== 'swap') $('#pick-q', layer)?.focus({ preventScroll: true });
+  };
   return `${sheetHead(c ? esc(c.name) : 'Choose exercise')}
     <div class="searchwrap"><input id="pick-q" type="search" placeholder="Search exercises" value="${esc(st.q || '')}" autocomplete="off"></div>
     <div class="scroll" id="pick-list">${pickerList(st)}</div>`;
