@@ -942,6 +942,7 @@ function sheetExEdit(st) {
       <label class="lab">Notes</label><textarea id="ee-notes" rows="3" placeholder="Setup cues, seat height…">${esc(e.notes)}</textarea>
       <label class="check"><input type="checkbox" id="ee-fav" ${e.fav ? 'checked' : ''}> Favourite</label>
       <div class="btns"><button class="primary" data-act="saveex">Save</button>${st.exId ? `<button class="danger" data-act="delex" data-count="${count}">Delete</button>` : ''}</div>
+      ${st.exId ? `<button class="wide ghostbtn" data-act="mergeex">Merge with another exercise…</button><p class="muted small">Same lift under two names (e.g. from FitNotes and a program)? Merging moves this one's history, PRs and program spots into the other, and keeps this name as an alias.</p>` : ''}
     </div>`;
 }
 
@@ -1822,6 +1823,24 @@ A.pick = (d) => {
         (xs.pseudo ? render() : renderLayer());
       });
     return;
+  } else if (st.purpose === 'merge') {
+    ui.stack.pop();
+    const from = ex(st.mergeFrom), into = ex(d.id);
+    if (!from || !into || from.id === into.id) return renderLayer();
+    confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and it's removed.`, 'Merge', true).then(async (ok) => {
+      if (!ok) return;
+      await S.putMany('sets', setsFor(from.id).map((x) => ({ ...x, exerciseId: into.id })));
+      for (const p of S.data.programs) {
+        const json = JSON.stringify(p);
+        if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
+      }
+      await S.put('exercises', { ...into, aliases: [...new Set([...(into.aliases || []), from.name, ...(from.aliases || [])])], formUrl: into.formUrl || from.formUrl || '', fedb: into.fedb || from.fedb || '', notes: [into.notes, from.notes].filter(Boolean).join('\n') });
+      await S.del('exercises', from.id);
+      ui.stack = ui.stack.filter((x) => x.exId !== from.id);
+      toast(`Merged into ${into.name}`);
+      render();
+    });
+    return;
   } else if (st.purpose === 'progress') {
     ui.prog.exId = d.id; ui.prog.metric = null; pop();
   } else {
@@ -2117,6 +2136,7 @@ A.adjapply = async () => {
   }
   pop();
 };
+A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
 A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
 A.openurl = (d) => installUpdate(d.url);
 A.picknew = async (d) => {
@@ -2414,6 +2434,14 @@ function applyValues(s, v, e) {
   }
   return o;
 }
+// When a load goes in for a set with no target, the remaining empty sets of the same block take it too.
+async function fillEmpty(set) {
+  if (!(set.kg > 0)) return 0;
+  const same = (x) => x.exerciseId === set.exerciseId && x.date === set.date && (x.block || x.item || '') === (set.block || set.item || '') && (x.kind || '') === (set.kind || '');
+  const fill = S.data.sets.filter((x) => x.id !== set.id && same(x) && !C.isDone(x) && !x.edited && !(x.kg > 0) && !(x.tkg > 0) && (x.t || 0) > (set.t || 0));
+  if (fill.length) await S.putMany('sets', fill.map((x) => ({ ...x, kg: set.kg })));
+  return fill.length;
+}
 A.wcheck = async (d) => {
   const s = S.get('sets', d.id);
   const e = ex(s.exerciseId);
@@ -2423,6 +2451,7 @@ A.wcheck = async (d) => {
   if (e.type === 'weight_reps' && !(o.kg > 0)) return toast('Enter the weight first.');
   const saved = { ...o, done: true, skipped: undefined, at: Date.now() };
   await S.put('sets', saved);
+  await fillEmpty(saved);
   await P.refreshRelative(saved);
   if (!S.get('notes', 'w|' + s.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + s.date) || {}), id: 'w|' + s.date, start: Date.now() - 60000 });
   tap();
@@ -2712,7 +2741,11 @@ document.addEventListener('change', async (ev) => {
   const el = ev.target;
   if (el.classList.contains('win')) {
     const s = S.get('sets', el.dataset.id);
-    if (s) await S.put('sets', { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true });
+    if (s) {
+      const upd = { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true };
+      await S.put('sets', upd);
+      if (el.dataset.wf === 'kg' && (await fillEmpty(upd))) render();
+    }
     return;
   }
   if (el.id === 'ex-howto') { const st = top(); const e = ex(st.exId); await S.put('exercises', { ...e, notes: el.value.trim() }); toast('Saved'); return; }
