@@ -8,6 +8,8 @@ import { A, top, ui } from './state.js';
 import { W, confirmBox, esc, ex, push, render, renderLayer, setsFor, sheetHead, shortDate, toast, today, unit } from './core.js';
 import { maxSource } from './sheets-program.js';
 
+// The workout day with this exercise's unlogged program sets: the one open, else today.
+const pendingDate = (exId) => [ui.date, today()].find((dt) => S.data.sets.some((s) => s.date === dt && s.exerciseId === exId && s.prog && s.run && s.item && !C.isDone(s))) || '';
 const RANGES = [['1m', 30], ['3m', 91], ['6m', 182], ['1y', 365], ['all', 0]];
 
 // Best estimated 1RM per day: [{ date, y (kg), set }], oldest first.
@@ -94,6 +96,7 @@ export function sheetMaxChart(st) {
       ${preview ? `<button class="wide primary" data-act="mxfrom" data-date="${sp.date}">Count 1RM from ${esc(shortDate(sp.date))}<span class="small block">1RM would be ${W(preview.value)} ${u}${preview.set && preview.source !== 'entered' ? ` (${W(preview.set.kg)}×${preview.set.reps}, ${esc(shortDate(preview.set.date))})` : ''}</span></button>` : ''}
       ${manualWins ? `<p class="small warnline">Your entered 1RM (${W(m.manual)} ${u}) is higher, so it would still be used. Clear it below to go by your sets.</p>` : ''}
       ${from ? `<button class="wide" data-act="mxfrom" data-date="">Count all history again</button>` : ''}
+      ${pendingDate(e.id) && m.value ? `<button class="wide" data-act="mxreplan">Recalculate ${pendingDate(e.id) === today() ? "today's" : esc(shortDate(pendingDate(e.id))) + "'s"} sets from ${W(m.value)} ${u}<span class="small block">Sets you haven't logged yet; reps and RPE targets stay as programmed</span></button>` : ''}
       <button class="wide ghost" data-act="setmax" data-id="${e.id}">${m.manual ? `Change or clear the 1RM you entered (${W(m.manual)} ${u})` : 'Enter a 1RM instead'}</button>
     </div>`;
 }
@@ -121,15 +124,14 @@ A.mxfrom = async (d) => {
   const date = [ui.date, today()].find((dt) => S.data.sets.some((s) => s.date === dt && s.exerciseId === e.id && s.prog && s.run && !C.isDone(s)));
   if (!date || Math.round(after) === Math.round(before)) return;
   if (!(await confirmBox(`Recalculate ${date === today() ? "today's" : esc(shortDate(date)) + "'s"} <b>${esc(e.name)}</b> weights from the new 1RM (${W(after)} ${unit()})? Sets you've already logged stay as they are.`, 'Recalculate', false))) return;
-  let n = 0;
-  const seen = new Set();
-  for (const s of S.data.sets.filter((x) => x.date === date && x.exerciseId === e.id && x.prog && x.run && !C.isDone(x))) {
-    const k = `${s.prog}|${s.wk}|${s.dy}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const p = S.get('programs', s.prog);
-    if (p?.run?.id === s.run) n += await P.refreshSession(p, s.wk, s.dy, date, e.id);
-  }
+  const n = await P.replanExercise(date, e.id);
+  toast(n ? `${e.name}: ${n} set${n === 1 ? '' : 's'} recalculated` : 'Nothing to recalculate');
+  render();
+  renderLayer();
+};
+A.mxreplan = async () => {
+  const e = ex(top().id);
+  const n = await P.replanExercise(pendingDate(e.id), e.id);
   toast(n ? `${e.name}: ${n} set${n === 1 ? '' : 's'} recalculated` : 'Nothing to recalculate');
   render();
   renderLayer();

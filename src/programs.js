@@ -201,24 +201,46 @@ export async function swapExercise(date, fromExId, toExId, scope) {
       }
       rememberSwap(item, toExId, own);
       await S.put('programs', p);
-      // re-plan the moved sets for the new exercise: same sets, reps and RPE targets, weights from its own
-      // 1RM and history (for "just today" a copy of the program carries the swap without saving it)
-      if (sets.length && p.run?.id === tagged.run && tagged.wk && tagged.dy != null) {
-        const plan = structuredClone(p);
-        plan.run.swaps = { ...(plan.run.swaps || {}), [tagged.item]: toExId };
-        await refreshSession(plan, tagged.wk, tagged.dy, date, toExId);
-        // warm-ups that came over: ramp them to the new exercise's working weight, or clear the old weights
-        const today = S.data.sets.filter((x) => x.date === date && x.exerciseId === toExId && x.item === tagged.item);
-        const warm = today.filter((x) => x.kind === 'warm' && !C.isDone(x));
-        if (warm.length) {
-          const top = Math.max(0, ...today.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
-          const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), S.settings.bar || 20, stepKg(itemAt(item, tagged.wk))) : [];
-          await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
-        }
-      }
+      // re-plan the moved sets for the new exercise: same sets, reps and RPE targets, its own weights
+      if (sets.length) await replanExercise(date, toExId);
     }
   }
   return sets.length;
+}
+
+// Re-plan an exercise's unlogged program sets on a day from its current 1RM and history (after a swap, a
+// merge or a 1RM change). Keeps the program's sets, reps and RPE targets, and keeps today's swap: a copy of
+// the program carries it without saving. Warm-ups ramp to the new working weight, or clear without one.
+export async function replanExercise(date, exId) {
+  const pend = S.data.sets.filter((x) => x.date === date && x.exerciseId === exId && x.prog && x.run && x.item && !C.isDone(x));
+  const seen = new Set();
+  let n = 0;
+  for (const t of pend) {
+    const k = `${t.prog}|${t.wk}|${t.dy}|${t.item}`;
+    if (seen.has(k) || !t.wk || t.dy == null) continue;
+    seen.add(k);
+    const p = S.get('programs', t.prog);
+    const item = p && findItem(p, t.item);
+    if (!item || p.run?.id !== t.run) continue;
+    const plan = structuredClone(p);
+    plan.run.swaps = { ...(plan.run.swaps || {}), [t.item]: exId };
+    n += await refreshSession(plan, t.wk, t.dy, date, exId);
+    const mine = S.data.sets.filter((x) => x.date === date && x.exerciseId === exId && x.item === t.item);
+    const warm = mine.filter((x) => x.kind === 'warm' && !C.isDone(x));
+    if (warm.length) {
+      const top = Math.max(0, ...mine.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
+      const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), S.settings.bar || 20, stepKg(itemAt(item, t.wk))) : [];
+      await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
+    }
+  }
+  return n;
+}
+// Every day with unlogged program sets of this exercise (normally just today), re-planned.
+export async function replanPending(exId) {
+  const dates = [...new Set(S.data.sets.filter((x) => x.exerciseId === exId && x.prog && x.item && !C.isDone(x)).map((x) => x.date))];
+  let n = 0;
+  for (const d of dates) n += await replanExercise(d, exId);
+  return n;
 }
 
 // ---------- week variation (imported programs list every week) ----------

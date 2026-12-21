@@ -486,6 +486,8 @@ export async function mergeExercises(from, into, { ask = true, quiet = false } =
     merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, programs: progPaths, at: Date.now() }],
   });
   await S.del('exercises', from.id);
+  // today's planned sets now have the merged history to go on
+  await P.replanPending(into.id);
   ui.stack = ui.stack.filter((x) => x.exId !== from.id);
   if (!quiet) { toast(`Merged into ${into.name}`); render(); }
   return true;
@@ -520,6 +522,8 @@ export async function unmergeExercise(intoId, at) {
   const drop = new Set(rec.aliases.map((a) => a.toLowerCase()));
   const notSame = [...new Set([...(into.notSame || []), ex0.id])];
   await S.put('exercises', { ...into, aliases: (into.aliases || []).filter((a) => !drop.has(a.toLowerCase())), merged: into.merged.filter((m) => m !== rec), max1rm: rec.maxBefore ?? into.max1rm, notSame });
+  await P.replanPending(intoId);
+  await P.replanPending(ex0.id);
   return ex0;
 }
 A.dupmerge = async (d) => { const into = ex(d.into), from = ex(d.from); if (into && from) await mergeExercises(from, into); };
@@ -543,6 +547,7 @@ A.setmax = async (d) => {
   // re-aim any unfinished program workout that uses this lift
   const act = P.active();
   if (act) { const nx = P.status(act).next; if (nx?.pending) await P.refreshSession(act, nx.wk, nx.dy, nx.pending.date); }
+  await P.replanPending(e.id);
   toast(kg > 0 ? `${e.name}: 1RM ${W(kg)} ${unit()}` : 'Cleared');
   if (top()?.type === 'maxes') renderLayer(); else render();
 };
