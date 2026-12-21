@@ -15,6 +15,7 @@ import { fillLibPicker } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
+import * as B from '../backup.js';
 
 A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
@@ -771,6 +772,19 @@ A.expcsv = async () => {
     lines.push([s.date, e?.name, cat(e).name, s.kg ? W(s.kg) : '', s.reps || '', s.dist ? C.num(C.fromMetres(s.dist, dUnit()), 3) : '', s.dist ? dUnit() : '', s.secs ? C.fmtDuration(s.secs) : '', s.rpe || '', s.note].map(C.csvCell).join(','));
   }
   try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
+};
+A.bknow = async () => {
+  try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }
+  renderLayer();
+};
+A.bkrestore = async (d) => {
+  if (!(await confirmBox(`Restore the backup from <b>${esc(d.name.replace(/^afs-lift-backup-|\.json$/g, '').replace('_', ' '))}</b>? Everything on this phone is replaced by it. A backup of what's here now is made first.`, 'Restore', true))) return;
+  try {
+    await B.backupNow('before-restore');
+    await B.restoreBackup(d.name);
+    toast('Backup restored');
+    ui.stack = []; render();
+  } catch (e) { toast(e.message || 'That backup could not be read.'); }
 };
 A.expjson = async () => {
   try { await shareFile(`afs-lift-backup-${today()}.json`, JSON.stringify(S.snapshot()), 'application/json'); } catch { toast('Backup cancelled'); }

@@ -1,4 +1,5 @@
 import './style.css';
+import { backupIfDue } from './backup.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
@@ -78,6 +79,7 @@ App.addListener('backButton', () => {
 }).catch(() => {});
 
 App.addListener('appStateChange', ({ isActive }) => {
+  if (isActive) backupIfDue();
   if (isActive && ui.date !== today() && !ui.stack.length && ui.tab === 'log' && sessionStorage.getItem('lastToday') !== today()) {
     ui.date = today();
     render();
@@ -97,5 +99,6 @@ App.addListener('appStateChange', ({ isActive }) => {
   }
   render();
   Timer.onTimer(renderTimer);
+  setTimeout(() => backupIfDue(), 4000); // after the first screen is up
   if (isNative) document.body.classList.add('native');
 })();

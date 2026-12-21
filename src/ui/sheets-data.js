@@ -1,6 +1,7 @@
 // AFS Lift UI: sheets-data. Split from main.js; see src/main.js for boot.
 import * as S from '../store.js';
-import { hcAvailable } from '../native.js';
+import * as B from '../backup.js';
+import { hcAvailable, isNative } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { currentBuild } from '../updater.js';
@@ -23,12 +24,29 @@ export function sheetImport(st) {
       <div id="imp-out">${st.result || ''}</div>
     </div>`;
 }
-export function sheetExport() {
+export function sheetExport(st) {
+  const s = S.settings;
+  st.after = async (layer) => {
+    const list = await B.listBackups();
+    const el = $('#bk-list', layer);
+    if (!el) return;
+    el.innerHTML = list.length ? list.map((b) => `<button class="maxrow" data-act="bkrestore" data-name="${esc(b.name)}"><span><b>${b.date ? b.date.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : esc(b.name)}</b><small>${C.num(b.size / 1024, 0)} KB · tap to restore</small></span></button>`).join('') : '<p class="muted small">No backups yet.</p>';
+  };
+  const last = s.lastBackup ? new Date(s.lastBackup) : null;
+  const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `${sheetHead('Export & backup')}
     <div class="scroll form">
+      <h2>Automatic backups</h2>
+      <p class="muted small">${isNative ? `Saved as files in <b>Documents/${B.FOLDER}</b> on this phone, where they stay even if the app is uninstalled. Copy that folder to Google Drive or a computer now and then for a second copy.` : 'In this browser test space, backups are kept in the browser.'}</p>
+      <p class="small">${last ? `Last backup ${last.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'No backup yet'}${s.lastBackupError ? ` · <span class="warn">last try failed: ${esc(s.lastBackupError)}</span>` : ''}</p>
+      <div class="row2"><div><label class="lab">Back up</label>${sel('st-bkevery', [['daily', 'Every day'], ['weekly', 'Every week'], ['off', 'Off']], s.backupEvery)}</div><div><label class="lab">Keep the newest</label>${sel('st-bkkeep', [[7, '7'], [14, '14'], [30, '30'], [60, '60']], s.backupKeep)}</div></div>
+      <button class="wide" data-act="bknow">Back up now</button>
+      <h2>Restore</h2>
+      <div id="bk-list"><p class="muted small">Looking for backups…</p></div>
       <button class="card listbtn" data-act="expcsv"><b>Export workouts as CSV</b><span class="muted small">Open in Excel or Google Sheets</span></button>
-      <button class="card listbtn" data-act="expjson"><b>Full backup</b><span class="muted small">Everything: workouts, exercises, programs, body data, settings. Keep it somewhere safe.</span></button>
-      <label class="card listbtn filebtn"><b>Restore a backup</b><span class="muted small">Replaces everything on this phone with the backup</span><input type="file" id="restore-file" accept=".json,application/json" hidden></label>
+      <label class="card listbtn filebtn"><b>Restore from a file</b><span class="muted small">Pick a backup from anywhere, e.g. Drive or Downloads. Replaces everything on this phone.</span><input type="file" id="restore-file" accept=".json,application/json" hidden></label>
+      <h2>Export</h2>
+      <button class="card listbtn" data-act="expjson"><b>Share a full backup</b><span class="muted small">Everything in one file: workouts, exercises, programs, body data, settings.</span></button>
       <p class="muted small">${S.data.sets.length} sets · ${S.data.exercises.length} exercises · ${S.data.programs.length} programs stored on this phone.</p>
     </div>`;
 }

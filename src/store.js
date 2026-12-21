@@ -25,6 +25,10 @@ export const DEFAULT_SETTINGS = {
   apiKey: '',
   model: 'claude-sonnet-5-5',
   warmups: null, // {1: [[pct, reps]...], 2: ..., 3: ..., 4: ...}; null = defaults
+  backupEvery: 'daily', // daily | weekly | off
+  backupKeep: 14,
+  lastBackup: '',
+  lastBackupError: '',
   warmupRange: 'high', // a "2-3" in a program uses the high or low end
 };
 export let settings = structuredClone(DEFAULT_SETTINGS);

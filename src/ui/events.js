@@ -220,6 +220,8 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;
+    if (el.id === 'st-bkevery') patch.backupEvery = el.value;
+    if (el.id === 'st-bkkeep') patch.backupKeep = Number(el.value);
     if (/^st-wu\d$/.test(el.id)) {
       const c = Number(el.id.slice(5));
       const tpl = C.parseWarmupTemplate(el.value);
