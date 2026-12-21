@@ -197,6 +197,41 @@ async def run():
         await pg.click('.asheet [data-k=clearday]'); await T(300)
         await pg.click('[data-m=ok]'); await T(600)
         check('clear a whole day', await pg.locator('.wex').count() == 0, str(await pg.locator('.wex').count()))
+
+        # copy a previous workout into the empty day
+        n = len(errs)
+        await pg.click('[data-act=copyfrom]'); await T(400)
+        check('copy previous: lists past workouts', await pg.locator('[data-act=copyfrompick]').count() > 3, '')
+        await pg.locator('[data-act=copyfrompick]').first.click(); await T(300)
+        await pg.click('[data-act=copydo]'); await T(600)
+        copied = await pg.locator('.wex').count()
+        check('copy previous workout: planned sets, none logged', copied > 0 and await pg.locator('.wrow.done').count() == 0, f'{copied} exercises')
+        # move it to another day
+        await pg.click('[data-act=wdaymenu]'); await T(300)
+        await pg.click('.asheet [data-k=move]'); await T(300)
+        await pg.locator('#cp-to').fill('2026-12-01'); await pg.locator('#cp-to').dispatch_event('change'); await T(200)
+        await pg.click('[data-act=copydo]'); await T(600)
+        hdr = await pg.inner_text('.daybar')
+        check('move workout to another day', await pg.locator('.wex').count() == copied and ('Dec 1' in hdr or '12-01' in hdr or 'Dec' in hdr), hdr[:80])
+        # tag it as a program day
+        await pg.click('[data-act=wdaymenu]'); await T(300)
+        await pg.click('.asheet [data-k=progtag]'); await T(400)
+        check('tag sheet shows the program days', await pg.locator('.tagday').count() == 2, str(await pg.locator('.tagday').count()))
+        await pg.locator('.tagday input').nth(1).check(); await pg.locator('.tagday input').nth(1).dispatch_event('change'); await T(200)
+        await pg.click('[data-act=ptsave]'); await T(500)
+        view = await pg.inner_text('#main')
+        check('workout shows its program day after tagging', 'Week' in view and 'Upper' in view, view[:160])
+        # tag past workouts from the program page
+        await pg.click('[data-tab=programs]'); await T(300)
+        await pg.locator('[data-act=openprog]').first.click(); await T(400)
+        await pg.click('[data-act=backfill]'); await T(400)
+        await pg.locator('#bf-from').fill('2026-06-01'); await pg.locator('#bf-from').dispatch_event('change'); await T(400)
+        nrows = await pg.locator('.bfrow').count()
+        sug = await pg.locator('.bfrow:not(.off)').count()
+        check('tag past workouts: suggests program days in order', nrows > 3 and sug >= 1, f'{nrows} rows, {sug} suggested')
+        if sug:
+            await pg.click('[data-act=bfsave]'); await T(800)
+        check('copy, move and tag without errors', len(errs) == n, '; '.join(errs[n:]))
         check('no page errors overall', not errs, '; '.join(errs))
         await b.close()
 

@@ -1,0 +1,184 @@
+// AFS Lift UI: copy / move a workout to another day, copy a previous workout here, and tag past
+// workouts to program days (one day, or many from the program page).
+import * as S from '../store.js';
+import * as C from '../calc.js';
+import * as P from '../programs.js';
+import * as T from '../programTag.js';
+import { A, top, ui } from './state.js';
+import { confirmBox, esc, ex, pop, push, render, renderLayer, setsOn, sheetHead, shortDate, toast, today } from './core.js';
+import { liveWorkoutClear } from '../native.js';
+
+const dayName = (p, dy) => esc(p.days[dy]?.name || `Day ${dy + 1}`);
+const slotLabel = (p, wk, dy) => `Week ${wk} · ${dayName(p, dy)}`;
+const exNames = (ids, n = 4) => { const names = ids.map((id) => esc(ex(id)?.name || 'Deleted')); return names.slice(0, n).join(', ') + (names.length > n ? ` +${names.length - n}` : ''); };
+const tagOf = (date) => { const s = setsOn(date).find((x) => x.prog); const p = s && S.get('programs', s.prog); return p ? { p, wk: s.wk, dy: s.dy } : null; };
+const exIdsOn = (date) => [...new Set(setsOn(date).map((s) => s.exerciseId))];
+
+// ---------- copy / move: { type: 'copy', mode: 'copy' | 'move' | 'here', from, to } ----------
+export function sheetCopy(st) {
+  const ids = exIdsOn(st.from);
+  st.pick ||= ids.slice();
+  const here = st.mode === 'here';
+  const title = st.mode === 'move' ? 'Move workout' : 'Copy workout';
+  const to = st.to || '';
+  const there = to ? setsOn(to).length : 0;
+  const tg = tagOf(st.from);
+  const note = st.mode === 'move'
+    ? `Sets move with their logged state${tg ? `, and stay ${slotLabel(tg.p, tg.wk, tg.dy)} of ${esc(tg.p.name)}` : ''}.${st.pick.length === ids.length ? ' The workout note and time move too.' : ''}`
+    : to && to < today() ? 'Copying to a past day adds them as logged sets.' : 'Copies come in as planned sets with the same weights and reps; tick each one as you do it.';
+  const rows = ids.map((id) => {
+    const n = setsOn(st.from, id).length;
+    return `<label class="check"><input type="checkbox" data-chg="copypick" data-id="${id}" ${st.pick.includes(id) ? 'checked' : ''}> ${esc(ex(id)?.name || 'Deleted')} <span class="muted small">&nbsp;${n} set${n === 1 ? '' : 's'}</span></label>`;
+  }).join('');
+  return `${sheetHead(title)}
+    <div class="scroll form">
+      <p class="muted small">${here ? `From <b>${esc(shortDate(st.from))}</b> into <b>${esc(shortDate(to))}</b>` : `From <b>${esc(shortDate(st.from))}</b>${tg ? ` · ${slotLabel(tg.p, tg.wk, tg.dy)}` : ''}`}</p>
+      ${here ? '' : `<label class="lab" for="cp-to">${st.mode === 'move' ? 'Move to' : 'Copy to'}</label><input id="cp-to" type="date" value="${esc(to)}" data-chg="copyto">`}
+      ${there && to !== st.from ? `<p class="small warnline">${esc(shortDate(to))} already has ${there} set${there === 1 ? '' : 's'}; these are added alongside them.</p>` : ''}
+      <span class="lab">Exercises</span>${rows}
+      <p class="muted small">${note}</p>
+      <button class="wide primary" data-act="copydo" ${!to || to === st.from || !st.pick.length ? 'disabled' : ''}>${st.mode === 'move' ? 'Move' : 'Copy'} ${st.pick.length === ids.length ? 'workout' : `${st.pick.length} exercise${st.pick.length === 1 ? '' : 's'}`}</button>
+    </div>`;
+}
+A.copypick = (d) => { const st = top(); st.pick = d.checked ? [...new Set([...st.pick, d.id])] : st.pick.filter((x) => x !== d.id); renderLayer(); };
+A.copyto = (d) => { top().to = d.value; renderLayer(); };
+A.copydo = async () => {
+  const st = top();
+  const all = exIdsOn(st.from);
+  const ids = st.pick.length === all.length ? null : st.pick;
+  if (st.mode === 'move') {
+    const r = await T.moveDay(st.from, st.to, ids);
+    if (st.from === today() && r.whole) liveWorkoutClear();
+    toast(`Moved ${r.sets} set${r.sets === 1 ? '' : 's'} to ${shortDate(st.to)}`);
+  } else {
+    const r = await T.copyDay(st.from, st.to, ids);
+    toast(`Copied ${r.sets} set${r.sets === 1 ? '' : 's'}${r.asPlan ? ' as planned' : ''}`);
+  }
+  ui.stack.length = 0;
+  ui.date = st.to;
+  render();
+};
+
+// ---------- copy a previous workout into this day: { type: 'copyfrom', to } ----------
+export function sheetCopyFrom(st) {
+  const days = T.workoutDays(null, 150).filter((d) => d.date !== st.to);
+  const rows = days.map((d) => {
+    const tg = tagOf(d.date);
+    return `<button class="listbtn card" data-act="copyfrompick" data-date="${d.date}"><b>${esc(shortDate(d.date))}${tg ? ` <span class="progtag">${esc(tg.p.name)} · W${tg.wk} ${dayName(tg.p, tg.dy)}</span>` : ''}</b><span class="muted small">${exNames(d.exIds)} · ${d.sets} sets</span></button>`;
+  }).join('');
+  return `${sheetHead('Copy previous workout')}<div class="scroll">${rows || '<p class="muted pad">No logged workouts yet.</p>'}</div>`;
+}
+A.copyfrom = () => push({ type: 'copyfrom', to: ui.date });
+A.copyfrompick = (d) => push({ type: 'copy', mode: 'here', from: d.date, to: top().to });
+A.copyout = (d) => push({ type: 'copy', mode: d.m, from: ui.date, to: d.m === 'move' ? '' : today() === ui.date ? '' : today() });
+
+// ---------- tag one day to a program day: { type: 'progtag', date, prog, wk, dy } ----------
+export function sheetProgTag(st) {
+  const progs = S.data.programs;
+  if (!progs.length) return `${sheetHead('Tag as program day')}<p class="pad muted">You have no programs yet. Add or import one on the Programs tab.</p>`;
+  const cur = tagOf(st.date);
+  if (!st.prog) {
+    const p0 = cur?.p || P.active() || progs[0];
+    st.prog = p0.id;
+    if (cur && cur.p.id === p0.id) { st.wk = cur.wk; st.dy = cur.dy; }
+  }
+  const p = S.get('programs', st.prog);
+  const running = !!(p.run && !p.run.ended);
+  if (st.dy == null) {
+    const sug = T.suggestSequence(p, [st.date])[0];
+    st.wk = sug.wk || (running ? P.status(p).next?.wk || 1 : 1);
+    st.dy = sug.dy ?? 0;
+  }
+  const maxWk = p.weeks > 0 ? p.weeks : Math.max(12, (running ? P.status(p).week : 1) + 4);
+  const matches = T.dayMatches(p, st.date, st.wk);
+  const days = p.days.map((d, dy) => {
+    const m = matches.find((x) => x.dy === dy);
+    const other = running ? T.slotSets(p, st.wk, dy).find((s) => s.date !== st.date && C.isDone(s)) : null;
+    return `<label class="check tagday"><input type="radio" name="pt-day" data-chg="ptday" value="${dy}" ${st.dy === dy ? 'checked' : ''}>
+      <span><b>${dayName(p, dy)}</b><small class="muted">${m.hits} of ${m.of} exercises match${other ? ` · already done ${esc(shortDate(other.date))}` : ''}</small></span></label>`;
+  }).join('');
+  // preview of what links
+  const ids = new Set(setsOn(st.date).map((s) => s.exerciseId));
+  const items = P.itemsFor(p, st.dy, st.wk).map((it) => P.itemAt(it, st.wk));
+  const linkIds = new Set(items.map((it) => (p.run?.swaps || {})[it.id] || it.exerciseId));
+  const prev = [...ids].map((id) => `<li class="${linkIds.has(id) ? 'ok' : 'off'}">${linkIds.has(id) ? '✓' : '–'} ${esc(ex(id)?.name || 'Deleted')}${linkIds.has(id) ? '' : ' <span class="muted small">extra, not part of this day</span>'}</li>`).join('');
+  const missing = items.filter((it) => !ids.has((p.run?.swaps || {})[it.id] || it.exerciseId)).map((it) => esc(ex(it.exerciseId)?.name || 'Deleted'));
+  const other = running ? T.slotSets(p, st.wk, st.dy).find((s) => s.date !== st.date && C.isDone(s)) : null;
+  return `${sheetHead('Tag as program day')}
+    <div class="scroll form">
+      <p class="muted small">${esc(shortDate(st.date))}'s workout counts as this program day: the program's progress, its progression and the "last time" for each lift use it.</p>
+      ${progs.length > 1 ? `<label class="lab" for="pt-prog">Program</label><select id="pt-prog" data-chg="ptprog">${progs.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.run && !x.run.ended ? ' (running)' : ''}</option>`).join('')}</select>` : `<p><b>${esc(p.name)}</b></p>`}
+      <label class="lab" for="pt-wk">Week</label><select id="pt-wk" data-chg="ptwk">${Array.from({ length: maxWk }, (_, i) => `<option value="${i + 1}" ${st.wk === i + 1 ? 'selected' : ''}>Week ${i + 1}${(p.deloadWeeks || []).includes(i + 1) ? ' (deload)' : ''}</option>`).join('')}</select>
+      <span class="lab">Day</span>${days}
+      <span class="lab">Exercises</span><ul class="tagprev">${prev}</ul>
+      ${missing.length ? `<p class="muted small">Not done that day: ${missing.join(', ')}.</p>` : ''}
+      ${!running ? `<p class="small warnline">${esc(p.name)} isn't running. Tagging starts it as of ${esc(shortDate(st.date))}${P.active() ? ` and ends ${esc(P.active().name)}` : ''}.</p>` : st.date < p.run.start ? `<p class="small warnline">This is before the run started (${esc(shortDate(p.run.start))}); the start moves back to ${esc(shortDate(st.date))}.</p>` : ''}
+      ${other ? `<p class="small warnline">${esc(shortDate(other.date))} is ${slotLabel(p, st.wk, st.dy)} now; it loses that tag.</p>` : ''}
+      <button class="wide primary" data-act="ptsave">Tag as ${slotLabel(p, st.wk, st.dy)}</button>
+      ${cur ? `<button class="wide ghost" data-act="ptremove">Remove program tag (${esc(cur.p.name)}, ${slotLabel(cur.p, cur.wk, cur.dy)})</button>` : ''}
+    </div>`;
+}
+A.progtag = () => push({ type: 'progtag', date: ui.date });
+A.ptprog = (d) => { const st = top(); st.prog = d.value; st.dy = null; renderLayer(); };
+A.ptwk = (d) => { top().wk = Number(d.value); renderLayer(); };
+A.ptday = (d) => { top().dy = Number(d.value); renderLayer(); };
+A.ptsave = async () => {
+  const st = top();
+  const p = S.get('programs', st.prog);
+  const r = await T.tagDay(p, st.date, st.wk, st.dy);
+  toast(`Tagged as ${slotLabel(p, st.wk, st.dy).replace(/&amp;/g, '&')}: ${r.linked} exercise${r.linked === 1 ? '' : 's'} linked${r.extra ? `, ${r.extra} extra` : ''}`);
+  pop();
+};
+A.ptremove = async () => {
+  const st = top();
+  if (!(await confirmBox(`Remove the program tag from ${esc(shortDate(st.date))}? The sets stay; that program day goes back to not done.`, 'Remove tag', true))) return;
+  await T.untagDay(st.date);
+  toast('Program tag removed');
+  pop();
+};
+
+// ---------- tag many past workouts: { type: 'backfill', id, from } ----------
+export function sheetBackfill(st) {
+  const p = S.get('programs', st.id);
+  const running = !!(p.run && !p.run.ended);
+  if (!st.from) st.from = running ? p.run.start : C.addDays(today(), -56);
+  if (!st.rows) {
+    const dates = T.workoutDays(null, 400).map((d) => d.date).filter((d) => d >= st.from && d <= today())
+      .filter((d) => !setsOn(d).some((s) => s.prog === p.id && running && s.run === p.run.id)).sort();
+    st.rows = T.suggestSequence(p, dates).map((r) => ({ ...r, on: r.wk != null }));
+  }
+  const maxWk = p.weeks > 0 ? p.weeks : 52;
+  const opts = (r) => `<option value="">Not a program day</option>` + Array.from({ length: maxWk }, (_, w) => p.days.map((_, dy) => `<option value="${w + 1}|${dy}" ${r.wk === w + 1 && r.dy === dy ? 'selected' : ''}>W${w + 1} · ${dayName(p, dy)}</option>`).join('')).join('');
+  const rows = st.rows.map((r, i) => {
+    const ids = [...new Set(setsOn(r.date).filter(C.isDone).map((s) => s.exerciseId))];
+    const tg = tagOf(r.date);
+    return `<div class="bfrow ${r.on ? '' : 'off'}">
+      <label class="bfdate"><input type="checkbox" data-chg="bfon" data-i="${i}" ${r.on ? 'checked' : ''}><b>${esc(shortDate(r.date))}</b></label>
+      <select data-chg="bfslot" data-i="${i}">${opts(r)}</select>
+      <span class="muted small bfex">${exNames(ids, 3)}${r.wk != null ? ` · ${r.hits}/${r.of} match` : ''}${tg && tg.p.id !== p.id ? ` · now ${esc(tg.p.name)}` : ''}</span>
+    </div>`;
+  }).join('');
+  const n = st.rows.filter((r) => r.on && r.wk != null).length;
+  return `${sheetHead('Tag past workouts')}
+    <div class="scroll form">
+      <p class="muted small">Each past workout is matched to the next ${esc(p.name)} day with the same exercises, in program order. Change any row, or untick it to leave it out.</p>
+      <label class="lab" for="bf-from">Workouts since</label><input id="bf-from" type="date" value="${esc(st.from)}" data-chg="bffrom">
+      ${!running && n ? `<p class="small warnline">${esc(p.name)} isn't running; tagging starts it as of the first tagged workout.</p>` : ''}
+      <div class="bflist">${rows || '<p class="muted small">No logged workouts in that range.</p>'}</div>
+      <button class="wide primary" data-act="bfsave" ${n ? '' : 'disabled'}>Tag ${n} workout${n === 1 ? '' : 's'}</button>
+    </div>`;
+}
+A.backfill = (d) => push({ type: 'backfill', id: d.id });
+A.bffrom = (d) => { const st = top(); st.from = d.value; st.rows = null; renderLayer(); };
+A.bfon = (d) => { const r = top().rows[d.i]; r.on = d.checked; renderLayer(); };
+A.bfslot = (d) => { const r = top().rows[d.i]; if (!d.value) { r.wk = null; r.dy = null; r.on = false; } else { const [w, dy] = d.value.split('|').map(Number); r.wk = w; r.dy = dy; r.on = true; } renderLayer(); };
+A.bfsave = async () => {
+  const st = top();
+  const rows = st.rows.filter((r) => r.on && r.wk != null).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const seen = new Set();
+  for (const r of rows) { const k = P.key(r.wk, r.dy); if (seen.has(k)) return toast(`Two workouts are set to W${r.wk} · ${S.get('programs', st.id).days[r.dy]?.name}. Change one.`); seen.add(k); }
+  let linked = 0;
+  for (const r of rows) { const res = await T.tagDay(S.get('programs', st.id), r.date, r.wk, r.dy); linked += res.linked; }
+  toast(`Tagged ${rows.length} workout${rows.length === 1 ? '' : 's'} (${linked} exercises linked)`);
+  pop();
+};

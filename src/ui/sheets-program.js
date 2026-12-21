@@ -77,6 +77,7 @@ export function progOverview(p, running) {
     </section>`).join('');
   const runs = (p.history || []).slice().reverse().map((h) => `<div class="card brow"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts</b></div>`).join('');
   return `${head}
+    <button class="wide ghost" data-act="backfill" data-id="${p.id}">Tag past workouts to this program</button>
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
     <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
     <button class="wide ghostbtn" data-act="open" data-sheet="maxes">My maxes: check or enter your 1RMs</button>

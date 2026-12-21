@@ -29,10 +29,15 @@ import { sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, 
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
 import { sheetAbout, sheetDatePick, sheetExport, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
 import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
+import { sheetBackfill, sheetCopy, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
 
 // every sheet, now that all modules are loaded
 Object.assign(SHEETS, {
+  copy: sheetCopy,
+  copyfrom: sheetCopyFrom,
+  progtag: sheetProgTag,
+  backfill: sheetBackfill,
   picker: sheetPicker,
   exercise: sheetExercise,
   exedit: sheetExEdit,

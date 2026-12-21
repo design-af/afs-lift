@@ -87,7 +87,7 @@ export function viewLog() {
       <div class="empty"><p class="big">${ui.date === today() ? 'No workout yet today' : 'Nothing logged this day'}</p>
         <button class="primary wide" data-act="add">Start an empty workout</button>
         ${S.data.programs.length && !P.active() ? `<button class="wide" data-act="tab" data-tab="programs">Start a program</button>` : ''}
-        ${last ? `<button class="wide" data-act="repeat">Repeat ${shortDate(last)}'s workout</button>` : ''}</div>
+        ${last ? `<button class="wide" data-act="repeat">Repeat ${shortDate(last)}'s workout</button><button class="wide" data-act="copyfrom">Copy previous workout</button>` : ''}</div>
     </div>`;
   }
   const order = dayOrder(ui.date, groups);

@@ -151,6 +151,7 @@ document.addEventListener('input', (ev) => {
 
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
+  if (el.dataset.chg && A[el.dataset.chg]) return A[el.dataset.chg]({ ...el.dataset, value: el.value, checked: el.checked });
   if (el.classList.contains('win')) {
     const s = S.get('sets', el.dataset.id);
     if (s) {

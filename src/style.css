@@ -692,3 +692,18 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .bmtable i { height: 8px; border-radius: 4px; background: var(--bg3); overflow: hidden; }
 .bmtable em { display: block; height: 100%; background: var(--accent); }
 .bmtable b { text-align: right; font: 800 18px var(--display); }
+
+/* copy / move / program tags */
+.warnline { color: var(--warn); }
+.tagday { align-items: flex-start !important; gap: 10px; margin: 6px 0 !important; padding: 10px 12px; background: var(--bg3); border-radius: 12px; }
+.tagday span { display: flex; flex-direction: column; gap: 2px; }
+.tagprev { list-style: none; margin: 0; padding: 0; }
+.tagprev li { padding: 4px 0; font-size: 14px; }
+.tagprev li.ok { color: var(--fg); }
+.tagprev li.off { color: var(--mute); }
+.bflist { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.bfrow { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px 10px; background: var(--bg3); border-radius: 12px; }
+.bfrow.off { opacity: .55; }
+.bfrow select { padding: 6px 8px; font-size: 14px; }
+.bfdate { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bfex { grid-column: 1 / -1; }

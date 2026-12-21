@@ -230,11 +230,18 @@ A.wdaymenu = async () => {
     { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
     { k: 'report', label: 'Weekly report', icon: 'prog' },
     { k: 'time', label: 'Workout time, pause, date', icon: 'timer' },
+    { k: 'copy', label: 'Copy this workout to another day', icon: 'copy' },
+    { k: 'move', label: 'Move this workout to another day', icon: 'cal' },
+    { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
+    { k: 'progtag', label: setsOn(ui.date).some((s) => s.prog) ? 'Change program day' : 'Tag as a program day', icon: 'programs' },
     { k: 'discard', label: groups.size ? 'Clear unlogged sets' : 'Nothing to clear', icon: 'trash', danger: true },
     { k: 'clearday', label: 'Clear this whole day', icon: 'trash', danger: true },
   ]);
   if (k === 'time') return A.wtime();
   if (k === 'clearday') return clearDay(ui.date);
+  if (k === 'copy' || k === 'move') return A.copyout({ m: k });
+  if (k === 'copyfrom') return A.copyfrom();
+  if (k === 'progtag') return A.progtag();
   if (k === 'add') A.add();
   if (k === 'note') A.note();
   if (k === 'report') push({ type: 'report' });
