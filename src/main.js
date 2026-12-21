@@ -351,7 +351,7 @@ function exerciseSection(exId, list, n) {
     return `${head}<div class="wrow ${s.kind === 'warm' ? 'warm' : ''} ${done ? 'done' : ''} ${s.skipped && !done ? 'skipped' : ''}">
       <button class="wset ${s.kind || ''}" data-act="wsetmenu" data-id="${s.id}">${label}${prs.has(s.id) ? '<i class="wpr"></i>' : ''}</button>
       <span class="wprev">${prev ? short(prev, e) : '—'}</span>
-      <span class="wtgt">${target ? `<b class="${up ? 'up' : ''}">${target}</b>` : '<b class="muted">—</b>'}${tgtRpe ? `<small>${tgtRpe}</small>` : s.rpe && done ? `<small>${C.effortLabel(s.rpe, S.settings.effort)}</small>` : ''}</span>
+      <span class="wtgt" ${!done && tagged && !(tk > 0) && e?.type === 'weight_reps' ? `data-act="setmax" data-id="${exId}"` : ''}>${target ? `<b class="${up ? 'up' : ''} ${!(tk > 0) && e?.type === 'weight_reps' ? 'askmax' : ''}">${target}</b>` : '<b class="muted">—</b>'}${tgtRpe ? `<small>${tgtRpe}</small>` : s.rpe && done ? `<small>${C.effortLabel(s.rpe, S.settings.effort)}</small>` : ''}</span>
       ${inputs}
       <button class="wcheck ${done ? 'on' : ''}" data-act="wcheck" data-id="${s.id}" aria-label="${done ? 'Undo set' : 'Log set'}">${icon('check')}</button>
     </div>`;
@@ -584,6 +584,7 @@ function viewProgress() {
 function viewMore() {
   const items = [
     ['report', 'Weekly report', 'Workouts, time, volume, PRs and muscles for any week'],
+    ['maxes', 'My maxes', 'The 1RMs your programs plan from, updated as you log'],
     ['strength', 'Strength score', 'Your main lifts against your body weight: level, maxes, balance'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
     ['plates', 'Plate calculator', 'What to load on each side of the bar'],
@@ -634,6 +635,7 @@ const SHEETS = {
   note: sheetNote,
   datepick: sheetDatePick,
   progimport: sheetProgImport,
+  maxes: sheetMaxes,
   adjust: sheetAdjust,
   report: sheetReport,
   photocmp: sheetPhotoCompare,
@@ -1017,6 +1019,7 @@ function progOverview(p, running) {
   return `${head}
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
     <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
+    <button class="wide ghostbtn" data-act="open" data-sheet="maxes">My maxes: check or enter your 1RMs</button>
     ${p.weekLabels && Object.keys(p.weekLabels).length ? `<p class="muted small">Showing week ${running ? nextWk : 1}${p.weekLabels[running ? nextWk : 1] ? ` (${esc(p.weekLabels[running ? nextWk : 1])})` : ''}. Sets, reps and targets change week to week.</p>` : ''}
     ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
     ${days}
@@ -1285,6 +1288,29 @@ function sheetAdjust(st) {
       <label class="lab">Apply to</label>
       <div class="scopes">${scopes.map(([k, l, d]) => `<button class="scope ${st.scope === k ? 'on' : ''}" data-act="adjscope" data-v="${k}"><b>${l}</b><span class="muted small">${d}</span></button>`).join('')}</div>
       <button class="primary wide" data-act="adjapply">Apply</button>
+    </div>`;
+}
+
+// ---- maxes: the 1RM per lift that programs plan from
+function sheetMaxes(st) {
+  const act = P.active();
+  const progIds = new Set(act ? act.days.flatMap((d) => d.items.flatMap((it) => [it.exerciseId, ...Object.values(it.byWeek || {}).map((w) => w.exerciseId).filter(Boolean)])) : []);
+  const weighted = S.data.exercises.filter((e) => e.type === 'weight_reps');
+  const withData = weighted.filter((e) => progIds.has(e.id) || e.max1rm || S.data.sets.some((s) => s.exerciseId === e.id && C.isWork(s) && s.kg > 0));
+  const q = (st.q || '').toLowerCase();
+  const row = (e) => {
+    const m = P.maxInfo(e.id);
+    const src = !m.value ? 'Not set — tap to add' : m.manual >= m.logged ? `You set it${m.manualDate ? ` · ${shortDate(m.manualDate)}` : ''}` : `From ${W(m.set.kg)}×${m.set.reps}${m.set.rpe ? ` @${m.set.rpe}` : ''} · ${shortDate(m.set.date)}`;
+    return `<button class="maxrow" data-act="setmax" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${src}</small></span><em class="${m.value ? '' : 'muted'}">${m.value ? `${W(m.value)} ${unit()}` : '—'}</em></button>`;
+  };
+  const inProg = withData.filter((e) => progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const others = withData.filter((e) => !progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  return `${sheetHead('My maxes')}
+    <div class="searchwrap"><input id="max-q" type="search" placeholder="Find a lift" value="${esc(st.q || '')}"></div>
+    <div class="scroll">
+      <p class="muted small">Programs plan every %-of-max, RPE and first-time weight from these. Each one is the higher of what you enter and what your logged sets show, so a strong set raises it automatically. Enter a 1RM or any recent set like <b>185x8</b>.</p>
+      ${inProg.length ? `<h2>In ${esc(act.name)}</h2>${inProg.map(row).join('')}` : ''}
+      ${others.length ? `<h2>${inProg.length ? 'Other lifts' : 'Your lifts'}</h2>${others.map(row).join('')}` : ''}
     </div>`;
 }
 
@@ -2137,6 +2163,24 @@ A.adjapply = async () => {
   pop();
 };
 A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
+// Set a max: a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts.
+A.setmax = async (d) => {
+  const e = ex(d.id);
+  const m = P.maxInfo(d.id);
+  const v = await promptBox(`${esc(e.name)}: your 1RM in ${unit()}, or a recent set like 185x8 (add @9 for RPE)`, m.manual ? W(m.manual) : '');
+  if (v === null) return;
+  const t = v.trim().toLowerCase();
+  let kg = 0;
+  const mm = t.match(/^([\d.]+)\s*[x×*]\s*(\d+)(?:\s*@\s*([\d.]+))?/);
+  if (mm) kg = C.e1rmAt(C.fromUnit(parseFloat(mm[1]), unit()), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
+  else if (parseFloat(t) > 0) kg = C.fromUnit(parseFloat(t), unit());
+  await S.put('exercises', { ...e, max1rm: kg > 0 ? kg : 0, maxDate: kg > 0 ? today() : '' });
+  // re-aim any unfinished program workout that uses this lift
+  const act = P.active();
+  if (act) { const nx = P.status(act).next; if (nx?.pending) await P.refreshSession(act, nx.wk, nx.dy, nx.pending.date); }
+  toast(kg > 0 ? `${e.name}: 1RM ${W(kg)} ${unit()}` : 'Cleared');
+  if (top()?.type === 'maxes') renderLayer(); else render();
+};
 A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
 A.openurl = (d) => installUpdate(d.url);
 A.picknew = async (d) => {
@@ -2639,6 +2683,7 @@ document.addEventListener('input', (ev) => {
     return;
   }
   if (el.id === 'pi-text' && st?.type === 'progimport') { st.text = el.value; return; }
+  if (el.id === 'max-q' && st?.type === 'maxes') { st.q = el.value; clearTimeout(st.qt); st.qt = setTimeout(() => { renderLayer(); const i = $('#max-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); return; }
   if (el.dataset.bind === 'adj' && st?.vals) { st.vals[el.dataset.b][el.dataset.f] = parseFloat(el.value) || 0; return; }
   if (el.dataset.gen && st?.f) {
     const k = el.dataset.gen;

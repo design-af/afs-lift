@@ -465,3 +465,11 @@ button.icon.sm { padding: 4px; }
 .wrow.warm .wcheck { width: 28px; height: 28px; border-color: rgba(232, 197, 71, .5); }
 .wrow.warm.done { background: rgba(232, 197, 71, .12); }
 .wrow.warm .wcheck.on { background: #e8c547; border-color: #e8c547; color: #1a1503; }
+
+/* maxes */
+.maxrow { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: none; border-radius: 0; border-bottom: 1px solid var(--line); padding: 12px 0; font-weight: 500; }
+.maxrow span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.maxrow small { color: var(--mute); font-size: 13px; }
+.maxrow em { font-style: normal; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
+.wtgt[data-act] { cursor: pointer; }
+.askmax { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; }

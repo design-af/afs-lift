@@ -266,7 +266,7 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
     return { ...r, kg, reps, deload: !!isDeload, phase };
   };
   // recent sets first; if there are none (e.g. history imported from another app), any time you've done it
-  const e1 = b.mode === 'pct' ? recentE1rm(exId) || recentE1rm(exId, undefined, 36500) : recentE1rm(exId, undefined, 120, reps0) || recentE1rm(exId, undefined, 36500, reps0);
+  const e1 = maxFor(exId, b.mode === 'pct' ? 0 : reps0);
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
   if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
 
@@ -334,6 +334,22 @@ export async function refreshRelative(set) {
   }
   if (changed.length) await S.putMany('sets', changed);
   return changed.length;
+}
+
+// ---------- your maxes ----------
+// The 1RM the app plans from: the higher of the max you entered yourself and the best estimate from your
+// logged sets (recent sets first, sets near the target reps preferred). Logging a stronger set updates it.
+export function maxFor(exId, targetReps = 0) {
+  const logged = recentE1rm(exId, undefined, 120, targetReps) || recentE1rm(exId, undefined, 36500, targetReps);
+  const manual = S.get('exercises', exId)?.max1rm || 0;
+  return Math.max(logged, manual);
+}
+export function maxInfo(exId) {
+  const sets = S.data.sets.filter((s) => s.exerciseId === exId && C.isWork(s) && s.kg > 0 && s.reps > 0);
+  let best = null;
+  for (const s of sets) { const v = C.e1rmAt(s.kg, s.reps, s.rpe); if (!best || v > best.v) best = { v, s }; }
+  const e = S.get('exercises', exId);
+  return { logged: best?.v || 0, set: best?.s || null, manual: e?.max1rm || 0, manualDate: e?.maxDate || '', value: maxFor(exId) };
 }
 
 // ---------- the slot's own history ----------
