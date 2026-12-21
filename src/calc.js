@@ -427,6 +427,25 @@ export function warmupSets(workKg, barKg, stepKg) {
   return out;
 }
 
+// Warm-up template: [[% of the heaviest working set (0 = empty bar), reps], ...]
+export const DEFAULT_WARMUPS = {
+  1: [[60, 5]],
+  2: [[50, 5], [75, 3]],
+  3: [[45, 6], [65, 4], [85, 2]],
+  4: [[0, 10], [40, 5], [60, 3], [80, 2]],
+};
+export function warmupFromTemplate(workKg, tpl, barKg, stepKg) {
+  if (!(workKg > 0) || !tpl?.length) return [];
+  return tpl.map(([pct, reps]) => ({ kg: pct > 0 ? Math.min(workKg, Math.max(barKg, roundToStep(workKg * pct / 100, stepKg))) : barKg, reps, pct }));
+}
+export function parseWarmupTemplate(text) {
+  return String(text || '').split(/[,;]+/).map((p) => p.trim().toLowerCase()).filter(Boolean).map((p) => {
+    const m = p.match(/^(bar|[\d.]+)\s*%?\s*[x×*]\s*(\d+)$/);
+    return m ? [m[1] === 'bar' ? 0 : Math.min(100, parseFloat(m[1])), parseInt(m[2], 10)] : null;
+  }).filter(Boolean);
+}
+export const formatWarmupTemplate = (tpl) => (tpl || []).map(([p, r]) => `${p > 0 ? p + '%' : 'bar'} x${r}`).join(', ');
+
 // ---------- prescriptions ----------
 // Fraction of 1RM for `reps` at a given RPE (reps in reserve folded in, Epley-based).
 export function pctFor(reps, rpe = 10) {

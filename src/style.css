@@ -473,3 +473,7 @@ button.icon.sm { padding: 4px; }
 .maxrow em { font-style: normal; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
 .wtgt[data-act] { cursor: pointer; }
 .askmax { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; }
+
+.maxtag { flex: none; background: none; border: 1px solid var(--line); color: var(--mute); font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; margin-top: 2px; white-space: nowrap; }
+.maxtag b { color: var(--fg); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.maxtag.none b { color: var(--accent); }

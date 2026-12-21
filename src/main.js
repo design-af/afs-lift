@@ -312,7 +312,7 @@ function exerciseSection(exId, list, n) {
   // the plan line: what to do, intentionally placed; the how-to cue sits on its own below
   const plan = [];
   if (item?.rest || e?.rest) plan.push(['Rest', C.fmtDuration(item?.rest || e.rest).replace(/^0:/, '') + (item?.rest ? '' : '')]);
-  if (item?.warmupSets) plan.push(['Warm-up', `${item.warmupSets} set${item.warmupSets === 1 ? '' : 's'}`]);
+  if (item?.warmupSets) { const pc = programWarmupCount(list); plan.push(['Warm-up', `${pc?.label || item.warmupSets} set${item.warmupSets === 1 ? '' : 's'}`]); }
   if (item?.technique && !/^(-|n\/a)$/i.test(item.technique)) plan.push(['Last set', item.technique]);
   const blocks = item0 ? P.blocksOf(item0).filter((b) => P.activeIn(b, tagged.wk)).map((b) => P.blockAt(b, tagged.wk)) : [];
   if (blocks.length === 1 && blocks[0].rule === 'double' && blocks[0].repMax > blocks[0].reps) plan.push(['Reps', `${blocks[0].reps}–${blocks[0].repMax}, then add weight`]);
@@ -361,6 +361,7 @@ function exerciseSection(exId, list, n) {
     <header class="wexh">
       <span class="wnum">${n}</span>
       <button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button>
+      ${e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="setmax" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : ''}
       <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
     ${collapsed ? `<p class="wsum">${list.filter(C.isDone).length}/${list.length} sets done</p>` : `
@@ -373,7 +374,7 @@ function exerciseSection(exId, list, n) {
     </div>
     <footer class="wfoot">
       <button data-act="waddset" data-id="${exId}">+ Add set</button>
-      ${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}
+      ${e?.type === 'weight_reps' ? (() => { const pc = programWarmupCount(list); return `<button data-act="waddwarm" data-id="${exId}">+ Warm-up${pc && pc.n ? ` (${pc.n})` : ''}</button>`; })() : ''}
       <button data-act="wswap" data-id="${exId}">Swap</button>
       <button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button>
     </footer>`}
@@ -1369,6 +1370,7 @@ function sheetExport() {
 function sheetSettings(st) {
   const s = S.settings;
   st.after = async (layer) => {
+    if (st.focus === 'warmups') { $('#warmups', layer)?.scrollIntoView(); st.focus = null; }
     const el = $('#hc-status', layer);
     if (!el) return;
     const a = await hcAvailable();
@@ -1386,6 +1388,10 @@ function sheetSettings(st) {
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}
       <label class="lab">Week starts on</label>${sel('st-week', [[0, 'Sunday'], [1, 'Monday']], s.weekStart)}
       <p class="muted small">Weights are stored in kilograms, so switching units never loses precision.</p>
+      <h2 id="warmups">Warm-ups</h2>
+      <p class="muted small">Each line is one warm-up scheme, as % of your heaviest working set for that exercise today, rounded to your plates. Use <b>bar</b> for the empty bar. A program's warm-up count picks the line (a "2–3" uses the ${s.warmupRange === 'low' ? 'low' : 'high'} end); with no count, you choose when you tap + Warm-up.</p>
+      ${[1, 2, 3, 4].map((c) => `<label class="lab">${c} set${c === 1 ? '' : 's'}</label><input id="st-wu${c}" data-setting value="${esc(C.formatWarmupTemplate(P.warmupTemplate(c)))}" placeholder="e.g. 50% x5, 75% x3">`).join('')}
+      <label class="lab">For a range like "2–3"</label>${sel('st-wurange', [['high', 'Use the high end'], ['low', 'Use the low end']], s.warmupRange || 'high')}
       <h2>Health Connect</h2>
       <div id="hc-status" class="muted small">Checking…</div>
       <button class="wide" data-act="hcconnect">Connect to Health Connect</button>
@@ -2038,7 +2044,7 @@ A.addwarm = async () => {
   const work = parseFloat($('#in-w')?.value) || 0;
   const workKg = work ? C.fromUnit(work, unit()) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
   const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
-  const ramp = C.warmupSets(workKg, S.settings.bar || 20, step);
+  const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), S.settings.bar || 20, step);
   if (!ramp.length) return toast('Enter a working weight well above the bar first.');
   const existing = setsOn(st.date, e.id);
   const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
@@ -2520,22 +2526,42 @@ A.wcheck = async (d) => {
     document.getElementById('wx-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 };
-// Warm-up ramp to the heaviest working target, placed before the working sets.
-A.waddwarm = async (d) => {
+// Warm-ups: your template for 1–4 sets (Settings → Warm-ups), built from the heaviest working target.
+// The program's warm-up count picks the template; with no count (or 0), you choose.
+function programWarmupCount(list) {
+  const tagged = list.find((s) => s.prog && s.item);
+  const p = tagged && S.get('programs', tagged.prog);
+  const item = p && P.findItem(p, tagged.item);
+  if (!item) return null;
+  const it = P.itemAt(item, tagged.wk);
+  const r = it.warmupRange || (it.warmupSets ? [it.warmupSets] : []);
+  if (!r.length) return null;
+  const n = S.settings.warmupRange === 'low' ? Math.min(...r) : Math.max(...r);
+  return { n, label: r.length > 1 ? `${Math.min(...r)}–${Math.max(...r)}` : String(r[0]) };
+}
+A.waddwarm = async (d, el, forceAsk) => {
   const e = ex(d.id);
   const list = setsOn(ui.date, d.id);
   const work = list.filter((s) => s.kind !== 'warm');
   const wkKg = Math.max(0, ...work.map((s) => s.tkg || s.kg || 0));
-  if (!(wkKg > 0)) return toast('Enter a working weight first.');
-  const tagged = list.find((s) => s.prog && s.item);
-  const p = tagged && S.get('programs', tagged.prog);
-  const item = p && P.findItem(p, tagged.item);
-  const want = item ? P.itemAt(item, tagged.wk).warmupSets : 0;
-  let ramp = C.warmupSets(wkKg, S.settings.bar || 20, e.increment > 0 ? e.increment : C.defaultStepKg(unit()));
-  if (want > 0 && ramp.length > want) ramp = ramp.slice(-want);
-  if (!ramp.length) return toast('That weight is close to the bar, no ramp needed.');
+  if (!(wkKg > 0)) return toast('Enter a working weight first, then add warm-ups.');
+  const bar = S.settings.bar || 20;
+  const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const pc = programWarmupCount(list);
+  let n = pc && pc.n > 0 && !forceAsk ? pc.n : 0;
+  if (!n) {
+    const k = await actionSheet(`Warm-ups to ${W(wkKg)} ${unit()}`, [1, 2, 3, 4].map((c) => ({
+      k: String(c), icon: pc && pc.n === c ? 'check' : null,
+      label: `${c} set${c === 1 ? '' : 's'}: ${C.warmupFromTemplate(wkKg, P.warmupTemplate(c), bar, step).map((w) => `${W(w.kg)}×${w.reps}`).join(', ')}`,
+    })).concat([{ k: 'settings', label: 'Edit warm-up templates', icon: 'edit' }]));
+    if (k === 'settings') return push({ type: 'settings', focus: 'warmups' });
+    n = Number(k) || 0;
+    if (!n) return;
+  }
+  const ramp = C.warmupFromTemplate(wkKg, P.warmupTemplate(n), bar, step);
   await S.delMany('sets', list.filter((s) => s.kind === 'warm' && !C.isDone(s)).map((s) => s.id));
   const t0 = Math.min(...list.map((s) => s.t || Date.now())) - ramp.length - 1;
+  const tagged = list.find((s) => s.prog && s.item);
   const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
   await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: ui.date, exerciseId: d.id, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
   render();
@@ -2588,7 +2614,7 @@ A.wmenu = async (d) => {
   const order = dayOrder(ui.date, dayGroups(ui.date));
   const i = order.indexOf(d.id);
   const k = await actionSheet(e.name, [
-    { k: 'warm', label: 'Add warm-up sets', icon: 'plus' },
+    { k: 'warm', label: 'Warm-up sets… (choose how many)', icon: 'plus' },
     { k: 'note', label: S.get('notes', `${ui.date}|${d.id}`) ? 'Edit today’s note' : 'Add a note for today', icon: 'note' },
     { k: 'rest', label: 'Rest timer', value: C.fmtDuration(rest) + (tagged && item?.rest ? ' (program)' : e.rest ? '' : ' (default)'), icon: 'timer' },
     { k: 'step', label: 'Weight step', value: `${W(step)} ${unit()}`, icon: 'up' },
@@ -2600,7 +2626,7 @@ A.wmenu = async (d) => {
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
   if (!k) return;
-  if (k === 'warm') await A.waddwarm({ id: d.id });
+  if (k === 'warm') await A.waddwarm({ id: d.id }, null, true);
   if (k === 'note') A.wexnote({ id: d.id });
   if (k === 'rest') {
     const v = await promptBox(`Rest for ${e.name} (seconds or m:ss)${tagged && item?.rest ? ' — sets the exercise default; the program’s rest still applies in this program' : ''}`, C.fmtDuration(rest));
@@ -2878,6 +2904,15 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;
+    if (/^st-wu\d$/.test(el.id)) {
+      const c = Number(el.id.slice(5));
+      const tpl = C.parseWarmupTemplate(el.value);
+      if (!tpl.length && el.value.trim()) { toast('Write it like: bar x10, 50% x5, 75% x3'); return; }
+      patch.warmups = { ...(s.warmups || {}), [c]: tpl.length ? tpl : C.DEFAULT_WARMUPS[c] };
+      el.value = C.formatWarmupTemplate(patch.warmups[c]);
+      toast(`${c}-set warm-up saved`);
+    }
+    if (el.id === 'st-wurange') patch.warmupRange = el.value;
     if (el.id === 'st-hcw') patch.hcWeight = el.checked;
     if (el.id === 'st-hcx') patch.hcWorkouts = el.checked;
     if (el.id === 'st-key') patch.apiKey = el.value.trim();

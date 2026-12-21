@@ -136,8 +136,7 @@ export async function startSession(p, wk, dy, date) {
     const heaviest = Math.max(0, ...plans.map((x) => x.kg || 0));
     if (item.warmup && heaviest > 0) {
       const bar = S.settings.bar || 20;
-      let ramp = C.warmupSets(heaviest, bar, stepKg(item));
-      if (item.warmupSets > 0 && ramp.length > item.warmupSets) ramp = ramp.slice(-item.warmupSets);
+      const ramp = C.warmupFromTemplate(heaviest, warmupTemplate(item.warmupSets || 3), bar, stepKg(item));
       for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
     plans.forEach((pl, bi) => {
@@ -334,6 +333,12 @@ export async function refreshRelative(set) {
   }
   if (changed.length) await S.putMany('sets', changed);
   return changed.length;
+}
+
+// ---------- warm-ups ----------
+export function warmupTemplate(count) {
+  const n = Math.max(1, Math.min(4, count | 0));
+  return (S.settings.warmups && S.settings.warmups[n]?.length ? S.settings.warmups[n] : C.DEFAULT_WARMUPS[n]);
 }
 
 // ---------- your maxes ----------

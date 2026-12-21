@@ -143,4 +143,11 @@ t('skipped and extra sets', () => {
   assert.equal(r2.last, 'hit');
 });
 
+t('warm-up templates', () => {
+  assert.deepEqual(C.warmupFromTemplate(100, [[50, 5], [75, 3]], 20, 2.5).map((x) => x.kg), [50, 75]);
+  assert.deepEqual(C.warmupFromTemplate(30, [[0, 10], [40, 5]], 20, 2.5).map((x) => x.kg), [20, 20]);
+  assert.deepEqual(C.parseWarmupTemplate('bar x10, 40%x5, 60 x 3'), [[0, 10], [40, 5], [60, 3]]);
+  assert.equal(C.formatWarmupTemplate([[0, 10], [40, 5]]), 'bar x10, 40% x5');
+});
+
 console.log(`core checks passed (${n})`);

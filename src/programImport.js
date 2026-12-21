@@ -136,7 +136,7 @@ export async function importProgram(doc) {
           item = {
             id: S.uid(), slot: it.slot, exerciseId, weeks: [], byWeek: {},
             sets: 0, reps: 0, repMax: 0, rule: 'none', inc: 0, failLimit: 0, deloadPct: 0.1, startKg: 0, mode: 'weight', pct: 75, rpe: 0,
-            group: (it.superset || '').replace(/\d+$/, '').toUpperCase(), warmup: false, warmupSets: hi(it.warmup_sets), // warm-ups are added by hand in the workout
+            group: (it.superset || '').replace(/\d+$/, '').toUpperCase(), warmup: false, warmupSets: hi(it.warmup_sets), warmupRange: range(it.warmup_sets), // warm-ups are added by hand in the workout
             rest: restSeconds(it.rest), technique: it.technique || '', note: it.notes || '', subs, blocks: [],
           };
           itemBySlot.set(it.slot, item);
@@ -151,7 +151,7 @@ export async function importProgram(doc) {
         if ((it.notes || '') !== item.note) wkItem.note = it.notes || '';
         if ((it.technique || '') !== item.technique) wkItem.technique = it.technique || '';
         if (restSeconds(it.rest) !== item.rest) wkItem.rest = restSeconds(it.rest);
-        if (hi(it.warmup_sets) !== item.warmupSets) wkItem.warmupSets = hi(it.warmup_sets);
+        if (hi(it.warmup_sets) !== item.warmupSets) { wkItem.warmupSets = hi(it.warmup_sets); wkItem.warmupRange = range(it.warmup_sets); }
         if (Object.keys(wkItem).length) item.byWeek[w.week] = wkItem;
         // blocks, matched by key across weeks
         const keys = new Set();
