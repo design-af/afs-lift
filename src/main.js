@@ -1394,6 +1394,9 @@ function sheetSettings(st) {
       <h2>Claude</h2>
       <label class="lab">API key <span class="muted small">for generating programs; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">
+      <h2>Data</h2>
+      <button class="wide danger" data-act="eraseall">Erase all data on this device</button>
+      <p class="muted small">Removes every workout, exercise, program, body entry, photo and setting. Export a backup first if you might want it back.</p>
     </div>`;
 }
 function sheetAbout(st) {
@@ -2181,6 +2184,14 @@ A.setmax = async (d) => {
   toast(kg > 0 ? `${e.name}: 1RM ${W(kg)} ${unit()}` : 'Cleared');
   if (top()?.type === 'maxes') renderLayer(); else render();
 };
+A.eraseall = async () => {
+  if (!(await confirmBox('Erase <b>all</b> data on this device? Workouts, exercises, programs, body data, photos and settings. This can\'t be undone.', 'Erase everything', true))) return;
+  await S.eraseAll();
+  await seedIfEmpty();
+  ui.stack = []; ui.tab = 'log'; ui.date = today();
+  render();
+  toast('All data erased');
+};
 A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
 A.openurl = (d) => installUpdate(d.url);
 A.picknew = async (d) => {
@@ -2926,6 +2937,7 @@ App.addListener('appStateChange', ({ isActive }) => {
 (async function boot() {
   try {
     await S.openStore();
+    if (await S.resetIfAsked(import.meta.env.VITE_RESET_EPOCH)) setTimeout(() => toast('Fresh start: all data cleared'), 600);
     await seedIfEmpty();
   } catch (e) {
     document.body.innerHTML = `<p style="padding:24px;color:#fff">Storage failed to open: ${esc(e.message)}</p>`;

@@ -141,6 +141,27 @@ export async function saveSettings(patch) {
   await done(tx);
 }
 
+// Wipes everything on this device (workouts, exercises, programs, body data, photos, settings).
+export async function eraseAll() {
+  await clear(COLLECTIONS);
+  const tx = db.transaction('kv', 'readwrite');
+  tx.objectStore('kv').clear();
+  await done(tx);
+  settings = structuredClone(DEFAULT_SETTINGS);
+  version++;
+}
+
+// A build can ask for one fresh start (VITE_RESET_EPOCH): used for the browser test space.
+export async function resetIfAsked(epoch) {
+  if (!epoch) return false;
+  let seen = '';
+  try { seen = localStorage.getItem('afs-lift-reset') || ''; } catch {}
+  if (seen === String(epoch)) return false;
+  await eraseAll();
+  try { localStorage.setItem('afs-lift-reset', String(epoch)); } catch {}
+  return true;
+}
+
 export function snapshot() {
   return { app: 'afs-lift', format: 1, exported: new Date().toISOString(), settings, ...data };
 }
