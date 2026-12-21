@@ -201,6 +201,21 @@ export async function swapExercise(date, fromExId, toExId, scope) {
       }
       rememberSwap(item, toExId, own);
       await S.put('programs', p);
+      // re-plan the moved sets for the new exercise: same sets, reps and RPE targets, weights from its own
+      // 1RM and history (for "just today" a copy of the program carries the swap without saving it)
+      if (sets.length && p.run?.id === tagged.run && tagged.wk && tagged.dy != null) {
+        const plan = structuredClone(p);
+        plan.run.swaps = { ...(plan.run.swaps || {}), [tagged.item]: toExId };
+        await refreshSession(plan, tagged.wk, tagged.dy, date, toExId);
+        // warm-ups that came over: ramp them to the new exercise's working weight, or clear the old weights
+        const today = S.data.sets.filter((x) => x.date === date && x.exerciseId === toExId && x.item === tagged.item);
+        const warm = today.filter((x) => x.kind === 'warm' && !C.isDone(x));
+        if (warm.length) {
+          const top = Math.max(0, ...today.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
+          const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), S.settings.bar || 20, stepKg(itemAt(item, tagged.wk))) : [];
+          await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
+        }
+      }
     }
   }
   return sets.length;

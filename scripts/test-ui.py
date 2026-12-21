@@ -126,9 +126,14 @@ async def run():
         # swap to another lift for today, then back: the program's exercise is offered, and the swap is remembered
         alt = pg.locator('#pick-list [data-act=pick]').first
         alt_name = (await alt.inner_text()).split('\n')[0].strip()
+        sq_targets = [t for t in (await pg.locator('.wex:has-text("Barbell Squat")').first.inner_text()).split('\n') if '×' in t]
         await alt.click(); await T(400)
-        if await pg.locator('[data-m=once]').count(): await pg.click('[data-m=once]'); await T(500)
+        if await pg.locator('[data-m=once]').count(): await pg.click('[data-m=once]'); await T(700)
         altsec = pg.locator(f'.wex:has-text("{alt_name}")').first
+        alt_targets = [t for t in (await altsec.inner_text()).split('\n') if '×' in t]
+        sq_work = [t for t in sq_targets if not t.startswith(('130', '190', '245'))]
+        check('swapped exercise keeps the programmed sets', sum(1 for t in alt_targets if t.endswith('×6')) == 3, f'{sq_targets} -> {alt_targets}')
+        check("swapped exercise doesn't reuse the old exercise's weights", not any(t in sq_targets for t in alt_targets), f'{alt_targets}')
         await altsec.locator('[data-act=wswap]').click(); await T(1500)
         sw2 = await pg.inner_text('#layer')
         check("swap offers the program's own exercise back", "program's exercise" in sw2.lower() and 'Barbell Squat' in sw2, sw2[:200])
