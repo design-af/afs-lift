@@ -287,7 +287,7 @@ export function recoveryCard() {
   const ago = (h) => { const d = h / 24; return d < 60 ? `${Math.round(d / 7)} wk` : d < 365 ? `${Math.round(d / 30.4)} mo` : `${C.num(d / 365, 1)} yr`; };
   const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${stale.sort((a, b) => a.hours - b.hours).map((r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`).join(' · ')}</p>` : '';
   if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
-  const fmtH = (h) => (h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d${Math.round(h % 24) >= 12 && h < 24 * 7 ? ' ½' : ''}`);
+  const fmtH = (h) => `${Math.round(h)} h`;
   const byKey = new Map(rows.map((r) => [r.c.key, r]));
   const fill = (k) => recoveryFill(byKey.get(k));
   const rank = { recovering: 0, rested: 1, well: 2 };

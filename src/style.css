@@ -656,16 +656,16 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .bodyfig .bm { cursor: pointer; }
 .bodyfig .bm:active { opacity: .7; }
 /* recovery: figure with a vertical list beside it */
-.rbody { display: grid; grid-template-columns: 43% 1fr; gap: 10px; align-items: start; }
-.rfigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; position: sticky; top: 0; }
+.rbody { display: grid; grid-template-columns: 34% 1fr; gap: 14px; align-items: start; }
+.rfigs { display: flex; flex-direction: column; gap: 6px; }
 .rlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rlist li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; gap: 6px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.rlist li { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto auto; gap: 6px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.25; }
 .rlist li:last-child { border-bottom: 0; }
-.rlist i { width: 9px; height: 9px; border-radius: 50%; align-self: center; }
+.rlist i { width: 7px; height: 7px; border-radius: 50%; align-self: center; }
 .rlist span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .rlist sup { color: var(--mute); }
-.rlist b { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
-.rlist em { font-style: normal; font-size: 9px; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; width: 28px; }
+.rlist b { font: 800 15px/1 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+.rlist em { font-style: normal; font-size: 9px; color: var(--mute); text-transform: uppercase; letter-spacing: .03em; width: 38px; }
 .rlist li.recovering b { color: var(--fg); }
 .rkey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 4px; font-size: 11px; color: var(--mute); }
 .rkey i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
