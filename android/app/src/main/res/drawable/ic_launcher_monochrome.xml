@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed (monochrome) launcher icon: the barbell glyph, tinted by Android. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M25.5,51h57a1.5,1.5 0 0 1 1.5,1.5v3a1.5,1.5 0 0 1 -1.5,1.5h-57a1.5,1.5 0 0 1 -1.5,-1.5v-3a1.5,1.5 0 0 1 1.5,-1.5z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M33.5,31h3a2.5,2.5 0 0 1 2.5,2.5v41a2.5,2.5 0 0 1 -2.5,2.5h-3a2.5,2.5 0 0 1 -2.5,-2.5v-41a2.5,2.5 0 0 1 2.5,-2.5z M71.5,31h3a2.5,2.5 0 0 1 2.5,2.5v41a2.5,2.5 0 0 1 -2.5,2.5h-3a2.5,2.5 0 0 1 -2.5,-2.5v-41a2.5,2.5 0 0 1 2.5,-2.5z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M42.5,39h1a2,2 0 0 1 2,2v26a2,2 0 0 1 -2,2h-1a2,2 0 0 1 -2,-2v-26a2,2 0 0 1 2,-2z M64.5,39h1a2,2 0 0 1 2,2v26a2,2 0 0 1 -2,2h-1a2,2 0 0 1 -2,-2v-26a2,2 0 0 1 2,-2z"/>
+</vector>

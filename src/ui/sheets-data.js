@@ -120,7 +120,7 @@ export function sheetAbout(st) {
     </div>`;
 }
 export function appGlyph() {
-  return `<svg viewBox="0 0 64 64" width="72" height="72"><rect width="64" height="64" rx="14" fill="#000"/><rect x="8" y="29" width="48" height="6" rx="2" fill="#fff"/><rect x="14" y="18" width="7" height="28" rx="2" fill="#fff"/><rect x="43" y="18" width="7" height="28" rx="2" fill="#fff"/><rect x="22" y="22" width="5" height="20" rx="2" fill="#ff6b2c"/><rect x="37" y="22" width="5" height="20" rx="2" fill="#ff6b2c"/></svg>`;
+  return `<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><rect width="72" height="72" rx="16" fill="#12141a"/><g transform="translate(-18 -18)"><rect x="24" y="51" width="60" height="6" rx="1.5" fill="#f4f5f7"/><rect x="31" y="31" width="8" height="46" rx="2.5" fill="var(--accent)"/><rect x="69" y="31" width="8" height="46" rx="2.5" fill="var(--accent)"/><rect x="40.5" y="39" width="5" height="30" rx="2" fill="var(--accent)" opacity=".6"/><rect x="62.5" y="39" width="5" height="30" rx="2" fill="var(--accent)" opacity=".6"/></g></svg>`;
 }
 
 // ---- workout note / date jump
