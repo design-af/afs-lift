@@ -80,6 +80,7 @@ export function viewLog() {
     return `${dateBar}<div class="scroll">
       ${ui.date !== today() ? `<button class="textbtn" data-act="today">Back to today</button>` : ''}
       ${upNextCard()}
+      ${ui.date === today() ? recoveryCard() : ''}
       <div class="empty"><p class="big">${ui.date === today() ? 'No workout yet today' : 'Nothing logged this day'}</p>
         <button class="primary wide" data-act="add">Start an empty workout</button>
         ${S.data.programs.length && !P.active() ? `<button class="wide" data-act="tab" data-tab="programs">Start a program</button>` : ''}
@@ -262,6 +263,27 @@ export function actionSheet(title, items) {
   });
 }
 
+// Muscle recovery on Today: each muscle group's time since its last working set.
+export function recoveryData() {
+  const r = C.recovery(S.data.sets, ex, Date.now());
+  return S.data.categories.filter((c) => r.has(c.id) && !/cardio/i.test(c.name)).map((c) => ({ c, ...r.get(c.id) }))
+    .sort((a, b) => b.hours - a.hours);
+}
+export function recoveryCard() {
+  const rows = recoveryData();
+  if (!rows.length) return '';
+  const fmtH = (h) => (h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d${Math.round(h % 24) >= 12 && h < 24 * 7 ? ' ½' : ''}`);
+  const label = { well: 'Well rested', rested: 'Rested', recovering: 'Recovering' };
+  const chips = rows.map(({ c, hours, state }) => `<div class="rchip ${state}" style="--cat:${c.color}">
+      <span class="rname">${esc(c.name)}</span>
+      <b>${fmtH(hours)}</b>
+      <span class="rstate">${state === 'recovering' ? `Rested in ${Math.max(1, Math.ceil(C.RESTED_H - hours))} h` : label[state]}</span>
+      <i style="width:${Math.min(100, (hours / C.WELL_RESTED_H) * 100)}%"></i></div>`).join('');
+  const ready = rows.filter((r) => r.state !== 'recovering').length;
+  return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
+    <div class="rgrid">${chips}</div>
+    <p class="muted small">Time since each muscle group's last working set. Rested after 48 hours, well rested after 72.</p></section>`;
+}
 export function upNextCard() {
   const p = P.active();
   if (!p) return '';

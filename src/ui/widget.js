@@ -9,6 +9,7 @@ import { accentHex } from './theme.js';
 import { ui } from './state.js';
 import { today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
+import { recoveryData } from './log.js';
 
 const WidgetData = registerPlugin('WidgetData');
 
@@ -48,6 +49,17 @@ export const INSIGHTS = [
   ['body', 'Body weight', () => {
     const bw = bodyweightKg();
     return bw ? { label: 'Body weight', value: `${C.num(C.toUnit(bw, unit()), 1)} ${unit()}` } : null;
+  }],
+  ['ready', 'Muscles ready to train', () => {
+    const r = recoveryData();
+    if (!r.length) return null;
+    const ok = r.filter((x) => x.state !== 'recovering').map((x) => x.c.name);
+    return { label: 'Rested', value: ok.length ? ok.slice(0, 3).join(', ') + (ok.length > 3 ? ` +${ok.length - 3}` : '') : 'Nothing yet' };
+  }],
+  ['recovering', 'Muscles still recovering', () => {
+    const r = recoveryData().filter((x) => x.state === 'recovering').sort((a, b) => a.hours - b.hours);
+    if (!r.length) return { label: 'Recovering', value: 'All rested' };
+    return { label: 'Recovering', value: r.slice(0, 2).map((x) => `${x.c.name} ${Math.ceil(C.RESTED_H - x.hours)}h`).join(', ') + (r.length > 2 ? ` +${r.length - 2}` : '') };
   }],
   ['last', 'Last workout', () => {
     const last = S.data.sets.filter(C.isDone).reduce((a, s) => (s.date > a ? s.date : a), '');

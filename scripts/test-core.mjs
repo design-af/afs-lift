@@ -211,4 +211,19 @@ t('compact program files expand week by week', () => {
   assert.equal(doc.template, undefined);
 });
 
+t('muscle recovery: 48 h rested, 72 h well rested', () => {
+  const now = Date.parse('2026-12-21T12:00:00');
+  const exs = { sq: { categoryId: 'legs' }, bp: { categoryId: 'chest' }, row: { categoryId: 'back' } };
+  const sets = [
+    { exerciseId: 'sq', date: '2026-12-20', reps: 5, kg: 100, done: true, at: Date.parse('2026-12-20T18:00:00') },
+    { exerciseId: 'bp', date: '2026-12-19', reps: 5, kg: 80, done: true, at: Date.parse('2026-12-19T10:00:00') },
+    { exerciseId: 'row', date: '2026-12-17', reps: 8, kg: 60, done: true },
+    { exerciseId: 'sq', date: '2026-12-21', reps: 5, kg: 100, kind: 'warm', done: true, at: now - 3600e3 },
+  ];
+  const r = C.recovery(sets, (id) => exs[id], now);
+  assert.equal(r.get('legs').state, 'recovering'); assert.equal(Math.round(r.get('legs').hours), 18); // warm-up ignored
+  assert.equal(r.get('chest').state, 'rested');
+  assert.equal(r.get('back').state, 'well');
+});
+
 console.log(`core checks passed (${n})`);

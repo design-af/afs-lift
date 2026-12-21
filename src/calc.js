@@ -457,6 +457,32 @@ export function setsByCategory(sets, exById, from, to) {
   return m;
 }
 
+// ---------- muscle recovery ----------
+// Hours since each muscle group (category) last did a working set. Under 48 h: recovering;
+// 48 h: rested; 72 h: well rested. A set's time is when it was ticked off, or 6 pm on its day.
+export const RESTED_H = 48, WELL_RESTED_H = 72;
+export function setTime(s) {
+  const day = parseIso(s.date).getTime();
+  // the tick time only counts if it was on the set's own day (sets logged for a past date get 6 pm)
+  return s.at > day && s.at < day + 864e5 + 3 * 3600e3 ? s.at : day + 18 * 3600e3;
+}
+export function recovery(sets, exById, nowMs) {
+  const last = new Map();
+  for (const s of sets) {
+    if (!isWork(s) || !isDone(s) || !(s.reps > 0 || s.secs > 0 || s.dist > 0)) continue;
+    const e = exById(s.exerciseId);
+    if (!e?.categoryId) continue;
+    const t = setTime(s);
+    if (t <= nowMs && !(last.get(e.categoryId) >= t)) last.set(e.categoryId, t);
+  }
+  const out = new Map();
+  for (const [cat, t] of last) {
+    const hours = (nowMs - t) / 3600e3;
+    out.set(cat, { lastMs: t, hours, state: hours >= WELL_RESTED_H ? 'well' : hours >= RESTED_H ? 'rested' : 'recovering' });
+  }
+  return out;
+}
+
 // ---------- set kinds ----------
 // kind: undefined/'work' (normal), 'warm' (warm-up), 'drop' (drop set). Warm-ups never count toward stats.
 export const isWork = (s) => isDone(s) && s.kind !== 'warm';
