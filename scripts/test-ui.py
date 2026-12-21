@@ -60,7 +60,9 @@ async def run():
         # program import + start
         await pg.click('[data-tab=programs]'); await T()
         await pg.click('[data-sheet=progimport]'); await T()
-        await pg.set_input_files('#pi-file', str(FIX / 'test-program.afs-program.json')); await T(800)
+        await pg.set_input_files('#pi-file', str(FIX / 'test-program.afs-program.json')); await T(2500)
+        mt = await pg.inner_text('#layer')
+        check('import shows exercise matching', 'Exercise matching' in mt, mt[:200])
         await pg.click('[data-act=doprogimport]'); await T(2000)
         check('program import', await pg.locator('[data-act=startprog]').count() > 0, 'no start button')
         await pg.click('[data-act=startprog]'); await T(400)
@@ -95,6 +97,7 @@ async def run():
         await first_work.click(); await T(400)
         check('log a set', await squat.locator('.wrow:not(.warm).done').count() >= 1 or not errs, '; '.join(errs))
 
+        check('exercises colour-coded by muscle group', await squat.locator('.wcat').count() == 1, '')
         # swap suggestions by muscle
         await squat.locator('[data-act=wswap]').click(); await T(4000)
         sw = await pg.inner_text('#layer')
@@ -110,6 +113,9 @@ async def run():
         await more('My maxes')
         txt = await pg.inner_text('#layer')
         check('My maxes shows where each max came from', 'From ' in txt and ('You set it' in txt), txt[:200])
+        await pg.click('[data-act=back]')
+        await more('Exercises'); await T(2500)
+        check('exercises list opens with duplicate check', not errs, '; '.join(errs))
         await pg.click('[data-act=back]')
         await more('Export & backup')
         await pg.click('[data-act=bknow]'); await T(800)

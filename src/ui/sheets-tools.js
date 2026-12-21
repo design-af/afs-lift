@@ -3,8 +3,9 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
-import { ui } from './state.js';
-import { W, esc, ex, icon, push, setsFor, sheetHead, shortDate, unit } from './core.js';
+import { top, ui } from './state.js';
+import * as X from '../exlib.js';
+import { W, esc, ex, icon, push, renderLayer, setsFor, sheetHead, shortDate, unit } from './core.js';
 import { photoGrid } from './sheets-insights.js';
 
 // ---- body tracker
@@ -125,10 +126,17 @@ export function sheet1RM(st) {
 }
 
 // ---- exercise library
-export function sheetLibrary() {
+export function sheetLibrary(st) {
   const cats = [...S.data.categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  st.after = st.linked ? null : () => { if (st.linked) return; st.linked = true; X.backfillLinks().then(() => { if (top() === st) renderLayer(); }); };
+  const dups = X.findDuplicates();
+  const n = (e) => `${esc(e.name)} <span class="muted small">${setsFor(e.id).length} sets</span>`;
+  const dupHtml = dups.length ? `<details class="card dupbox" ${dups.length <= 6 ? 'open' : ''}><summary><b>${dups.length} possible duplicate${dups.length === 1 ? '' : 's'}</b></summary>
+      <p class="muted small">The same lift under two names splits its history and max. Merge keeps the one you tap and saves the other name as "also known as".</p>
+      ${dups.map(({ a, b, why }) => `<div class="duprow"><span class="muted small">${why}</span>
+        <div class="dupbtns"><button data-act="dupmerge" data-into="${a.id}" data-from="${b.id}">Keep ${n(a)}</button><button data-act="dupmerge" data-into="${b.id}" data-from="${a.id}">Keep ${n(b)}</button><button class="ghost" data-act="dupnot" data-a="${a.id}" data-b="${b.id}">Different lifts</button></div></div>`).join('')}</details>` : '';
   return `${sheetHead('Exercises', '<button class="chip" data-act="newex">+ New</button>')}
-    <div class="scroll">
+    <div class="scroll">${dupHtml}
       ${cats.map((c) => `<h2 class="cathead"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
         ${S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<button class="pickrow" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}`).join('')}

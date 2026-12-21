@@ -309,6 +309,7 @@ export function sheetExEdit(st) {
   return `${sheetHead(st.exId ? 'Edit exercise' : 'New exercise')}
     <div class="scroll form">
       <label class="lab">Name</label><input id="ee-name" value="${esc(e.name)}" placeholder="e.g. Paused Squat">
+      <label class="lab" for="ee-aka">Also known as <span class="muted small">other names for this lift, comma separated</span></label><input id="ee-aka" value="${esc((e.aliases || []).join(', '))}" placeholder="e.g. Back Squat, High-Bar Squat">
       <label class="lab">Category</label><select id="ee-cat">${cats.map((c) => `<option value="${c.id}" ${c.id === e.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ New category…</option></select>
       <label class="lab">Tracks</label><select id="ee-type">${types.map(([k, l]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="lab">Weight step (${unit()}) <span class="muted small">blank = default</span></label><input id="ee-inc" inputmode="decimal" value="${e.increment ? W(e.increment) : ''}">

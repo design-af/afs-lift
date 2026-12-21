@@ -4,7 +4,7 @@
 // in byWeek, and ids stay stable across weeks so progression carries through the whole program.
 import * as S from './store.js';
 import { newProgram } from './programs.js';
-import { findOrCreate } from './exlib.js';
+import { findOrCreate, autofill } from './exlib.js';
 import { parseDuration } from './calc.js';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -131,7 +131,7 @@ function blockFrom(b, key) {
 const PER_WEEK = ['sets', 'reps', 'repMax', 'amrap', 'mode', 'rule', 'pct', 'rpe', 'lastRpe', 'rpeBySet', 'relPct', 'kind', 'note'];
 
 // Builds (and saves) the program. Returns {program, createdExercises}.
-export async function importProgram(doc) {
+export async function importProgram(doc, opts = {}) {
   const { errors } = validate(doc);
   if (errors.length) throw new Error(errors.slice(0, 5).join('\n'));
   const meta = new Map((doc.exercises || []).map((e) => [String(e.name).toLowerCase(), e]));
@@ -141,6 +141,20 @@ export async function importProgram(doc) {
     const k = name.toLowerCase();
     if (exIds.has(k)) return exIds.get(k);
     const m = meta.get(k) || {};
+    const pick = opts.map?.[k];
+    if (pick && pick !== 'new' && S.get('exercises', pick)) {
+      // you matched this name to one of your exercises: remember the program's name as an AKA
+      const e = S.get('exercises', pick);
+      if (e.name.toLowerCase() !== k && !(e.aliases || []).some((a) => a.toLowerCase() === k)) await S.put('exercises', { ...e, aliases: [...(e.aliases || []), name] });
+      exIds.set(k, e.id);
+      return e.id;
+    }
+    if (pick === 'new') {
+      const e = await autofill({ id: S.uid(), name, categoryId: '', type: m.type || '', notes: '', increment: 0, rest: 0, fav: false }, { category: m.category, type: m.type, formUrl: m.form_url || extra.formUrl });
+      await S.put('exercises', e);
+      created.push(e.name); exIds.set(k, e.id);
+      return e.id;
+    }
     const { ex, created: made } = await findOrCreate(name, { category: m.category, type: m.type, formUrl: m.form_url || extra.formUrl });
     if (made) created.push(ex.name);
     exIds.set(k, ex.id);

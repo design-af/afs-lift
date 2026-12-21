@@ -225,7 +225,7 @@ export function exerciseSection(exId, list, n) {
   return `<section class="wex" id="wx-${exId}" style="--cat:${cat(e).color}">
     <header class="wexh">
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
-      <button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button>
+      <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="setmax" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : ''}
       <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>

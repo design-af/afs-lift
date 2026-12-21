@@ -114,19 +114,7 @@ A.pick = (d) => {
     ui.stack.pop();
     const from = ex(st.mergeFrom), into = ex(d.id);
     if (!from || !into || from.id === into.id) return renderLayer();
-    confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and it's removed.`, 'Merge', true).then(async (ok) => {
-      if (!ok) return;
-      await S.putMany('sets', setsFor(from.id).map((x) => ({ ...x, exerciseId: into.id })));
-      for (const p of S.data.programs) {
-        const json = JSON.stringify(p);
-        if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
-      }
-      await S.put('exercises', { ...into, aliases: [...new Set([...(into.aliases || []), from.name, ...(from.aliases || [])])], formUrl: into.formUrl || from.formUrl || '', fedb: into.fedb || from.fedb || '', notes: [into.notes, from.notes].filter(Boolean).join('\n') });
-      await S.del('exercises', from.id);
-      ui.stack = ui.stack.filter((x) => x.exId !== from.id);
-      toast(`Merged into ${into.name}`);
-      render();
-    });
+    mergeExercises(from, into);
     return;
   } else if (st.purpose === 'progress') {
     ui.prog.exId = d.id; ui.prog.metric = null; pop();
@@ -363,7 +351,10 @@ A.saveex = async () => {
   const rest = parseInt($('#ee-rest').value, 10);
   const base = st.exId ? ex(st.exId) : { id: S.uid() };
   const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
-    formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '' };
+    formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '',
+    aliases: [...new Set(($('#ee-aka')?.value || '').split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== name.toLowerCase()))] };
+  const clash = obj.aliases.find((a) => S.data.exercises.some((e) => e.id !== obj.id && e.name.toLowerCase() === a.toLowerCase()));
+  if (clash) return toast(`“${clash}” is already its own exercise. Merge them instead (button below).`);
   if (!st.exId && st.fedb === undefined) await X.autofill(obj);
   await S.put('exercises', obj);
   ui.stack.pop();
@@ -377,7 +368,7 @@ A.pireadtext = () => { const st = top(); try { st.doc = expandCompact(JSON.parse
 A.doprogimport = async () => {
   const st = top();
   try {
-    const { program, createdExercises } = await importProgram(st.doc);
+    const { program, createdExercises } = await importProgram(st.doc, { map: st.map });
     ui.stack.pop();
     push({ type: 'program', id: program.id });
     toast(`Imported ${program.name}${createdExercises.length ? ` · ${createdExercises.length} new exercises` : ''}`);
@@ -424,6 +415,23 @@ A.adjapply = async () => {
   }
   pop();
 };
+// Merge one exercise into another: history, programs and names move over; the old name becomes an AKA.
+export async function mergeExercises(from, into) {
+  if (!(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it.`, 'Merge', true))) return false;
+  await S.putMany('sets', setsFor(from.id).map((x) => ({ ...x, exerciseId: into.id })));
+  for (const p of S.data.programs) {
+    const json = JSON.stringify(p);
+    if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
+  }
+  await S.put('exercises', { ...into, max1rm: Math.max(into.max1rm || 0, from.max1rm || 0), aliases: [...new Set([...(into.aliases || []), from.name, ...(from.aliases || [])])], formUrl: into.formUrl || from.formUrl || '', fedb: into.fedb || from.fedb || '', notes: [into.notes, from.notes].filter(Boolean).join('\n') });
+  await S.del('exercises', from.id);
+  ui.stack = ui.stack.filter((x) => x.exId !== from.id);
+  toast(`Merged into ${into.name}`);
+  render();
+  return true;
+}
+A.dupmerge = async (d) => { const into = ex(d.into), from = ex(d.from); if (into && from) await mergeExercises(from, into); };
+A.dupnot = async (d) => { const a = ex(d.a), b = ex(d.b); if (!a || !b) return; await S.put('exercises', { ...a, notSame: [...new Set([...(a.notSame || []), b.id])] }); renderLayer(); };
 A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
 // A max typed as a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts. Returns kg (0 = none).
 export function parseMaxInput(v) {

@@ -139,3 +139,48 @@ export function swapSuggestions(exId, { mine = 6, more = 4 } = {}) {
     .sort((a, b) => (a.eq === me.eq) - (b.eq === me.eq) || a.name.localeCompare(b.name)).slice(0, more) : [];
   return { mine: scored.slice(0, mine), more: fresh.map((l) => ({ name: l.name, eq: eqLabel(l.eq), id: l.id })), muscle };
 }
+
+// ---- matching: is this name one of your exercises? ----
+// Candidates, best first: the same name or one of its "also known as" names; the same words once
+// abbreviations are expanded (DB → dumbbell…); the same lift in the exercise library; a similar name.
+const simTokens = (n) => new Set(norm(n).split(' ').filter((t) => t && !STOP.has(t)));
+function similarity(a, b) {
+  const A = simTokens(a), B = simTokens(b);
+  let i = 0; for (const t of A) if (B.has(t)) i++;
+  return A.size + B.size ? (2 * i) / (A.size + B.size) : 0;
+}
+export async function matchExisting(name, limit = 5) {
+  const lower = String(name || '').trim().toLowerCase();
+  const nk = norm(name);
+  const out = new Map();
+  const add = (ex, how, sc) => { const cur = out.get(ex.id); if (!cur || cur.sc < sc) out.set(ex.id, { ex, how, sc }); };
+  for (const e of S.data.exercises) {
+    if (e.name.toLowerCase() === lower) add(e, 'same name', 1);
+    else if ((e.aliases || []).some((a) => a.toLowerCase() === lower)) add(e, 'also known as', 0.99);
+    else if (norm(e.name) === nk || (e.aliases || []).some((a) => norm(a) === nk)) add(e, 'same words', 0.95);
+  }
+  const [best] = await matchName(name, 1);
+  if (best && best.sc >= AUTO_MATCH) for (const e of S.data.exercises) if (e.fedb === best.x.id) add(e, 'same library lift', 0.8);
+  for (const e of S.data.exercises) {
+    const sc = similarity(name, e.name);
+    if (sc >= 0.6) add(e, 'similar name', 0.5 + sc * 0.2);
+  }
+  return [...out.values()].sort((a, b) => b.sc - a.sc).slice(0, limit);
+}
+// Exercises that look like the same lift under two names (needs backfillLinks() for library matches).
+export function findDuplicates() {
+  const L = S.data.exercises, pairs = [];
+  const seen = new Set();
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i], b = L[j];
+    if ((a.notSame || []).includes(b.id) || (b.notSame || []).includes(a.id) || a.type !== b.type) continue;
+    let why = '';
+    const an = [a.name, ...(a.aliases || [])].map(norm), bn = [b.name, ...(b.aliases || [])].map(norm);
+    if (an.some((x) => bn.includes(x))) why = 'same name once abbreviations are spelled out';
+    else if (a.fedb && a.fedb === b.fedb) why = 'the same lift in the exercise library';
+    if (!why) continue;
+    const k = [a.id, b.id].sort().join('|');
+    if (!seen.has(k)) { seen.add(k); pairs.push({ a, b, why }); }
+  }
+  return pairs;
+}

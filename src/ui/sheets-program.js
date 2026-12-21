@@ -3,8 +3,9 @@ import * as P from '../programs.js';
 import * as C from '../calc.js';
 import * as S from '../store.js';
 import { validate as validateProgram } from '../programImport.js';
+import * as X from '../exlib.js';
 import { top, ui } from './state.js';
-import { W, cat, dateLabel, esc, ex, icon, sheetHead, shortDate, unit } from './core.js';
+import { W, cat, dateLabel, esc, ex, icon, renderLayer, sheetHead, shortDate, unit } from './core.js';
 import { progBar } from './views.js';
 
 // ---- program: its own space (overview / schedule / history / stats)
@@ -293,6 +294,41 @@ export function sheetMaxes(st) {
 }
 
 // ---- program file import
+// Exercise matching: each name in the program → one of your exercises, or a new one.
+function matchBlock(st, names) {
+  if (!st.matched) {
+    st.after = async () => {
+      if (st.matching || st.matched) return;
+      st.matching = true;
+      await X.backfillLinks();
+      st.cands = {}; st.map ||= {};
+      for (const n of names) {
+        const c = await X.matchExisting(n);
+        st.cands[n.toLowerCase()] = c;
+        const k = n.toLowerCase();
+        if (!(k in st.map)) st.map[k] = c[0] && c[0].sc >= 0.8 ? c[0].ex.id : 'new';
+      }
+      st.matched = true; st.matching = false;
+      if (top() === st) renderLayer();
+    };
+    return '<p class="muted small">Matching exercises to yours…</p>';
+  }
+  st.after = null;
+  const all = [...S.data.exercises].sort((a, b) => a.name.localeCompare(b.name));
+  const rows = names.sort((a, b) => a.localeCompare(b)).map((n) => {
+    const k = n.toLowerCase(), cur = st.map[k] || 'new', cs = st.cands[k] || [];
+    const ids = new Set(cs.map((c) => c.ex.id));
+    const opts = `<option value="new" ${cur === 'new' ? 'selected' : ''}>New exercise</option>`
+      + (cs.length ? `<optgroup label="Likely">${cs.map((c) => `<option value="${c.ex.id}" ${cur === c.ex.id ? 'selected' : ''}>${esc(c.ex.name)} · ${c.how}</option>`).join('')}</optgroup>` : '')
+      + `<optgroup label="All exercises">${all.filter((e) => !ids.has(e.id)).map((e) => `<option value="${e.id}" ${cur === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup>`;
+    const same = cur !== 'new' && S.get('exercises', cur)?.name.toLowerCase() === k;
+    return `<div class="matchrow ${cur === 'new' ? 'isnew' : same ? 'same' : 'mapped'}"><span>${esc(n)}</span><select data-match="${esc(k)}" aria-label="Match ${esc(n)}">${opts}</select></div>`;
+  }).join('');
+  const mapped = names.filter((n) => { const c = st.map[n.toLowerCase()]; return c && c !== 'new' && S.get('exercises', c)?.name.toLowerCase() !== n.toLowerCase(); }).length;
+  const fresh = names.filter((n) => (st.map[n.toLowerCase()] || 'new') === 'new').length;
+  return `<details class="matchbox" ${mapped || fresh ? 'open' : ''}><summary>Exercise matching · ${names.length - fresh - mapped} same name, ${mapped} matched, ${fresh} new</summary>
+    <p class="muted small">Check which of your exercises each program name is, so history and maxes carry over. A matched name is saved as an "also known as" name for that exercise.</p>${rows}</details>`;
+}
 export function sheetProgImport(st) {
   let preview = '';
   if (st.doc) {
@@ -304,7 +340,7 @@ export function sheetProgImport(st) {
       <p>${v.stats.weeks} weeks · ${v.stats.days} training days · ${v.stats.slots} exercise slots · ${names.size} exercises (${newNames.length} new)</p>
       ${v.errors.length ? `<p><b>Can't import:</b></p><ul>${v.errors.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${v.warnings.length ? `<details><summary>${v.warnings.length} warning${v.warnings.length === 1 ? '' : 's'}</summary><ul>${v.warnings.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
-      ${newNames.length ? `<details><summary>New exercises</summary><p class="small">${newNames.map(esc).join(', ')}</p><p class="muted small">They're created with category, type and form photos matched from the exercise library, and video links from the file.</p></details>` : ''}
+      ${!v.errors.length ? matchBlock(st, [...names].filter(Boolean)) : ''}
       ${!v.errors.length ? `<button class="primary wide" data-act="doprogimport">Import program</button>` : ''}</div>`;
   }
   return `${sheetHead('Import a program')}

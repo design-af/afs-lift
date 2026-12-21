@@ -152,6 +152,7 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.id === 'ex-howto') { const st = top(); const e = ex(st.exId); await S.put('exercises', { ...e, notes: el.value.trim() }); toast('Saved'); return; }
   if (el.name === 'imode') top().mode = el.value;
+  if (el.dataset.match !== undefined) { const st = top(); st.map[el.dataset.match] = el.value; renderLayer(); return; }
   if (el.id === 'pdf-file' && el.files[0]) {
     const f = el.files[0];
     el.value = '';
