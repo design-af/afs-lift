@@ -236,10 +236,12 @@ async def run():
         await pg.click('[data-tab=log]'); await T(300)
         await pg.click('[data-act=wview]'); await T(400)
         check('focus view shows one set card', await pg.locator('.wfocus .fcard').count() == 1, '')
-        before = await pg.locator('.fchip.on').first.get_attribute('data-id')
+        before = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id')
+        check('focus view lists every set of the exercise', await pg.locator('.fex.active .frow').count() + 1 == await pg.locator('.wfocus .fex.active .frows > *:not(.fgroup)').count(), '')
+        check('focus view keeps the list tools (add set, swap, menu)', await pg.locator('.ftools [data-act=waddset]').count() == 1 and await pg.locator('.ftools [data-act=wswap]').count() == 1, '')
         await pg.locator('.fcard [data-act=fstep][data-f=reps][data-d="1"]').click(); await T(300)
         await pg.click('[data-act=flog]'); await T(600)
-        after = await pg.locator('.fchip.on').first.get_attribute('data-id') if await pg.locator('.fchip.on').count() else None
+        after = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id') if await pg.locator('.fcard').count() else None
         check('logging in focus view moves to the next set', after and after != before, f'{before} -> {after}')
         await pg.click('[data-act=funit][data-d="1"]'); await T(300)
         check('focus view steps to the next exercise', 'exercise 2' in (await pg.inner_text('.fnav')).lower(), await pg.inner_text('.fnav'))

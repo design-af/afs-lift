@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import * as X from '../exlib.js';
 import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
 import { workoutRec, elapsedMs } from './sheets-workout.js';
@@ -136,6 +137,7 @@ export function viewLog() {
 }
 
 // ---------- focus view: one exercise (or superset) and one set at a time ----------
+let libAsked = false;
 // Sets of a unit in the order you do them: a superset alternates A1, B1, A2, B2…
 function unitOrder(unit, groups) {
   const lists = unit.members.map((id) => groups.get(id) || []);
@@ -299,27 +301,37 @@ export function exerciseSection(exId, list, n, focus = null) {
   const maxTag = e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : '';
   if (focus) {
     const cur = model.find((m) => m.s.id === focus.sel);
-    const chips = model.map((m) => `<button class="fchip ${m.done ? 'done' : ''} ${m.s.skipped && !m.done ? 'skip' : ''} ${m.s.kind === 'warm' ? 'warm' : ''} ${cur && m.s.id === cur.s.id && focus.active ? 'on' : ''}" data-act="fpick" data-id="${m.s.id}" aria-label="Set ${m.label}">${m.label}${m.pr ? '<i class="wpr"></i>' : ''}</button>`).join('');
-    const next = model.find((m) => !m.done && !m.s.skipped);
     const what = (m) => (m.bk ? esc(m.bk.name) : m.s.kind === 'warm' ? 'Warm-up' : m.s.kind === 'drop' ? 'Drop set' : 'Working set');
     const step = (f, inner) => (cardio ? inner : `<div class="fstep"><button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="-1" aria-label="Less">−</button>${inner}<button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="1" aria-label="More">+</button></div>`);
-    let card = '';
-    if (focus.active && cur) {
-      const [inKg, inReps] = cur.inputs.split(/\n\s*/);
-      card = `<div class="fcard ${cur.done ? 'done' : ''}">
-        <div class="fmeta"><span>${what(cur)} · set ${cur.label} of ${model.length}</span>${plan.find((x) => x[0] === 'Rest') ? `<span>Rest ${esc(plan.find((x) => x[0] === 'Rest')[1])}</span>` : ''}</div>
-        <div class="ftgt"><div><small>Target</small><b class="${cur.up ? 'up' : ''}">${cur.target || '—'}</b>${cur.tgtRpe ? `<em>${cur.tgtRpe}</em>` : ''}</div><div><small>Last time</small><span>${cur.prev || '—'}</span></div></div>
-        <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label></div>
-        <div class="fact"><button class="icon" data-act="wsetmenu" data-id="${cur.s.id}" aria-label="Set options">${icon('more')}</button><button class="flog ${cur.done ? '' : 'primary'}" data-act="flog" data-id="${cur.s.id}">${cur.done ? 'Undo set' : 'Log set'}</button></div>
-      </div>`;
-    } else if (next) card = `<p class="fnextset">Next: ${what(next)} ${next.label} · <b>${next.target || '—'}</b></p>`;
-    else card = `<p class="fnextset">All ${model.length} sets done</p>`;
+    const result = (m) => (m.done ? (cardio ? short(m.s, e) : `${m.s.kg > 0 ? W(m.s.kg) : e?.type === 'reps' ? 'BW' : '—'}×${m.s.reps || 0}`) : m.s.skipped ? 'skipped' : '');
+    let lastB = null;
+    const rowsF = model.map((m) => {
+      const groupHead = m.bk && m.bk.id !== lastB ? `<div class="fgroup">${esc(m.bk.name)}</div>` : '';
+      if (m.bk) lastB = m.bk.id;
+      const isCur = focus.active && cur && m.s.id === cur.s.id;
+      const row = `<button class="frow ${m.done ? 'done' : ''} ${m.s.skipped && !m.done ? 'skip' : ''} ${m.s.kind === 'warm' ? 'warm' : ''} ${isCur ? 'on' : ''}" data-act="fpick" data-id="${m.s.id}">
+          <span class="fl">${m.label}${m.pr ? '<i class="wpr"></i>' : ''}</span><span class="ft">${m.target || '—'}${m.tgtRpe ? ` <small>${m.tgtRpe}</small>` : ''}</span><span class="fr">${result(m)}</span><span class="fc">${m.done ? icon('check') : ''}</span></button>`;
+      if (!isCur) return groupHead + row;
+      const [inKg, inReps] = m.inputs.split(/\n\s*/);
+      return `${groupHead}<div class="fcard ${m.done ? 'done' : ''}">
+          <div class="ftgt"><span class="fl">${m.label}</span><b class="${m.up ? 'up' : ''}">${m.target || '—'}</b><span class="fsub">${m.tgtRpe ? `${m.tgtRpe}<br>` : ''}Last <b>${m.prev || '—'}</b></span></div>
+          <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label></div>
+          <div class="fact"><button class="icon" data-act="wsetmenu" data-id="${m.s.id}" aria-label="Set options">${icon('more')}</button><button class="flog ${m.done ? '' : 'primary'}" data-act="flog" data-id="${m.s.id}">${m.done ? 'Undo set' : 'Log set'}</button></div>
+        </div>`;
+    }).join('');
+    // how it's done: the library's start/end photos alternate as a small animation, beside the cue
+    const L = e?.fedb ? X.libEntry(e.fedb) : null;
+    if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
+    const media = focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '';
+    const planLine = plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '';
+    const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
+    const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button><button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
       <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
         <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}</header>
-      ${focus.active && cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}
-      <div class="fchips">${chips}<button class="fchip add" data-act="waddset" data-id="${exId}" aria-label="Add set">+</button></div>
-      ${card}
+      ${info}
+      <div class="frows">${rowsF}</div>
+      ${tools}
     </section>`;
   }
   return `<section class="wex" id="wx-${exId}" style="--cat:${cat(e).color}">
