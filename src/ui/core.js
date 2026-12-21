@@ -1,0 +1,160 @@
+// AFS Lift UI: core. Split from main.js; see src/main.js for boot.
+import * as C from '../calc.js';
+import * as S from '../store.js';
+import * as P from '../programs.js';
+import { SHEETS, top, ui } from './state.js';
+import { viewLog } from './log.js';
+import { viewCalendar, viewMore, viewPrograms, viewProgress } from './views.js';
+
+// ---------------------------------------------------------------- helpers
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const today = () => C.isoDate(new Date());
+export const unit = () => S.settings.unit;
+export const dUnit = () => S.settings.distUnit;
+export const W = (kg) => C.fmtW(kg, unit());
+export const ex = (id) => S.get('exercises', id);
+export const cat = (e) => (e && S.get('categories', e.categoryId)) || { name: 'Uncategorised', color: '#777' };
+export const isWeighted = (e) => e?.type === 'weight_reps';
+
+export function dateLabel(iso, long = false) {
+  const t = today();
+  if (iso === t) return 'Today';
+  if (iso === C.addDays(t, -1)) return 'Yesterday';
+  if (iso === C.addDays(t, 1)) return 'Tomorrow';
+  const d = C.parseIso(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, { weekday: long ? 'long' : 'short', month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' });
+}
+export function shortDate(iso) {
+  const d = C.parseIso(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+
+export function fmtSet(s, e) {
+  const parts = [];
+  if (e?.type === 'distance_time' || e?.type === 'time') {
+    if (s.dist > 0) parts.push(`${C.num(C.fromMetres(s.dist, dUnit()), 2)} ${dUnit()}`);
+    if (s.secs > 0) parts.push(C.fmtDuration(s.secs));
+    if (s.kg > 0) parts.push(`${W(s.kg)} ${unit()}`);
+    return parts.join(' · ') || '—';
+  }
+  const eff = C.effortLabel(s.rpe, S.settings.effort);
+  const tgt = !eff && s.rpeTarget && !C.isDone(s) ? C.effortLabel(s.rpeTarget, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
+  const kind = s.kind === 'warm' ? '<span class="kind warm">warm-up</span>' : s.kind === 'drop' ? '<span class="kind drop">drop</span>' : '';
+  const blk = blockOf(s);
+  const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind + (blk ? ` <span class="blk">${esc(blk.name)}</span>` : '');
+  if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
+  if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.amrap ? 'AMRAP' : s.reps || '?'}</b>${tail}`;
+  if (!C.isDone(s) && s.amrap) return `<b>${W(s.kg)}</b> ${unit()} × <b>AMRAP</b>${tail}`;
+  return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
+}
+
+export function blockOf(s) {
+  if (!s.prog || !s.block) return null;
+  const p = S.get('programs', s.prog);
+  const item = p && P.findItem(p, s.item);
+  return item?.blocks?.length > 1 ? item.blocks.find((b) => b.id === s.block) || null : null;
+}
+
+export let prCache = { v: -1, map: new Map() };
+export function prsFor(exId) {
+  if (prCache.v !== S.changed()) prCache = { v: S.changed(), map: new Map() };
+  if (!prCache.map.has(exId)) prCache.map.set(exId, C.markPRs(setsFor(exId)));
+  return prCache.map.get(exId);
+}
+export const setsFor = (exId) => S.data.sets.filter((s) => s.exerciseId === exId);
+export const setsOn = (date, exId) => S.data.sets.filter((s) => s.date === date && (!exId || s.exerciseId === exId)).sort(C.setOrder);
+
+export function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => (t.hidden = true), 2200);
+}
+
+export function modal(html) {
+  return new Promise((resolve) => {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = `<div class="modal-box">${html}</div>`;
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-m]');
+      if (e.target === m) { m.remove(); resolve(null); }
+      else if (b) { const v = b.dataset.m; const inp = $('input,select', m); m.remove(); resolve(v === 'ok' ? (inp ? inp.value : true) : v === 'no' ? null : v); }
+    });
+    document.body.append(m);
+    modal.close = () => { m.remove(); resolve(null); };
+    $('input', m)?.focus();
+  });
+}
+export const confirmBox = (msg, ok = 'OK', danger = false) =>
+  modal(`<p>${msg}</p><div class="btns"><button data-m="no">Cancel</button><button class="${danger ? 'danger' : 'primary'}" data-m="ok">${ok}</button></div>`);
+export const promptBox = (msg, value = '', type = 'text') =>
+  modal(`<p>${msg}</p><input type="${type}" value="${esc(value)}"><div class="btns"><button data-m="no">Cancel</button><button class="primary" data-m="ok">OK</button></div>`);
+
+// ---------------------------------------------------------------- icons (drawn for this app)
+export const I = {
+  log: '<path d="M5 4h14v16H5z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="2"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',
+  programs: '<path d="M5 6h3M5 12h3M5 18h3M11 6h8M11 12h8M11 18h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  prog: '<path d="M4 19h16" stroke="currentColor" stroke-width="2"/><path d="M5 15l4-5 4 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>',
+  more: '<circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/>',
+  back: '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  timer: '<circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13V9M10 3h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="currentColor"/>',
+  trophy: '<path d="M7 4h10v4a5 5 0 01-10 0zM12 13v4M8 20h8M7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  up: '<path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  plates: '<rect x="3" y="9" width="3" height="6" rx="1" fill="currentColor"/><rect x="18" y="9" width="3" height="6" rx="1" fill="currentColor"/><rect x="7" y="5" width="3" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="5" width="3" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 12h4" stroke="currentColor" stroke-width="2"/>',
+  muscle: '<path d="M4 15c2-1 3-4 4-7 1-2 3-3 5-2l-1 3 3 1c3 1 5 3 5 6-3 2-10 2-16-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  more: '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
+  swap: '<path d="M7 4v13M7 17l-3-3M7 17l3-3M17 20V7M17 7l-3 3M17 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  info: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  updown: '<path d="M8 20V5M8 5L4 9M8 5l4 4M16 4v15M16 19l-4-4M16 19l4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  link: '<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  note: '<path d="M5 4h10l4 4v12H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 12h8M8 16h6" stroke="currentColor" stroke-width="2"/>',
+};
+export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+// ---------------------------------------------------------------- nav + tabs
+export const TABS = [['log', 'Log'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'], ['more', 'More']];
+
+export function renderNav() {
+  $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');
+}
+
+export function render() {
+  renderNav();
+  const views = { log: viewLog, cal: viewCalendar, programs: viewPrograms, prog: viewProgress, more: viewMore };
+  const keep = $('#main .scroll')?.scrollTop || 0;
+  const sameView = render.last === ui.tab + ui.date;
+  $('#main').innerHTML = views[ui.tab]();
+  if (sameView) { const sc = $('#main .scroll'); if (sc) sc.scrollTop = keep; }
+  render.last = ui.tab + ui.date;
+  renderLayer();
+}
+
+// ---------------------------------------------------------------- sheets (overlay stack)
+export function push(sheet) { ui.stack.push(sheet); renderLayer(); }
+export function pop() { ui.stack.pop(); render(); }
+
+export function sheetHead(title, extra = '') {
+  return `<header class="top"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1 class="grow">${title}</h1>${extra}</header>`;
+}
+
+export function renderLayer() {
+  const layer = $('#layer');
+  const st = top();
+  if (!st) { layer.innerHTML = ''; layer.className = ''; return; }
+  const fn = SHEETS[st.type];
+  layer.className = 'open';
+  layer.innerHTML = `<div class="sheet">${fn(st)}</div>`;
+  st.after?.(layer);
+}

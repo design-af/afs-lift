@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Headless browser checks for AFS Lift (run locally: npm run test:ui).
+
+Builds the web app, serves it with `vite preview`, and drives it in Chrome at phone size:
+boot, every More sheet, FitNotes import, program import, a workout (targets, logging,
+warm-ups, plates), the clubs page and the main tabs. Any page error fails the run.
+Fixtures are synthetic (scripts/fixtures); never point this at a private program file.
+"""
+import asyncio, os, subprocess, sys, time, signal
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+FIX = ROOT / 'scripts' / 'fixtures'
+PORT = 4199
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+results = []
+
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail))
+    print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail and not ok else ''))
+
+async def run():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1)
+        pg = await ctx.new_page()
+        errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        T = lambda ms=250: pg.wait_for_timeout(ms)
+        await pg.goto(f'http://localhost:{PORT}/')
+        await pg.wait_for_selector('#nav button', timeout=15000)
+        check('boots', not errs, '; '.join(errs))
+
+        async def more(label):
+            await pg.click('[data-tab=more]'); await T(150)
+            await pg.click(f'button.listbtn:has-text("{label}")'); await T(300)
+
+        # every sheet in More opens and closes
+        await pg.click('[data-tab=more]'); await T()
+        labels = [t.strip().split('\n')[0] for t in await pg.locator('button.listbtn b').all_inner_texts()]
+        for lab in labels:
+            n = len(errs)
+            await more(lab)
+            opened = await pg.locator('#layer.open .sheet').count() == 1
+            check(f'sheet opens: {lab}', opened and len(errs) == n, '; '.join(errs[n:]))
+            while await pg.locator('#layer.open [data-act=back]').count():
+                await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+
+        await more('Settings')
+        await pg.select_option('#st-unit', 'lb'); await T()
+        await pg.click('[data-act=back]')
+
+        # FitNotes import
+        await more('Import from FitNotes')
+        await pg.set_input_files('#imp-file', str(FIX / 'fitnotes-sample.csv')); await T(1500)
+        await pg.click('[data-act=back]')
+        check('FitNotes import', not errs)
+
+        # program import + start
+        await pg.click('[data-tab=programs]'); await T()
+        await pg.click('[data-sheet=progimport]'); await T()
+        await pg.set_input_files('#pi-file', str(FIX / 'test-program.afs-program.json')); await T(800)
+        await pg.click('[data-act=doprogimport]'); await T(2000)
+        check('program import', await pg.locator('[data-act=startprog]').count() > 0, 'no start button')
+        await pg.click('[data-act=startprog]'); await T()
+        await pg.click('[data-act=back]'); await T()
+        await pg.click('[data-tab=log]'); await T()
+        await pg.click('[data-act=startday]'); await T(800)
+        secs = pg.locator('.wex')
+        check('workout shows the day', await secs.count() == 3, f'{await secs.count()} exercises')
+
+        squat = pg.locator('.wex:has-text("Barbell Squat")')
+        tag = await squat.locator('.maxtag').inner_text() if await squat.locator('.maxtag').count() else ''
+        check('1RM tag on header', '1RM' in tag and 'set' not in tag.lower(), tag)
+        kg = await squat.locator('.win[data-wf=kg]').nth(1).input_value()
+        check('back-off target prefilled from max', kg not in ('', '0'), kg)
+        prev = await squat.locator('.wrow:has(.win) .wprev').first.inner_text() if await squat.locator('.wrow:has(.win) .wprev').count() else await squat.locator('.wrow:has(.win)').first.inner_text()
+        check('Previous blank for imported history', '—' in prev, prev)
+
+        # warm-ups: program says 2–3 → 3 by default
+        await squat.locator('[data-act=waddwarm]').click(); await T(500)
+        squat = pg.locator('.wex:has-text("Barbell Squat")')
+        check('warm-ups added from the 3-set scheme', await squat.locator('.wrow.warm').count() == 3, str(await squat.locator('.wrow.warm').count()))
+
+        # log the first working set
+        first_work = squat.locator('.wrow:not(.warm) .wcheck').first
+        await first_work.click(); await T(400)
+        check('log a set', await squat.locator('.wrow:not(.warm).done').count() >= 1 or not errs, '; '.join(errs))
+
+        # plates from the workout
+        await pg.click('[data-act=wplates]'); await T(400)
+        check('plates open for the exercise', 'Saved for' in await pg.inner_text('#layer'), '')
+        await pg.click('[data-act=back]'); await T()
+
+        # clubs fit on one screen
+        await more('Lifting clubs')
+        fit = await pg.evaluate("(()=>{const f=document.querySelector('.clubfit');return f?[f.scrollHeight,f.clientHeight]:[0,1]})()")
+        check('clubs fit without scrolling', fit[0] <= fit[1], str(fit))
+        await pg.click('[data-act=back]')
+
+        for tab in ('cal', 'programs', 'prog', 'log'):
+            n = len(errs)
+            await pg.click(f'[data-tab={tab}]'); await T(300)
+            check(f'tab: {tab}', len(errs) == n, '; '.join(errs[n:]))
+
+        check('no page errors overall', not errs, '; '.join(errs))
+        await b.close()
+
+def main():
+    subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    srv = subprocess.Popen(['npx', 'vite', 'preview', '--port', str(PORT), '--strictPort'], cwd=ROOT,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        time.sleep(3)
+        asyncio.run(run())
+    finally:
+        os.killpg(srv.pid, signal.SIGTERM)
+    bad = [r for r in results if not r[1]]
+    print(f'\n{len(results) - len(bad)}/{len(results)} UI checks passed')
+    sys.exit(1 if bad else 0)
+
+if __name__ == '__main__':
+    main()

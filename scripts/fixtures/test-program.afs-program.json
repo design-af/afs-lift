@@ -1,0 +1,279 @@
+{
+ "format": "afs-lift-program",
+ "version": 1,
+ "program": {
+  "name": "Test Upper Lower",
+  "author": "AFS Lift tests",
+  "notes": "Synthetic program for automated tests.",
+  "weeks": 2,
+  "deload_weeks": []
+ },
+ "days": [
+  {
+   "key": "lower",
+   "name": "Lower"
+  },
+  {
+   "key": "upper",
+   "name": "Upper"
+  }
+ ],
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "day": "lower",
+     "items": [
+      {
+       "slot": "lower-01",
+       "exercise": "Barbell Squat",
+       "blocks": [
+        {
+         "key": "top",
+         "name": "Top set",
+         "sets": 1,
+         "reps": 4,
+         "rpe": 8
+        },
+        {
+         "key": "backoff",
+         "name": "Back-off",
+         "sets": 3,
+         "reps": 6,
+         "pct_1rm": [
+          72,
+          75
+         ]
+        }
+       ],
+       "warmup_sets": [
+        2,
+        3
+       ],
+       "rest": "3 min",
+       "notes": "Brace, pause the first back-off."
+      },
+      {
+       "slot": "lower-02",
+       "exercise": "Romanian Deadlift",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": [
+          8,
+          10
+         ],
+         "rpe": 8
+        }
+       ],
+       "warmup_sets": 1,
+       "rest": "2 min"
+      },
+      {
+       "slot": "lower-03",
+       "exercise": "Cable Crunch",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": 15,
+         "rpe": 9
+        }
+       ],
+       "rest": "60 s"
+      }
+     ]
+    },
+    {
+     "day": "upper",
+     "items": [
+      {
+       "slot": "upper-01",
+       "exercise": "Flat Barbell Bench Press",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 4,
+         "reps": 5,
+         "pct_1rm": [
+          78,
+          80
+         ]
+        }
+       ],
+       "warmup_sets": [
+        2,
+        3
+       ],
+       "rest": "3 min"
+      },
+      {
+       "slot": "upper-02",
+       "exercise": "Pull Up",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": [
+          6,
+          8
+         ],
+         "rpe": 8
+        }
+       ],
+       "rest": "2 min"
+      },
+      {
+       "slot": "upper-03",
+       "exercise": "Cable Crunch",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 2,
+         "reps": 8,
+         "rpe": 9
+        }
+       ],
+       "rest": "60 s"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "day": "lower",
+     "items": [
+      {
+       "slot": "lower-01",
+       "exercise": "Barbell Squat",
+       "blocks": [
+        {
+         "key": "top",
+         "name": "Top set",
+         "sets": 1,
+         "reps": 4,
+         "rpe": 8
+        },
+        {
+         "key": "backoff",
+         "name": "Back-off",
+         "sets": 3,
+         "reps": 6,
+         "pct_1rm": [
+          72,
+          75
+         ]
+        }
+       ],
+       "warmup_sets": [
+        2,
+        3
+       ],
+       "rest": "3 min",
+       "notes": "Brace, pause the first back-off."
+      },
+      {
+       "slot": "lower-02",
+       "exercise": "Romanian Deadlift",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": [
+          8,
+          10
+         ],
+         "rpe": 8
+        }
+       ],
+       "warmup_sets": 1,
+       "rest": "2 min"
+      },
+      {
+       "slot": "lower-03",
+       "exercise": "Cable Crunch",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": 15,
+         "rpe": 9
+        }
+       ],
+       "rest": "60 s"
+      }
+     ]
+    },
+    {
+     "day": "upper",
+     "items": [
+      {
+       "slot": "upper-01",
+       "exercise": "Flat Barbell Bench Press",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 4,
+         "reps": 5,
+         "pct_1rm": [
+          78,
+          80
+         ]
+        }
+       ],
+       "warmup_sets": [
+        2,
+        3
+       ],
+       "rest": "3 min"
+      },
+      {
+       "slot": "upper-02",
+       "exercise": "Pull Up",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 3,
+         "reps": [
+          6,
+          8
+         ],
+         "rpe": 8
+        }
+       ],
+       "rest": "2 min"
+      },
+      {
+       "slot": "upper-03",
+       "exercise": "Cable Crunch",
+       "blocks": [
+        {
+         "key": "main",
+         "name": "Working",
+         "sets": 2,
+         "reps": 8,
+         "rpe": 9
+        }
+       ],
+       "rest": "60 s"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

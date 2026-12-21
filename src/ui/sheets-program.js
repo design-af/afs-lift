@@ -1,0 +1,312 @@
+// AFS Lift UI: sheets-program. Split from main.js; see src/main.js for boot.
+import * as P from '../programs.js';
+import * as C from '../calc.js';
+import * as S from '../store.js';
+import { validate as validateProgram } from '../programImport.js';
+import { top, ui } from './state.js';
+import { W, cat, dateLabel, esc, ex, icon, sheetHead, shortDate, unit } from './core.js';
+import { progBar } from './views.js';
+
+// ---- program: its own space (overview / schedule / history / stats)
+export const RULE_LABEL = { linear: 'Add weight when all reps are hit', double: 'Rep range, then add weight', none: 'Fixed (no auto progression)' };
+export const blockShort = (b) => (b.mode === 'relative' ? `${b.relPct || 100}% of ${b.ref ? 'an earlier block' : 'the first block'}${b.relKg ? ` ${b.relKg > 0 ? '+' : '−'}${W(Math.abs(b.relKg))}` : ''}` : b.mode === 'rpe' ? `RPE ${b.rpe || 8} from your max` : b.mode === 'pct' ? `${b.pct || 75}% TM` : b.rule === 'double' ? `reps ${b.reps}–${b.repMax}` : b.rule === 'linear' ? 'linear' : 'fixed');
+export const ruleShort = (it) => it.blocks?.length ? it.blocks.map((b) => `${esc(b.name)}: ${blockShort(b)}`).join(' · ') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '') : (it.mode === 'pct' ? `${it.pct || 75}% of training max${it.rule !== 'none' ? ' · TM +' : ''}` : it.mode === 'rpe' ? `RPE ${it.rpe || 8} target` : it.rule === 'linear' ? 'Linear' : it.rule === 'double' ? `Reps ${it.reps}–${it.repMax || it.reps}` : 'Fixed') + (it.group ? ` · superset ${it.group}` : '') + (it.warmup ? ' · warm-ups' : '');
+
+export function itemTargetLine(p, it, wk) {
+  const e = ex(it.exerciseId);
+  if (it.blocks?.length) {
+    return P.plannedBlocks(p, it, wk).map((pl) => `${pl.block.sets}×${pl.block.amrap ? 'AMRAP' : pl.block.rule === 'double' && pl.block.repMax > pl.block.reps ? `${pl.block.reps}–${pl.block.repMax}` : pl.reps || '—'}${pl.block.mode === 'pct' && pl.block.pctOf === '1rm' ? ` @${C.num(pl.block.pct, 1)}%` : pl.block.rpe ? ` @${pl.block.rpe}` : ''}${e?.type === 'weight_reps' && pl.kg > 0 ? ` ${W(pl.kg)}` : ''}`).join(' + ') + (e?.type === 'weight_reps' ? ` ${unit()}` : '');
+  }
+  const t = P.planned(p, it, wk);
+  const reps = it.rule === 'double' && it.repMax > it.reps ? `${t.reps} (${it.reps}–${it.repMax})` : t.reps || it.reps;
+  let line = `${it.sets}×${reps || '—'}`;
+  if (it.mode === 'rpe') line += ` @ RPE ${it.rpe || 8}`;
+  if (e?.type === 'weight_reps') {
+    if (t.kg > 0) line += ` ${it.mode === 'rpe' ? '≈' : '@'} ${W(t.kg)} ${unit()}`;
+    else line += ' · weight: you choose';
+  }
+  return line;
+}
+
+export function sheetProgram(st) {
+  const p = S.get('programs', st.id);
+  if (!p) return sheetHead('Program') + '<p class="pad">This program was deleted.</p>';
+  st.tab ||= 'overview';
+  const running = !!(p.run && !p.run.ended);
+  const tabs = [['overview', 'Overview'], ['schedule', 'Schedule'], ['history', 'History'], ['stats', 'Stats']];
+  let body = '';
+  if (st.tab === 'overview') body = progOverview(p, running);
+  else if (!running && st.tab !== 'history') body = `<div class="empty"><p class="muted">Start the program to see its ${st.tab}.</p><button class="primary wide" data-act="startprog" data-id="${p.id}">Start program</button></div>`;
+  else if (st.tab === 'schedule') body = progSchedule(p);
+  else if (st.tab === 'history') body = progHistory(p);
+  else body = progStats(p);
+  return `${sheetHead(`<span class="ell">${esc(p.name)}</span>`, `<button class="icon" data-act="editprog" data-id="${p.id}" aria-label="Edit program">${icon('edit')}</button>`)}
+    <div class="tabs">${tabs.map(([k, l]) => `<button class="${st.tab === k ? 'on' : ''}" data-act="progtab" data-t="${k}">${l}</button>`).join('')}</div>
+    <div class="scroll">${body}</div>`;
+}
+
+export function progOverview(p, running) {
+  const st = running ? P.status(p) : null;
+  const other = P.active();
+  const nextWk = st?.next?.wk;
+  let head;
+  if (running && st.finished) {
+    head = `<section class="card upnext"><span class="muted small">COMPLETE</span><h3>${st.done} workouts done${st.skipped ? `, ${st.skipped} skipped` : ''}</h3>
+      <p class="muted">See the Stats tab for what moved. Finish the program to file this run in its history, then you can run it again.</p>
+      <button class="primary wide" data-act="endprog" data-id="${p.id}">Finish program</button></section>`;
+  } else if (running) {
+    const day = p.days[st.next.dy];
+    head = `<section class="card upnext"><span class="muted small">WEEK ${st.next.wk}${p.weeks ? ` OF ${p.weeks}` : ''} · STARTED ${shortDate(p.run.start).toUpperCase()}</span>
+      ${progBar(st)}
+      <h3>Next: ${esc(day.name)}${(p.deloadWeeks || []).includes(st.next.wk) ? ' <span class="progtag">deload</span>' : ''}</h3>
+      <div class="btns"><button class="primary" data-act="startday" data-id="${p.id}">${st.next.pending ? 'Continue workout' : `Start on ${dateLabel(ui.date).toLowerCase()}`}</button><button data-act="skipday" data-id="${p.id}">Skip</button></div>
+      <button class="chip ghost" data-act="endprog" data-id="${p.id}">End program early</button></section>`;
+  } else {
+    head = `<button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button>`;
+  }
+  const meta = `${p.weeks ? `${p.weeks} weeks` : 'Repeats until you end it'} · ${p.days.length} day${p.days.length === 1 ? '' : 's'} per week${(p.deloadWeeks || []).length ? ` · deload week${p.deloadWeeks.length > 1 ? 's' : ''} ${p.deloadWeeks.join(', ')}${p.deloadPct ? ` at −${Math.round(p.deloadPct * 100)}%` : ''}` : ''}`;
+  const days = p.days.map((d, di) => `<section class="card pday">
+      <h3>${esc(d.name)}${running && st.next && st.next.dy === di ? ' <span class="progtag">next</span>' : ''}</h3>
+      ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
+      ${P.itemsFor(p, di, running ? nextWk : 1).map((it0) => {
+        const it = P.itemAt(it0, running ? nextWk : 1);
+        const e = ex(it.exerciseId);
+        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, running ? nextWk : 1)}</span></div>`;
+      }).join('') || '<p class="muted small">No exercises yet.</p>'}
+    </section>`).join('');
+  const runs = (p.history || []).slice().reverse().map((h) => `<div class="card brow"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts</b></div>`).join('');
+  return `${head}
+    ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
+    <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
+    <button class="wide ghostbtn" data-act="open" data-sheet="maxes">My maxes: check or enter your 1RMs</button>
+    ${p.weekLabels && Object.keys(p.weekLabels).length ? `<p class="muted small">Showing week ${running ? nextWk : 1}${p.weekLabels[running ? nextWk : 1] ? ` (${esc(p.weekLabels[running ? nextWk : 1])})` : ''}. Sets, reps and targets change week to week.</p>` : ''}
+    ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
+    ${days}
+    ${runs ? `<h2>Past runs</h2>${runs}` : ''}
+    <div class="btns"><button data-act="dupprog" data-id="${p.id}">Duplicate</button><button class="danger" data-act="delprog" data-id="${p.id}">Delete</button></div>`;
+}
+
+export function progSchedule(p) {
+  const st = P.status(p);
+  const m = P.sessions(p);
+  const skipped = new Set(p.run.skipped || []);
+  const lastW = p.weeks > 0 ? p.weeks : Math.max(st.week + 1, 2);
+  const deload = new Set(p.deloadWeeks || []);
+  let rows = '';
+  for (let w = 1; w <= lastW; w++) {
+    const cells = p.days.map((d, di) => {
+      const k = P.key(w, di);
+      const g = m.get(k);
+      const isNext = st.next && st.next.wk === w && st.next.dy === di;
+      if (P.sessionDone(g)) return `<button class="scell done" data-act="gotodate" data-date="${g.date}">${icon('check')}<span>${shortDate(g.date)}</span></button>`;
+      if (skipped.has(k)) return `<div class="scell skip"><span>skipped</span></div>`;
+      if (isNext) return `<button class="scell next" data-act="startday" data-id="${p.id}"><b>${esc(d.name)}</b><span>${g ? 'in progress' : 'next'}</span></button>`;
+      return `<div class="scell"><span>${esc(d.name)}</span></div>`;
+    }).join('');
+    const ph = P.phaseFor(p, w);
+    rows += `<div class="srow"><div class="swk">W${w}${deload.has(w) ? '<i>deload</i>' : ph ? `<i>${esc(ph.name)}</i>` : ''}</div><div class="scells" style="grid-template-columns:repeat(${p.days.length},1fr)">${cells}</div></div>`;
+  }
+  return `<p class="muted small">${st.done} done · ${st.skipped} skipped${st.total ? ` · ${st.total - st.done - st.skipped} to go` : ''}</p>${progBar(st)}<div class="sched">${rows}</div>`;
+}
+
+export function progHistory(p) {
+  const runs = [];
+  if (p.run) runs.push({ id: p.run.id, label: 'Current run' });
+  for (const h of (p.history || []).slice().reverse()) runs.push({ id: h.id, label: `Run from ${shortDate(h.start)}` });
+  const out = runs.map((r) => {
+    const list = [...P.sessions(p, r.id).values()].filter(P.sessionDone).sort((a, b) => (a.date < b.date ? 1 : -1));
+    if (!list.length) return `<h2>${r.label}</h2><p class="muted small">No workouts logged yet.</p>`;
+    return `<h2>${r.label}</h2>` + list.map((g) => {
+      const done = g.sets.filter(C.isDone);
+      const exIds = [...new Set(done.map((s) => s.exerciseId))];
+      const note = S.get('notes', g.date);
+      return `<section class="card hist" data-act="gotodate" data-date="${g.date}">
+        <div class="hhead"><b>${esc(p.days[g.dy]?.name || 'Day')} · W${g.wk}</b><span class="muted small">${shortDate(g.date)}</span></div>
+        <p class="muted small">${exIds.map((id) => esc(ex(id)?.name || '?')).join(', ')} · ${done.length} set${done.length === 1 ? '' : 's'}</p>
+        ${note ? `<p class="snote">${esc(note.text)}</p>` : ''}</section>`;
+    }).join('');
+  }).join('');
+  return out || '<p class="muted pad">Nothing yet.</p>';
+}
+
+export function progStats(p) {
+  const s = P.stats(p);
+  const rows = s.rows.filter((r) => ex(r.exId)?.type === 'weight_reps').map((r) => {
+    const gain = r.e1Before > 0 && r.e1Now > 0 ? ((r.e1Now / r.e1Before - 1) * 100) : null;
+    return `<tr data-act="openex" data-id="${r.exId}"><td><b>${esc(ex(r.exId)?.name)}</b><span class="muted small block">${r.sets} sets</span></td>
+      <td>${r.start ? W(r.start) : '—'} → <b>${r.next ? W(r.next) : '—'}</b></td>
+      <td>${r.e1Now ? C.num(C.toUnit(r.e1Now, unit()), 1) : '—'}${gain !== null ? `<span class="${gain >= 0 ? 'up' : 'down'} block">${gain >= 0 ? '+' : ''}${C.num(gain, 1)}%</span>` : ''}</td></tr>`;
+  }).join('');
+  const adher = s.st.done + s.st.skipped ? Math.round((100 * s.st.done) / (s.st.done + s.st.skipped)) : 100;
+  return `<div class="daystats"><div><b>${s.st.done}</b><span>workouts</span></div><div><b>${adher}%</b><span>attendance</span></div><div><b>${C.num(C.toUnit(s.volume, unit()) / 1000, 1)}k</b><span>${unit()} lifted</span></div></div>
+    ${rows ? `<table class="rmtable"><thead><tr><th>Lift</th><th>Working (${unit()})</th><th>Best e1RM</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small">Working weight: where the lift started in this program → what it'll be next session. e1RM % compares your best in this program with your best before it.</p>` : '<p class="muted">Log a few workouts and the numbers show up here.</p>'}`;
+}
+
+// ---- set blocks editor (inside a program item)
+export const BLOCK_MODES = [['progress', 'Last time, then progression'], ['rpe', 'RPE target, from your max'], ['pct', '% of training max'], ['relative', '% of another block today']];
+export function blockEditor(it, ii) {
+  const u = unit();
+  const ew = top()?.ew || 0;
+  const blocks = P.blocksOf(it).map((b) => P.blockAt(b, ew));
+  return `<div class="blocks">${blocks.map((b, bi) => {
+    const f = (k, v, mode = 'numeric', ph = '') => `<input data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="${k}" inputmode="${mode}" value="${v}" placeholder="${ph}">`;
+    const others = blocks.filter((x) => x.id !== b.id);
+    const modes = BLOCK_MODES.filter(([k]) => k !== 'relative' || others.length);
+    return `<div class="blockedit">
+      <div class="bhead">${f('name', esc(b.name || ''), 'text', 'Block name')}${blocks.length > 1 ? `<button class="icon sm" data-act="pgdelblock" data-ii="${ii}" data-bi="${bi}" aria-label="Remove block">${icon('x')}</button>` : ''}</div>
+      <div class="row4"><div><label class="lab">Sets</label>${f('sets', b.sets || 1)}</div>
+        <div><label class="lab">${b.rule === 'double' && b.mode === 'progress' ? 'Reps from' : 'Reps'}</label>${f('reps', b.reps || '')}</div>
+        <div><label class="lab">${b.rule === 'double' && b.mode === 'progress' ? 'to' : 'RPE'}</label>${b.rule === 'double' && b.mode === 'progress' ? f('repMax', b.repMax || '') : f('rpe', b.rpe || '', 'decimal', '—')}</div>
+        <div><label class="lab">Type</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="kind"><option value="" ${!b.kind ? 'selected' : ''}>Work</option><option value="drop" ${b.kind === 'drop' ? 'selected' : ''}>Drop</option></select></div></div>
+      <label class="lab">Weight comes from</label>
+      <select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="mode">${modes.map(([k, l]) => `<option value="${k}" ${b.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${b.mode === 'relative' ? `<div class="row3"><div><label class="lab">% of</label>${f('relPct', b.relPct || 80)}</div>
+          <div><label class="lab">± ${u}</label>${f('relKg', b.relKg ? C.num(C.toUnit(b.relKg, u), 2) : '', 'decimal', '0')}</div>
+          <div><label class="lab">Block</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="ref">${others.map((o) => `<option value="${o.id}" ${(b.ref || others[0].id) === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div></div>
+        <p class="muted small">Uses the heaviest set you actually logged in that block today, so a big top set pulls this block up with it.</p>` : ''}
+      ${b.mode === 'pct' ? `<div class="row3"><div><label class="lab">% of TM</label>${f('pct', b.pct || 75)}</div><div><label class="lab">TM (${u})</label>${f('tmKg', b.tmKg ? W(b.tmKg) : '', 'decimal', 'auto')}</div><div></div></div>` : ''}
+      ${b.mode === 'rpe' ? `<p class="muted small">Weight for ${b.reps || '?'} reps at RPE ${b.rpe || 8}, worked out from your best recent sets (logged RPE counts). Rises as you get stronger.</p>` : ''}
+      ${b.mode === 'progress' || b.mode === 'pct' ? `<label class="lab">Progression</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${b.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${b.rule !== 'none' ? `<div class="row3"><div><label class="lab">Add (${u})</label>${f('inc', b.inc ? W(b.inc) : '', 'decimal', W(P.stepKg({ ...it, inc: 0 })))}</div>
+          <div><label class="lab">Misses → reset</label>${f('failLimit', b.failLimit || '', 'numeric', 'never')}</div>
+          <div><label class="lab">Reset %</label>${f('deloadPct', b.failLimit ? Math.round((b.deloadPct ?? 0.1) * 100) : '', 'numeric', '10')}</div></div>` : ''}
+        ${b.mode === 'progress' ? `<label class="lab">Starting weight (${u}) <span class="muted small">blank = from your max${b.rpe ? ` at RPE ${b.rpe}` : ' at RPE 8'}</span></label>${f('startKg', b.startKg ? W(b.startKg) : '', 'decimal')}` : ''}` : ''}
+    </div>`;
+  }).join('')}
+  <div class="chips"><button class="chip ghost sm" data-act="pgaddblock" data-ii="${ii}" data-kind="backoff">+ Back-off block</button><button class="chip ghost sm" data-act="pgaddblock" data-ii="${ii}">+ Block</button></div></div>`;
+}
+
+// ---- program editor
+export function sheetProgEdit(st) {
+  const d = st.draft;
+  st.di = Math.min(st.di || 0, d.days.length - 1);
+  const day = d.days[st.di];
+  const u = unit();
+  const itemRow = (it, ii) => {
+    const e = ex(it.exerciseId);
+    const open = st.open === it.id;
+    const f = (k, v, mode = 'numeric', ph = '') => `<input data-bind="pitem" data-ii="${ii}" data-f="${k}" inputmode="${mode}" value="${v}" placeholder="${ph}">`;
+    const weighted = e?.type === 'weight_reps';
+    return `<section class="card ritem" style="--cat:${cat(e).color}">
+      <div class="rihead" data-act="pgopen" data-id="${it.id}"><div class="grow col"><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${it.blocks?.length ? it.blocks.map((b) => `${b.sets}×${b.rule === 'double' && b.repMax > b.reps ? `${b.reps}–${b.repMax}` : b.reps || '—'}`).join(' + ') : `${it.sets}×${it.rule === 'double' ? `${it.reps}–${it.repMax || it.reps}` : it.reps || '—'}`} · ${ruleShort(it)}</span></div>${icon(open ? 'up' : 'down')}</div>
+      ${open ? `<div class="iedit">
+        ${weighted ? blockEditor(it, ii) : `<div class="row3"><div><label class="lab">Sets</label>${f('sets', it.sets)}</div>
+          <div><label class="lab">Reps</label>${f('reps', it.reps || '')}</div><div></div></div>`}
+        ${weighted ? `<label class="check"><input type="checkbox" data-bind="pitem" data-ii="${ii}" data-f="warmup" ${it.warmup ? 'checked' : ''}> Add warm-up sets automatically</label>` : ''}
+        <div class="row3"><div><label class="lab">Superset</label><input data-bind="pitem" data-ii="${ii}" data-f="group" value="${esc(it.group || '')}" placeholder="—" maxlength="2"></div><div class="span2 muted small sshelp">Give exercises the same letter (A, B…) to do them back to back.</div></div>
+        <label class="lab">Note for this exercise <span class="muted small">shown while you log it</span></label>
+        <textarea data-bind="pitem" data-ii="${ii}" data-f="note" rows="2" placeholder="e.g. 2-second pause, belt on last set">${esc(it.note || '')}</textarea>
+        <div class="btns"><button data-act="pgmove" data-ii="${ii}" data-d="-1">${icon('up')}</button><button data-act="pgmove" data-ii="${ii}" data-d="1">${icon('down')}</button><button class="danger" data-act="pgdelitem" data-ii="${ii}">Remove</button></div>
+      </div>` : ''}
+    </section>`;
+  };
+  return `${sheetHead(st.id ? 'Edit program' : 'New program')}
+    <div class="scroll form">
+      <label class="lab">Name</label><input data-bind="pg" data-f="name" value="${esc(d.name)}" placeholder="e.g. Strength block, Upper/Lower">
+      <label class="lab">About this program</label><textarea data-bind="pg" data-f="notes" rows="3" placeholder="Goal, how to warm up, what to do when you miss…">${esc(d.notes || '')}</textarea>
+      <div class="row3"><div><label class="lab">Weeks</label><input data-bind="pg" data-f="weeks" inputmode="numeric" value="${d.weeks || ''}" placeholder="repeat"></div>
+        <div><label class="lab">Deload weeks</label><input data-bind="pg" data-f="deloadWeeks" value="${(d.deloadWeeks || []).join(', ')}" placeholder="e.g. 4, 8"></div>
+        <div><label class="lab">Deload −%</label><input data-bind="pg" data-f="deloadPct" inputmode="numeric" value="${Math.round((d.deloadPct ?? 0.2) * 100)}"></div></div>
+      <h2>Phases <span class="muted small">optional</span></h2>
+      ${(d.phases || []).map((ph, pi) => `<div class="card phedit">
+        <div class="row2"><input data-bind="phase" data-pi="${pi}" data-f="name" value="${esc(ph.name || '')}" placeholder="e.g. Volume"><button class="chip ghost sm" data-act="pgdelphase" data-pi="${pi}">Remove</button></div>
+        <div class="row4"><div><label class="lab">From wk</label><input data-bind="phase" data-pi="${pi}" data-f="from" inputmode="numeric" value="${ph.from || ''}"></div>
+          <div><label class="lab">To wk</label><input data-bind="phase" data-pi="${pi}" data-f="to" inputmode="numeric" value="${ph.to || ''}"></div>
+          <div><label class="lab">Weight %</label><input data-bind="phase" data-pi="${pi}" data-f="intensity" inputmode="numeric" value="${Math.round((ph.intensity || 1) * 100)}"></div>
+          <div><label class="lab">Reps</label><input data-bind="phase" data-pi="${pi}" data-f="reps" inputmode="numeric" value="${ph.reps || ''}" placeholder="—"></div></div>
+      </div>`).join('')}
+      <button class="chip ghost" data-act="pgaddphase">+ Phase</button>
+      <p class="muted small">A phase scales the planned weights (e.g. 90% in a volume block) and can set the reps for its weeks.</p>
+      ${(() => {
+        const nW = d.weeks > 0 ? d.weeks : 0;
+        const varied = d.days.some((x) => x.items.some((it) => it.byWeek && Object.keys(it.byWeek).length || (it.blocks || []).some((b) => b.byWeek && Object.keys(b.byWeek).length) || it.weeks));
+        if (!nW || (!varied && !st.ew)) return nW ? `<p class="muted small">Every week uses the same plan. <button class="chip ghost sm" data-act="pgweek" data-w="1">Edit week by week</button></p>` : '';
+        return `<h2>Editing</h2><div class="chips weekchips"><button class="chip sm ${!st.ew ? 'on' : ''}" data-act="pgweek" data-w="0">All weeks</button>${Array.from({ length: nW }, (_, i) => `<button class="chip sm ${st.ew === i + 1 ? 'on' : ''}" data-act="pgweek" data-w="${i + 1}">W${i + 1}${d.weekLabels?.[i + 1] ? '·' : ''}</button>`).join('')}</div>
+          ${st.ew ? `<div class="chips"><span class="muted small">Changes apply to</span><button class="chip sm ${st.escope === 'week' ? 'on' : ''}" data-act="pgscope" data-v="week">Week ${st.ew} only</button><button class="chip sm ${(st.escope || 'rest') === 'rest' ? 'on' : ''}" data-act="pgscope" data-v="rest">Week ${st.ew} and later</button></div>` : '<p class="muted small">Edits here change every week (and clear week-specific values for that field).</p>'}`;
+      })()}
+      <h2>Training days</h2>
+      <div class="chips">${d.days.map((x, i) => `<button class="chip ${i === st.di ? 'on' : ''}" data-act="pgday" data-i="${i}">${esc(x.name || `Day ${i + 1}`)}</button>`).join('')}<button class="chip ghost" data-act="pgaddday">+ Day</button></div>
+      <div class="card dayedit">
+        <label class="lab">Day name</label><input data-bind="pday" data-f="name" value="${esc(day.name)}">
+        <label class="lab">Day notes</label><input data-bind="pday" data-f="notes" value="${esc(day.notes || '')}" placeholder="Optional">
+        ${d.days.length > 1 ? `<button class="chip ghost" data-act="pgdelday">Remove this day</button>` : ''}
+      </div>
+      ${day.items.map((it, ii) => (st.ew && !P.activeIn(it, st.ew) ? `<p class="muted small">${esc(ex(it.exerciseId)?.name || '')} · not in week ${st.ew}</p>` : itemRow(it, ii))).join('')}
+      <button class="wide" data-act="pgaddex">+ Add exercise to ${esc(day.name || 'this day')}</button>
+      <div class="btns"><button class="primary" data-act="saveprog">Save program</button></div>
+    </div>`;
+}
+
+// ---- adjust the plan from inside a workout: today only, or written back into the program
+export function sheetAdjust(st) {
+  const p = S.get('programs', st.prog);
+  const item = p && P.findItem(p, st.item);
+  if (!item) return sheetHead('Adjust plan') + '<p class="pad">This program item no longer exists.</p>';
+  const plans = P.plannedBlocks(p, item, st.wk, st.date);
+  st.vals ||= Object.fromEntries(plans.map((pl) => [pl.block.id, { sets: pl.block.sets, reps: pl.block.reps, repMax: pl.block.repMax || 0, rpe: pl.block.rpe || 0, pct: pl.block.pct || 0, mode: pl.block.mode }]));
+  const scopes = [['today', 'Today only', "This workout. Progression treats it as a one-off: no step up or down."],
+    ['week', `Week ${st.wk} only`, 'Every session of this slot in this week of the program.'],
+    ['rest', 'From now on', `Week ${st.wk} and every later week, and today's remaining sets.`],
+    ['all', 'All weeks', 'The whole program, including past weeks for future runs.']];
+  const f = (bid, k, v, mode = 'numeric', ph = '') => `<input data-bind="adj" data-b="${bid}" data-f="${k}" inputmode="${mode}" value="${v || ''}" placeholder="${ph}">`;
+  return `${sheetHead(`Adjust · ${esc(ex(st.exId)?.name || '')}`)}
+    <div class="scroll form">
+      ${plans.map((pl) => { const v = st.vals[pl.block.id]; return `<div class="blockedit"><b>${esc(pl.block.name)}</b>
+        <div class="row4"><div><label class="lab">Sets</label>${f(pl.block.id, 'sets', v.sets)}</div>
+          <div><label class="lab">Reps</label>${f(pl.block.id, 'reps', v.reps)}</div>
+          <div><label class="lab">to</label>${f(pl.block.id, 'repMax', v.repMax, 'numeric', '—')}</div>
+          <div><label class="lab">${v.mode === 'pct' ? '% 1RM' : 'RPE'}</label>${v.mode === 'pct' ? f(pl.block.id, 'pct', v.pct, 'decimal') : f(pl.block.id, 'rpe', v.rpe, 'decimal', '—')}</div></div></div>`; }).join('')}
+      <label class="lab">Apply to</label>
+      <div class="scopes">${scopes.map(([k, l, d]) => `<button class="scope ${st.scope === k ? 'on' : ''}" data-act="adjscope" data-v="${k}"><b>${l}</b><span class="muted small">${d}</span></button>`).join('')}</div>
+      <button class="primary wide" data-act="adjapply">Apply</button>
+    </div>`;
+}
+
+// ---- maxes: the 1RM per lift that programs plan from
+export function sheetMaxes(st) {
+  const act = P.active();
+  const progIds = new Set(act ? act.days.flatMap((d) => d.items.flatMap((it) => [it.exerciseId, ...Object.values(it.byWeek || {}).map((w) => w.exerciseId).filter(Boolean)])) : []);
+  const weighted = S.data.exercises.filter((e) => e.type === 'weight_reps');
+  const withData = weighted.filter((e) => progIds.has(e.id) || e.max1rm || S.data.sets.some((s) => s.exerciseId === e.id && C.isWork(s) && s.kg > 0));
+  const q = (st.q || '').toLowerCase();
+  const row = (e) => {
+    const m = P.maxInfo(e.id);
+    const src = !m.value ? 'Not set — tap to add' : m.manual >= m.logged ? `You set it${m.manualDate ? ` · ${shortDate(m.manualDate)}` : ''}` : `From ${W(m.set.kg)}×${m.set.reps}${m.set.rpe ? ` @${m.set.rpe}` : ''} · ${shortDate(m.set.date)}`;
+    return `<button class="maxrow" data-act="setmax" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${src}</small></span><em class="${m.value ? '' : 'muted'}">${m.value ? `${W(m.value)} ${unit()}` : '—'}</em></button>`;
+  };
+  const inProg = withData.filter((e) => progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const others = withData.filter((e) => !progIds.has(e.id) && e.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  return `${sheetHead('My maxes')}
+    <div class="searchwrap"><input id="max-q" type="search" placeholder="Find a lift" value="${esc(st.q || '')}"></div>
+    <div class="scroll">
+      <p class="muted small">Programs plan every %-of-max, RPE and first-time weight from these. Each one is the higher of what you enter and what your logged sets show, so a strong set raises it automatically. Enter a 1RM or any recent set like <b>185x8</b>.</p>
+      ${inProg.length ? `<h2>In ${esc(act.name)}</h2>${inProg.map(row).join('')}` : ''}
+      ${others.length ? `<h2>${inProg.length ? 'Other lifts' : 'Your lifts'}</h2>${others.map(row).join('')}` : ''}
+    </div>`;
+}
+
+// ---- program file import
+export function sheetProgImport(st) {
+  let preview = '';
+  if (st.doc) {
+    const v = validateProgram(st.doc);
+    const names = new Set();
+    for (const w of st.doc.weeks || []) for (const d of w.days || []) for (const it of d.items || []) names.add(String(it.exercise || ''));
+    const newNames = [...names].filter((n) => n && !S.data.exercises.some((e) => e.name.toLowerCase() === n.toLowerCase()));
+    preview = `<div class="card ${v.errors.length ? 'bad' : 'ok'}"><b>${esc(st.doc.program?.name || 'Program')}</b>
+      <p>${v.stats.weeks} weeks · ${v.stats.days} training days · ${v.stats.slots} exercise slots · ${names.size} exercises (${newNames.length} new)</p>
+      ${v.errors.length ? `<p><b>Can't import:</b></p><ul>${v.errors.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${v.warnings.length ? `<details><summary>${v.warnings.length} warning${v.warnings.length === 1 ? '' : 's'}</summary><ul>${v.warnings.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+      ${newNames.length ? `<details><summary>New exercises</summary><p class="small">${newNames.map(esc).join(', ')}</p><p class="muted small">They're created with category, type and form photos matched from the exercise library, and video links from the file.</p></details>` : ''}
+      ${!v.errors.length ? `<button class="primary wide" data-act="doprogimport">Import program</button>` : ''}</div>`;
+  }
+  return `${sheetHead('Import a program')}
+    <div class="scroll form">
+      <p>Pick an <b>AFS Lift program file</b> (.json). Make one from a program PDF with the <i>afs-lift-program-json</i> skill in Claude; later, the app will do this itself with your Claude key.</p>
+      <label class="filebtn primary">Choose file<input type="file" id="pi-file" accept=".json,application/json" hidden></label>
+      <details><summary>Or paste the JSON</summary><textarea id="pi-text" rows="6" placeholder='{"format":"afs-lift-program", …}'>${esc(st.text || '')}</textarea><button class="wide" data-act="pireadtext">Check it</button></details>
+      ${st.err ? `<div class="card bad"><p>${esc(st.err)}</p></div>` : ''}
+      ${preview}
+    </div>`;
+}

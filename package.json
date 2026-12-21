@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node scripts/test-core.mjs",
+    "test:ui": "python3 scripts/test-ui.py",
     "build": "vite build",
     "dev": "vite",
     "sync": "npm test && vite build && cap sync android"

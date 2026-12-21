@@ -1,0 +1,762 @@
+// AFS Lift UI: actions. Split from main.js; see src/main.js for boot.
+import * as C from '../calc.js';
+import * as S from '../store.js';
+import * as P from '../programs.js';
+import * as X from '../exlib.js';
+import { tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
+import * as Timer from '../timer.js';
+import { ensureCategory, seedIfEmpty } from '../seed.js';
+import { importProgram } from '../programImport.js';
+import { installUpdate, checkForUpdate } from '../updater.js';
+import { A, top, ui } from './state.js';
+import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit } from './core.js';
+import { dayGroups, dayOrder, lastWorkoutBefore } from './log.js';
+import { fillLibPicker } from './sheets-exercise.js';
+import { openPlates, saveLoading } from './sheets-tools.js';
+import { generateProgram, saveGenerated } from './sheets-generate.js';
+
+A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
+A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
+A.today = () => { ui.date = today(); ui.stack = []; ui.tab = 'log'; render(); };
+A.pickdate = () => push({ type: 'datepick' });
+A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []; ui.tab = 'log'; render(); } };
+A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.month = C.isoDate(dt).slice(0, 7); render(); };
+A.calday = (d) => { ui.date = d.date; ui.tab = 'log'; render(); };
+A.back = () => pop();
+A.open = (d) => push({ type: d.sheet });
+A.note = () => push({ type: 'note', date: ui.date });
+A.savenote = async () => {
+  const st = top();
+  const text = $('#note-text').value.trim();
+  if (text) await S.put('notes', { id: st.date, text }); else await S.del('notes', st.date);
+  pop();
+};
+A.delnote = async () => { await S.del('notes', top().date); pop(); };
+
+A.add = () => push({ type: 'picker', purpose: 'log' });
+A.pickcat = (d) => { top().cat = d.id; top().q = ''; renderLayer(); };
+// Adds an exercise to the day's workout with planned sets, aimed from its last session.
+export async function addToWorkout(exId) {
+  const e = ex(exId);
+  const date = ui.date;
+  if (setsOn(date, exId).length) { render(); document.getElementById('wx-' + exId)?.scrollIntoView({ block: 'center' }); return; }
+  let prevDay = null;
+  for (const s of setsFor(exId)) if (s.date < date && C.isDone(s) && (!prevDay || s.date > prevDay)) prevDay = s.date;
+  const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
+  const sg = e.type === 'weight_reps' && prev.length ? C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(unit())) : null;
+  const n = Math.max(1, Math.min(prev.length || 3, 6));
+  const t0 = Date.now();
+  const sets = Array.from({ length: n }, (_, i) => {
+    const pv = prev[i] || prev[prev.length - 1] || {};
+    const kg = sg ? sg.kg : pv.kg || 0, reps = sg ? sg.reps : pv.reps || 0;
+    return { id: S.uid() + i, date, exerciseId: exId, kg, reps, dist: pv.dist || 0, secs: pv.secs || 0, note: '', t: t0 + i, done: false, tkg: kg, treps: reps };
+  });
+  await S.putMany('sets', sets);
+  render();
+  setTimeout(() => document.getElementById('wx-' + exId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+}
+A.pick = (d) => {
+  const st = top();
+  if (st.purpose === 'program') {
+    ui.stack.pop();
+    const ed = top();
+    const item = P.newItem(d.id);
+    const e = ex(d.id);
+    if (e?.type !== 'weight_reps') { item.rule = 'none'; item.reps = e?.type === 'reps' ? 10 : 0; }
+    ed.draft.days[ed.di].items.push(item);
+    ed.open = item.id;
+    renderLayer();
+  } else if (st.purpose === 'superset') {
+    ui.stack.pop();
+    const xs = st.ssFor || st.swapFor ? { date: st.date, exId: st.ssFor || st.swapFor, pseudo: true } : top();
+    if (d.id === xs.exId) return (xs.pseudo ? render() : renderLayer());
+    const cur = P.supersets(xs.date);
+    const mine = cur.find((g) => g.includes(xs.exId));
+    const other = cur.find((g) => g.includes(d.id));
+    let groups = cur.filter((g) => g !== mine && g !== other);
+    groups.push([...new Set([...(mine || [xs.exId]), ...(other || [d.id])])]);
+    P.setSupersets(xs.date, groups).then(() => { toast(`Superset with ${ex(d.id)?.name}`); (xs.pseudo ? render() : renderLayer()); });
+    return;
+  } else if (st.purpose === 'swap') {
+    ui.stack.pop();
+    const xs = st.ssFor || st.swapFor ? { date: st.date, exId: st.ssFor || st.swapFor, pseudo: true } : top();
+    const tagged = setsOn(xs.date, xs.exId).find((s) => s.prog && s.run && !C.isDone(s));
+    const go = async (scope) => {
+      const n = await P.swapExercise(xs.date, xs.exId, d.id, scope);
+      xs.exId = d.id; xs.sel = null;
+      toast(n ? `Swapped ${n} planned set${n === 1 ? '' : 's'}${scope === 'rest' ? ' (and the rest of this program run)' : ''}` : 'Swapped');
+      (xs.pseudo ? render() : renderLayer());
+    };
+    if (!setsOn(xs.date, xs.exId).some((s) => !C.isDone(s))) { if (xs.pseudo) return addToWorkout(d.id); xs.exId = d.id; return renderLayer(); }
+    if (!tagged) return go('once');
+    const from = ex(xs.exId), to = ex(d.id);
+    const close = from && to && (from.categoryId === to.categoryId) && (X.norm(from.name).split(' ').filter((w) => X.norm(to.name).split(' ').includes(w)).length >= 1);
+    modal(`<p>Swap to <b>${esc(to?.name)}</b> for…</p><div class="btns col2">
+      <button data-m="once">Just this workout</button><button data-m="rest">The rest of this run</button>
+      <button class="${close ? 'primary' : ''}" data-m="keep">Replace in program · keep progression<span class="muted small block">${close ? 'Close variant: your weights carry over' : 'Weights carry over from ' + esc(from?.name || '')}</span></button>
+      <button class="${close ? '' : 'primary'}" data-m="fresh">Replace in program · start fresh<span class="muted small block">Weights from your max on ${esc(to?.name || '')}</span></button></div>`)
+      .then(async (c) => {
+        if (!c) return;
+        if (c === 'once' || c === 'rest') return go(c);
+        const p = structuredClone(S.get('programs', tagged.prog));
+        P.replaceInProgram(p, tagged.item, d.id, tagged.wk, c === 'keep');
+        await S.put('programs', p);
+        await P.refreshSession(S.get('programs', p.id), tagged.wk, tagged.dy, xs.date);
+        xs.exId = d.id; xs.sel = null;
+        toast(`Replaced in the program${c === 'keep' ? ', progression kept' : ''}`);
+        (xs.pseudo ? render() : renderLayer());
+      });
+    return;
+  } else if (st.purpose === 'merge') {
+    ui.stack.pop();
+    const from = ex(st.mergeFrom), into = ex(d.id);
+    if (!from || !into || from.id === into.id) return renderLayer();
+    confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and it's removed.`, 'Merge', true).then(async (ok) => {
+      if (!ok) return;
+      await S.putMany('sets', setsFor(from.id).map((x) => ({ ...x, exerciseId: into.id })));
+      for (const p of S.data.programs) {
+        const json = JSON.stringify(p);
+        if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
+      }
+      await S.put('exercises', { ...into, aliases: [...new Set([...(into.aliases || []), from.name, ...(from.aliases || [])])], formUrl: into.formUrl || from.formUrl || '', fedb: into.fedb || from.fedb || '', notes: [into.notes, from.notes].filter(Boolean).join('\n') });
+      await S.del('exercises', from.id);
+      ui.stack = ui.stack.filter((x) => x.exId !== from.id);
+      toast(`Merged into ${into.name}`);
+      render();
+    });
+    return;
+  } else if (st.purpose === 'progress') {
+    ui.prog.exId = d.id; ui.prog.metric = null; pop();
+  } else {
+    ui.stack.pop();
+    addToWorkout(d.id);
+  }
+};
+A.newex = (d) => {
+  const st = top();
+  push({ type: 'exedit', name: d.name || '', catId: st?.cat, returnTo: st?.type === 'picker' ? st.purpose : null });
+};
+A.openex = (d) => push({ type: 'exercise', exId: d.id, date: d.date || ui.date });
+A.gotodate = (d) => { ui.date = d.date; ui.stack = []; ui.tab = 'log'; render(); };
+A.extab = (d) => { top().tab = d.t; top().sel = null; renderLayer(); };
+A.morehist = () => { top().histLimit = (top().histLimit || 30) + 30; renderLayer(); };
+A.metric = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.prog; st.metric = d.m; top()?.type === 'exercise' ? renderLayer() : render(); };
+A.range = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.prog; st.range = d.r; top()?.type === 'exercise' ? renderLayer() : render(); };
+A.chartpt = (d) => { const [date, v] = d.tip.split('|'); const r = $(top() ? '#layer #readout' : '#main #readout'); if (r) r.textContent = `${shortDate(date)}: ${v}`; };
+A.progpick = () => push({ type: 'picker', purpose: 'progress' });
+A.mv = (d) => { ui.mv = d.v; render(); };
+
+A.step = (d) => {
+  const inp = $('#' + d.f);
+  const e = ex(top().exId);
+  let step = 1;
+  if (d.f === 'in-w') step = e.increment ? C.toUnit(e.increment, unit()) : unit() === 'lb' ? 5 : 2.5;
+  if (d.f === 'in-d') step = dUnit() === 'm' ? 100 : 0.1;
+  const v = Math.max(0, (parseFloat(inp.value) || 0) + step * Number(d.d));
+  inp.value = C.num(v, 2);
+  tap();
+};
+A.clearset = () => { top().effort = 0; document.querySelectorAll('.effort button').forEach((b) => b.classList.remove('on')); for (const id of ['in-w', 'in-r', 'in-d', 'in-h', 'in-m', 'in-s', 'in-note']) { const el = $('#' + id); if (el) el.value = ''; } };
+A.selset = (d) => { const st = top(); st.sel = st.sel === d.id ? null : d.id; st.effort = undefined; renderLayer(); };
+A.unsel = () => { top().sel = null; top().effort = undefined; renderLayer(); };
+A.effort = (d, el) => {
+  const st = top();
+  const v = Number(d.v);
+  st.effort = st.effort === v ? 0 : v;
+  el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === st.effort));
+  tap();
+};
+
+export function readEntry(e) {
+  const v = (id) => parseFloat($('#' + id)?.value) || 0;
+  const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim(), rpe: top().effort || 0, kind: top().kind || undefined };
+  if ($('#in-w')) vals.kg = C.fromUnit(v('in-w'), unit());
+  if ($('#in-r')) vals.reps = Math.round(v('in-r'));
+  if ($('#in-d')) vals.dist = C.toMetres(v('in-d'), dUnit());
+  if ($('#in-m')) vals.secs = Math.round(v('in-h') * 3600 + v('in-m') * 60 + v('in-s'));
+  if (e.type === 'weight_reps' && !(vals.reps > 0)) return [null, 'Enter the reps.'];
+  if (e.type === 'reps' && !(vals.reps > 0)) return [null, 'Enter the reps.'];
+  if (e.type === 'distance_time' && !(vals.dist > 0) && !(vals.secs > 0)) return [null, 'Enter a distance or time.'];
+  if (e.type === 'time' && !(vals.secs > 0)) return [null, 'Enter a time.'];
+  return [vals, null];
+}
+
+A.saveset = async () => {
+  const st = top();
+  const e = ex(st.exId);
+  const [vals, err] = readEntry(e);
+  if (err) return toast(err);
+  let set;
+  const sel = st.sel && S.get('sets', st.sel);
+  if (sel) set = { ...sel, ...vals, done: true };
+  else {
+    const todays = setsOn(st.date, e.id);
+    const planned = todays.find((s) => !C.isDone(s) && !s.skipped && (s.kind === 'warm') === (vals.kind === 'warm'));
+    const tag = [...todays].reverse().find((s) => s.prog && s.item);
+    set = planned ? { ...planned, ...vals, done: true }
+      : { id: S.uid(), date: st.date, exerciseId: e.id, ...vals, t: Date.now(), done: true,
+          ...(tag ? { prog: tag.prog, run: tag.run, wk: tag.wk, dy: tag.dy, item: tag.item, block: tag.block, extra: true } : {}) };
+  }
+  const wasEdit = sel && C.isDone(sel);
+  if (!wasEdit) set.at = Date.now();
+  await S.put('sets', set);
+  st.sel = null;
+  st.effort = undefined;
+  st.kind = undefined;
+  toast(prsFor(e.id).has(set.id) ? 'New PR! Saved.' : wasEdit ? 'Updated' : 'Saved');
+  await P.refreshRelative(set);
+  if (!wasEdit) afterSet(st, e, set);
+  renderLayer();
+};
+A.skipset = async () => {
+  const st = top();
+  const s = S.get('sets', st.sel);
+  await S.put('sets', { ...s, skipped: true });
+  st.sel = null;
+  toast("Skipped. It won't count as a miss.");
+  renderLayer();
+};
+A.unskip = async () => {
+  const st = top();
+  const s = S.get('sets', st.sel);
+  const { skipped, ...rest } = s;
+  void skipped;
+  await S.put('sets', rest);
+  st.sel = null;
+  renderLayer();
+};
+A.adjust = () => {
+  const st = top();
+  const tagged = setsOn(st.date, st.exId).find((s) => s.prog && s.item);
+  push({ type: 'adjust', date: st.date, exId: st.exId, prog: tagged.prog, item: tagged.item, wk: tagged.wk, dy: tagged.dy, scope: 'today', vals: null });
+};
+A.delset = async () => {
+  const st = top();
+  await S.del('sets', st.sel);
+  st.sel = null;
+  renderLayer();
+};
+A.checkset = async (d) => {
+  const s = S.get('sets', d.id);
+  const e = ex(s.exerciseId);
+  if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
+  await S.put('sets', { ...s, done: true, at: Date.now() });
+  await P.refreshRelative(s);
+  if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(restFor(e, s));
+  else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(restFor(e, s)); }
+  render();
+};
+
+// After a set: rest timer, or move to the next exercise in a superset (rest after the last one).
+// Rest: the program item's rest if this set came from a program, else the exercise's, else the default.
+export function restFor(e, set) {
+  if (set?.prog && set.item) {
+    const p = S.get('programs', set.prog);
+    const it = p && P.findItem(p, set.item);
+    const r = it && P.itemAt(it, set.wk).rest;
+    if (r > 0) return r;
+  }
+  return e.rest || S.settings.rest;
+}
+export function afterSet(st, e, set) {
+  const grp = P.supersetOf(st.date, e.id);
+  if (!grp) {
+    if (set.kind !== 'warm' && S.settings.autoTimer) Timer.start(restFor(e, set));
+    return;
+  }
+  const i = grp.indexOf(e.id);
+  if (i < grp.length - 1) {
+    st.exId = grp[i + 1];
+    toast(`Superset → ${ex(grp[i + 1])?.name}`);
+  } else {
+    if (S.settings.autoTimer) Timer.start(restFor(e, set));
+    const firstLeft = setsOn(st.date, grp[0]).some((s) => !C.isDone(s));
+    if (firstLeft) st.exId = grp[0];
+  }
+  st.tab = 'track';
+}
+A.kind = (d, el) => {
+  top().kind = d.v;
+  el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v));
+};
+A.ssnext = () => {
+  const st = top();
+  const g = P.supersetOf(st.date, st.exId);
+  if (!g) return;
+  st.exId = g[(g.indexOf(st.exId) + 1) % g.length];
+  st.sel = null; st.effort = undefined; st.kind = undefined;
+  renderLayer();
+};
+A.addwarm = async () => {
+  const st = top();
+  const e = ex(st.exId);
+  const work = parseFloat($('#in-w')?.value) || 0;
+  const workKg = work ? C.fromUnit(work, unit()) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
+  const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), S.settings.bar || 20, step);
+  if (!ramp.length) return toast('Enter a working weight well above the bar first.');
+  const existing = setsOn(st.date, e.id);
+  const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
+  const tagged = existing.find((s) => s.prog);
+  const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
+  await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: st.date, exerciseId: e.id, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
+  toast(`${ramp.length} warm-up sets added`);
+  renderLayer();
+};
+A.sslink = () => push({ type: 'picker', purpose: 'superset' });
+A.swap = () => push({ type: 'picker', purpose: 'swap' });
+A.finish = async () => {
+  const date = ui.date;
+  const done = setsOn(date).filter(C.isDone);
+  const ats = done.map((s) => s.at).filter((t) => t > 1e12);
+  const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
+  const start = ats.length ? Math.min(...ats) - 120000 : 0;
+  const rec = { id: 'w|' + date, start, end, hc: false };
+  if (S.settings.hcWorkouts && start && end > start) {
+    const exNames = [...new Set(done.map((s) => ex(s.exerciseId)?.name).filter(Boolean))];
+    const prog = done.find((s) => s.prog) && S.get('programs', done.find((s) => s.prog).prog);
+    try {
+      await hcSaveWorkout({ start, end, title: prog ? `${prog.name}: ${prog.days[done.find((s) => s.prog).dy]?.name || 'Workout'}` : 'Strength training', notes: `${exNames.join(', ')} · ${done.length} sets` });
+      rec.hc = true;
+    } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+  }
+  await S.put('notes', rec);
+  toast('Workout finished');
+  render();
+};
+A.usesuggest = (d) => {
+  const w = $('#in-w'), r = $('#in-r');
+  if (w) w.value = C.fmtW(Number(d.kg), unit());
+  if (r) r.value = d.reps;
+  tap();
+};
+A.manualtimer = () => { const e = ex(top().exId); Timer.start(e.rest || S.settings.rest); };
+A.repeat = async () => {
+  const from = lastWorkoutBefore(ui.date);
+  const src = setsOn(from).filter(C.isDone);
+  const base = Date.now();
+  await S.putMany('sets', src.map((s, i) => ({ ...s, id: S.uid() + i, date: ui.date, done: false, note: '', t: base + i })));
+  toast(`Copied ${src.length} sets as planned. Tap each to log it.`);
+  render();
+};
+
+// exercise edit
+A.editex = () => push({ type: 'exedit', exId: top().exId });
+A.editexid = (d) => push({ type: 'exedit', exId: d.id });
+A.saveex = async () => {
+  const st = top();
+  const name = $('#ee-name').value.trim();
+  if (!name) return toast('Give it a name.');
+  const dupe = S.data.exercises.find((e) => e.name.toLowerCase() === name.toLowerCase() && e.id !== st.exId);
+  if (dupe) return toast('An exercise with that name already exists.');
+  let catId = $('#ee-cat').value;
+  if (catId === '__new') {
+    const n = await promptBox('New category name');
+    if (!n?.trim()) return;
+    catId = (await ensureCategory(n)).id;
+  }
+  const inc = parseFloat($('#ee-inc').value);
+  const rest = parseInt($('#ee-rest').value, 10);
+  const base = st.exId ? ex(st.exId) : { id: S.uid() };
+  const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
+    formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '' };
+  if (!st.exId && st.fedb === undefined) await X.autofill(obj);
+  await S.put('exercises', obj);
+  ui.stack.pop();
+  if (!st.exId && st.returnTo) {
+    const picker = top();
+    if (picker?.type === 'picker') A.pick({ id: obj.id });
+    else renderLayer();
+  } else render();
+};
+A.pireadtext = () => { const st = top(); try { st.doc = JSON.parse(st.text || ''); st.err = ''; } catch (e) { st.doc = null; st.err = `Not valid JSON: ${e.message}`; } renderLayer(); };
+A.doprogimport = async () => {
+  const st = top();
+  try {
+    const { program, createdExercises } = await importProgram(st.doc);
+    ui.stack.pop();
+    push({ type: 'program', id: program.id });
+    toast(`Imported ${program.name}${createdExercises.length ? ` · ${createdExercises.length} new exercises` : ''}`);
+  } catch (e) { st.err = e.message || String(e); renderLayer(); }
+};
+A.adjscope = (d) => { top().scope = d.v; renderLayer(); };
+A.adjapply = async () => {
+  const st = top();
+  const p = structuredClone(S.get('programs', st.prog));
+  const item = P.findItem(p, st.item);
+  const plans = P.plannedBlocks(p, item, st.wk, st.date);
+  if (st.scope === 'today') {
+    // rewrite today's unlogged sets for this item; mark the session as adjusted (neutral for progression)
+    const todays = S.data.sets.filter((s) => s.date === st.date && s.item === st.item && s.run === p.run?.id && s.kind !== 'warm');
+    const del = [], put = [];
+    for (const pl of plans) {
+      const v = st.vals[pl.block.id];
+      const mine = todays.filter((s) => (s.block || s.item) === pl.block.id && !s.extra);
+      const done = mine.filter((s) => C.isDone(s));
+      const open = mine.filter((s) => !C.isDone(s)).sort(C.setOrder);
+      const reps = v.reps || pl.reps;
+      for (const s of done) put.push({ ...s, adjusted: true });
+      const wantOpen = Math.max(0, (v.sets || 1) - done.length);
+      open.slice(wantOpen).forEach((s) => del.push(s.id));
+      open.slice(0, wantOpen).forEach((s) => put.push({ ...s, reps, treps: reps, rpeTarget: v.rpe || s.rpeTarget, adjusted: true }));
+      const proto = open[0] || mine[0];
+      for (let i = open.length; i < wantOpen; i++) put.push({ ...proto, id: S.uid() + 'a' + i, reps, done: false, skipped: undefined, at: undefined, t: (proto?.t || Date.now()) + 50 + i, rpeTarget: v.rpe || proto?.rpeTarget || 0, adjusted: true });
+    }
+    await S.delMany('sets', del);
+    await S.putMany('sets', put);
+    toast('Changed for today only');
+  } else {
+    for (const pl of plans) {
+      const v = st.vals[pl.block.id];
+      const patch = { sets: v.sets, reps: v.reps, repMax: v.repMax > v.reps ? v.repMax : 0 };
+      if (v.mode === 'pct') patch.pct = v.pct; else patch.rpe = v.rpe;
+      if (patch.repMax) patch.rule = 'double';
+      P.patchBlock(p, st.item, pl.baseBlock.id, patch, st.wk, st.scope);
+    }
+    await S.put('programs', p);
+    const n = await P.refreshSession(S.get('programs', p.id), st.wk, st.dy, st.date);
+    toast(st.scope === 'week' ? `Week ${st.wk} updated` : st.scope === 'rest' ? 'Program updated from now on' : 'Program updated for all weeks');
+    void n;
+  }
+  pop();
+};
+A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
+// Set a max: a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts.
+A.setmax = async (d) => {
+  const e = ex(d.id);
+  const m = P.maxInfo(d.id);
+  const v = await promptBox(`${esc(e.name)}: your 1RM in ${unit()}, or a recent set like 185x8 (add @9 for RPE)`, m.manual ? W(m.manual) : '');
+  if (v === null) return;
+  const t = v.trim().toLowerCase();
+  let kg = 0;
+  const mm = t.match(/^([\d.]+)\s*[x×*]\s*(\d+)(?:\s*@\s*([\d.]+))?/);
+  if (mm) kg = C.e1rmAt(C.fromUnit(parseFloat(mm[1]), unit()), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
+  else if (parseFloat(t) > 0) kg = C.fromUnit(parseFloat(t), unit());
+  await S.put('exercises', { ...e, max1rm: kg > 0 ? kg : 0, maxDate: kg > 0 ? today() : '' });
+  // re-aim any unfinished program workout that uses this lift
+  const act = P.active();
+  if (act) { const nx = P.status(act).next; if (nx?.pending) await P.refreshSession(act, nx.wk, nx.dy, nx.pending.date); }
+  toast(kg > 0 ? `${e.name}: 1RM ${W(kg)} ${unit()}` : 'Cleared');
+  if (top()?.type === 'maxes') renderLayer(); else render();
+};
+A.eraseall = async () => {
+  if (!(await confirmBox('Erase <b>all</b> data on this device? Workouts, exercises, programs, body data, photos and settings. This can\'t be undone.', 'Erase everything', true))) return;
+  await S.eraseAll();
+  await seedIfEmpty();
+  ui.stack = []; ui.tab = 'log'; ui.date = today();
+  render();
+  toast('All data erased');
+};
+A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
+A.openurl = (d) => installUpdate(d.url);
+A.picknew = async (d) => {
+  const { ex: e } = await X.findOrCreate(d.name);
+  A.pick({ id: e.id });
+};
+A.delex = async (d) => {
+  const st = top();
+  const n = Number(d.count);
+  const ok = await confirmBox(n ? `Delete this exercise and its ${n} logged sets? This can't be undone.` : 'Delete this exercise?', 'Delete', true);
+  if (!ok) return;
+  await S.delMany('sets', setsFor(st.exId).map((s) => s.id));
+  for (const p of S.data.programs) if (p.days.some((d) => d.items.some((it) => it.exerciseId === st.exId))) await S.put('programs', { ...p, days: p.days.map((d) => ({ ...d, items: d.items.filter((it) => it.exerciseId !== st.exId) })) });
+  await S.del('exercises', st.exId);
+  ui.stack = ui.stack.filter((x) => x.exId !== st.exId);
+  render();
+};
+A.newcat = async () => { const n = await promptBox('New category name'); if (n?.trim()) { await ensureCategory(n); renderLayer(); } };
+A.editcat = async (d) => {
+  const c = S.get('categories', d.id);
+  const n = await promptBox('Rename category (clear the name to delete it)', c.name);
+  if (n === null) return;
+  if (!n.trim()) {
+    if (S.data.exercises.some((e) => e.categoryId === c.id)) return toast('Move or delete its exercises first.');
+    await S.del('categories', c.id);
+  } else await S.put('categories', { ...c, name: n.trim() });
+  renderLayer();
+};
+
+// programs
+A.newprog = () => push({ type: 'progedit', draft: P.newProgram(), di: 0 });
+A.openprog = (d) => push({ type: 'program', id: d.id });
+A.progtab = (d) => { top().tab = d.t; renderLayer(); };
+A.editprog = (d) => push({ type: 'progedit', id: d.id, draft: structuredClone(S.get('programs', d.id)), di: 0 });
+A.pgday = (d) => { top().di = Number(d.i); top().open = null; renderLayer(); };
+A.pgaddday = () => { const st = top(); st.draft.days.push({ id: S.uid(), name: `Day ${st.draft.days.length + 1}`, notes: '', items: [] }); st.di = st.draft.days.length - 1; renderLayer(); };
+A.pgdelday = async () => {
+  const st = top();
+  if (st.draft.days[st.di].items.length && !(await confirmBox('Remove this day and its exercises from the program?', 'Remove', true))) return;
+  st.draft.days.splice(st.di, 1);
+  st.di = 0;
+  renderLayer();
+};
+A.pgaddex = () => push({ type: 'picker', purpose: 'program' });
+A.pgaddblock = (d) => {
+  const it = top().draft.days[top().di].items[Number(d.ii)];
+  if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));
+  if (it.blocks.length === 1 && it.blocks[0].name === 'Working sets') it.blocks[0].name = 'Top set';
+  const blk = d.kind === 'backoff' ? P.newBlock('Back-off', it.blocks[0].id) : { ...P.newBlock('Block'), mode: 'progress' };
+  it.blocks.push(blk);
+  renderLayer();
+};
+A.pgdelblock = (d) => {
+  const it = top().draft.days[top().di].items[Number(d.ii)];
+  const gone = it.blocks.splice(Number(d.bi), 1)[0];
+  for (const b of it.blocks) if (b.ref === gone.id) b.ref = it.blocks.find((x) => x !== b)?.id || '';
+  if (it.blocks.length === 1 && it.blocks[0].mode === 'relative') it.blocks[0].mode = 'progress';
+  renderLayer();
+};
+A.pgweek = (d) => { const st = top(); st.ew = Number(d.w) || 0; st.escope ||= 'rest'; renderLayer(); };
+A.pgscope = (d) => { top().escope = d.v; renderLayer(); };
+A.pgaddphase = () => {
+  const d = top().draft;
+  d.phases ||= [];
+  const last = d.phases[d.phases.length - 1];
+  const from = last ? (last.to || last.from) + 1 : 1;
+  d.phases.push({ name: `Phase ${d.phases.length + 1}`, from, to: from + 3, intensity: 1, reps: 0 });
+  renderLayer();
+};
+A.pgdelphase = (d) => { top().draft.phases.splice(Number(d.pi), 1); renderLayer(); };
+A.pgopen = (d) => { const st = top(); st.open = st.open === d.id ? null : d.id; renderLayer(); };
+A.pgmove = (d) => {
+  const st = top();
+  const items = st.draft.days[st.di].items;
+  const i = Number(d.ii), j = i + Number(d.d);
+  if (j < 0 || j >= items.length) return;
+  [items[i], items[j]] = [items[j], items[i]];
+  renderLayer();
+};
+A.pgdelitem = (d) => { const st = top(); st.draft.days[st.di].items.splice(Number(d.ii), 1); renderLayer(); };
+A.saveprog = async () => {
+  const st = top();
+  const d = st.draft;
+  if (!d.name.trim()) return toast('Name the program.');
+  if (!d.days.some((x) => x.items.length)) return toast('Add at least one exercise.');
+  d.days = d.days.filter((x) => x.items.length || d.days.length === 1);
+  await S.put('programs', { ...d, name: d.name.trim() });
+  // re-plan an in-progress workout of this program so it reflects the edit
+  const saved = S.get('programs', d.id);
+  let refreshed = 0;
+  if (saved.run && !saved.run.ended) {
+    const nx = P.status(saved).next;
+    if (nx?.pending) refreshed = await P.refreshSession(saved, nx.wk, nx.dy, nx.pending.date);
+  }
+  ui.stack.pop();
+  if (!st.id) push({ type: 'program', id: d.id });
+  else render();
+  if (refreshed) toast("Today's remaining sets updated");
+};
+A.delprog = async (d) => {
+  if (!(await confirmBox('Delete this program? Workouts you logged with it stay in your log.', 'Delete', true))) return;
+  await S.del('programs', d.id);
+  pop();
+};
+A.dupprog = async (d) => {
+  const p = structuredClone(S.get('programs', d.id));
+  p.id = S.uid();
+  p.name += ' (copy)';
+  p.run = null;
+  p.history = [];
+  for (const day of p.days) { day.id = S.uid(); for (const it of day.items) it.id = S.uid(); }
+  await S.put('programs', p);
+  ui.stack.pop();
+  push({ type: 'program', id: p.id });
+};
+A.startprog = async (d) => {
+  const p = S.get('programs', d.id);
+  const other = P.active();
+  if (other && other.id !== p.id) {
+    if (!(await confirmBox(`Starting this ends ${esc(other.name)}. Its workouts stay in its history.`, 'Start', false))) return;
+    await P.endRun(other, today());
+  }
+  await P.startRun(p, ui.date);
+  toast(`${p.name} started`);
+  renderLayer();
+};
+A.endprog = async (d) => {
+  const p = S.get('programs', d.id);
+  const st = P.status(p);
+  if (!st.finished && !(await confirmBox('End this program now? Your logged workouts stay, and you can run it again later.', 'End program', true))) return;
+  // drop planned sets that were never logged
+  await S.delMany('sets', P.runSets(p).filter((s) => !C.isDone(s)).map((s) => s.id));
+  await P.endRun(S.get('programs', d.id), today());
+  toast('Program finished');
+  render();
+};
+A.startday = async (d) => {
+  const p = S.get('programs', d.id);
+  const st = P.status(p);
+  if (!st.next) return;
+  if (st.next.pending) {
+    ui.date = st.next.pending.date;
+  } else {
+    await P.startSession(p, st.next.wk, st.next.dy, ui.date);
+  }
+  ui.tab = 'log';
+  ui.stack = [];
+  const day = p.days[st.next.dy];
+  toast(`${day.name} loaded. Tap a set when it's done.`);
+  render();
+};
+A.skipday = async (d) => {
+  const p = S.get('programs', d.id);
+  const st = P.status(p);
+  if (!st.next) return;
+  if (!(await confirmBox(`Skip ${esc(p.days[st.next.dy].name)} (week ${st.next.wk})? Progression won't move for it.`, 'Skip'))) return;
+  if (st.next.pending) await S.delMany('sets', st.next.pending.sets.filter((s) => !C.isDone(s)).map((s) => s.id));
+  await P.skip(S.get('programs', d.id), st.next.wk, st.next.dy);
+  render();
+};
+
+// body
+A.bodym = (d) => { top().mid = d.id; renderLayer(); };
+A.savebody = async () => {
+  const st = top();
+  const m = S.get('measures', st.mid);
+  const v = parseFloat($('#b-val').value);
+  const date = $('#b-date').value || today();
+  if (!(v > 0)) return toast('Enter a value.');
+  const value = m.unit === 'weight' ? C.fromUnit(v, unit()) : v;
+  const existing = S.data.records.find((r) => r.measureId === m.id && r.date === date);
+  await S.put('records', { id: existing?.id || S.uid(), measureId: m.id, date, value, note: '' });
+  if (m.id === 'bodyweight' && S.settings.hcWeight) hcSaveWeight(value, date).catch((e) => toast(`Health Connect: ${e.message || e}`));
+  toast('Saved');
+  renderLayer();
+};
+A.bodyview = (d) => { top().view = d.v; renderLayer(); };
+A.photopick = (d) => {
+  const st = top();
+  const i = st.pick.indexOf(d.id);
+  if (i >= 0) st.pick.splice(i, 1);
+  else if (st.pick.length < 4) st.pick.push(d.id);
+  else return toast('Compare up to 4 at a time.');
+  renderLayer();
+};
+A.photocmp = () => push({ type: 'photocmp', ids: [...top().pick] });
+A.delphoto = async (d) => {
+  if (!(await confirmBox('Delete this photo?', 'Delete', true))) return;
+  await S.del('photos', d.id);
+  const st = top();
+  st.ids = st.ids.filter((x) => x !== d.id);
+  const body = ui.stack.find((x) => x.type === 'body');
+  if (body?.pick) body.pick = body.pick.filter((x) => x !== d.id);
+  if (!st.ids.length) pop(); else renderLayer();
+};
+A.hcpull = async () => {
+  try {
+    const list = await hcReadWeights(365);
+    const byDate = new Map();
+    for (const w of list) byDate.set(C.isoDate(w.at), w.kg); // last reading of the day wins
+    const add = [...byDate].filter(([date]) => !S.data.records.some((r) => r.measureId === 'bodyweight' && r.date === date)).map(([date, kg]) => ({ id: 'hc' + date, measureId: 'bodyweight', date, value: kg, note: 'Health Connect' }));
+    await S.putMany('records', add);
+    toast(add.length ? `Added ${add.length} weigh-ins from Health Connect` : 'Nothing new in Health Connect');
+    renderLayer();
+  } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+};
+A.hcconnect = async () => {
+  const a = await hcAvailable();
+  if (!a.available) return toast(a.reason || 'Health Connect is not available');
+  try {
+    const r = await hcConnect();
+    await S.saveSettings({ hcWeight: r.weightRead || r.weightWrite, hcWorkouts: r.workouts });
+    toast(`Connected · weight ${r.weightWrite ? 'on' : 'off'} · workouts ${r.workouts ? 'on' : 'off'}`);
+    renderLayer();
+  } catch (e) { toast(`Health Connect: ${e.message || e}`); }
+};
+A.repweek = (d) => { const st = top(); const cur = C.weekStartOf(today(), S.settings.weekStart); const n = C.addDays(st.ws, Number(d.d)); if (n <= cur) { st.ws = n; renderLayer(); } };
+A.scoreview = (d) => { top().view = d.v; renderLayer(); };
+A.wplates = () => {
+  const order = dayOrder(ui.date, dayGroups(ui.date));
+  const sets = order.flatMap((id) => setsOn(ui.date, id).filter((x) => x.kind !== 'warm'));
+  const next = sets.find((x) => !C.isDone(x)) || sets[sets.length - 1];
+  const e = next && ex(next.exerciseId);
+  if (!e || e.type !== 'weight_reps') return push({ type: 'plates' });
+  openPlates(e.id, next.kg || next.tkg, next.id);
+};
+A.plset = async (d) => { const st = top(); st.lo[d.f] = Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
+A.pllimit = async (d) => {
+  const st = top(); const u = unit(); const p = Number(d.v);
+  const lim = (st.lo.limits[u] ||= {});
+  const cycle = [undefined, 0, 1, 2, 3, 4, 5, 6];
+  const i = cycle.indexOf(lim[p]);
+  const nx = cycle[(i + 1) % cycle.length];
+  if (nx === undefined) delete lim[p]; else lim[p] = nx;
+  await saveLoading(st.exId, st.lo); renderLayer();
+};
+A.plreset = async () => { const st = top(); st.lo.limits[unit()] = {}; await saveLoading(st.exId, st.lo); renderLayer(); };
+A.plstep = (d) => {
+  const st = top(); const u = unit();
+  const smallest = Math.min(...(S.settings.plates[u] || [2.5]));
+  const step = (smallest * st.lo.sides) / st.lo.ratio;
+  const cur = parseFloat(st.target) || 0;
+  st.target = String(C.num(Math.max(0, Math.round(cur / step) * step + Number(d.v) * step), 2));
+  renderLayer();
+};
+A.pluse = async (d) => {
+  const st = top(); st.target = String(C.num(Number(d.v), 2));
+  if (st.setId && S.get('sets', st.setId)) { const s = S.get('sets', st.setId); await S.put('sets', { ...s, kg: C.fromUnit(Number(d.v), unit()) }); toast('Set weight updated'); }
+  renderLayer();
+};
+A.clubpick = (d) => { top().club = Number(d.v); renderLayer(); };
+A.clubedit = () => { const st = top(); st.edit = !st.edit; renderLayer(); };
+A.geneq = (d, el) => { const f = top().f; const i = f.equipment.indexOf(d.v); if (i >= 0) f.equipment.splice(i, 1); else f.equipment.push(d.v); el.classList.toggle('on'); };
+A.generate = async () => {
+  const st = top();
+  if (!S.settings.apiKey) return toast('Add your Claude API key in Settings first.');
+  st.busy = true; st.error = '';
+  renderLayer();
+  try { st.result = await generateProgram(st.f); } catch (e) { st.error = e.message || String(e); }
+  st.busy = false;
+  if (top() === st) renderLayer();
+};
+A.genagain = () => { const st = top(); st.result = null; renderLayer(); };
+A.gensave = async () => {
+  const p = await saveGenerated(top().result);
+  ui.stack.pop();
+  push({ type: 'program', id: p.id });
+  toast('Saved. Check it over, then Start program.');
+};
+A.delrec = async (d) => { await S.del('records', d.id); renderLayer(); };
+A.addmeasure = async () => {
+  const name = await promptBox('Measurement name (e.g. Waist)');
+  if (!name?.trim()) return;
+  const u = await promptBox('Unit (e.g. cm, in)', 'cm');
+  if (u === null) return;
+  const m = { id: S.uid(), name: name.trim(), unit: u.trim(), order: S.data.measures.length };
+  await S.put('measures', m);
+  top().mid = m.id;
+  renderLayer();
+};
+A.delmeasure = async () => {
+  const st = top();
+  if (!(await confirmBox('Delete this measurement and all its entries?', 'Delete', true))) return;
+  await S.delMany('records', S.data.records.filter((r) => r.measureId === st.mid).map((r) => r.id));
+  await S.del('measures', st.mid);
+  st.mid = null;
+  renderLayer();
+};
+
+// export
+A.expcsv = async () => {
+  const head = ['Date', 'Exercise', 'Category', `Weight (${unit()})`, 'Reps', 'Distance', 'Distance Unit', 'Time', 'RPE', 'Note'];
+  const lines = [head.join(',')];
+  for (const s of [...S.data.sets].filter(C.isDone).sort(C.setOrder)) {
+    const e = ex(s.exerciseId);
+    lines.push([s.date, e?.name, cat(e).name, s.kg ? W(s.kg) : '', s.reps || '', s.dist ? C.num(C.fromMetres(s.dist, dUnit()), 3) : '', s.dist ? dUnit() : '', s.secs ? C.fmtDuration(s.secs) : '', s.rpe || '', s.note].map(C.csvCell).join(','));
+  }
+  try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
+};
+A.expjson = async () => {
+  try { await shareFile(`afs-lift-backup-${today()}.json`, JSON.stringify(S.snapshot()), 'application/json'); } catch { toast('Backup cancelled'); }
+};
+A.checkupdate = async () => {
+  const out = $('#ab-upd');
+  out.innerHTML = '<p class="muted">Checking…</p>';
+  try {
+    const r = await checkForUpdate();
+    out.innerHTML = r.available ? `<p>Build ${r.latest} is out (you have ${r.current}).</p><button class="primary wide" data-act="install" data-url="${esc(r.url)}">Download update</button>` : `<p class="muted">${r.reason ? esc(r.reason) : "You're on the latest build."}</p>`;
+  } catch {
+    out.innerHTML = '<p class="muted">Couldn\'t reach GitHub.</p>';
+  }
+};
+A.install = (d) => installUpdate(d.url);

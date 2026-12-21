@@ -1,0 +1,881 @@
+Date,Exercise,Category,Weight (lbs),Reps
+2025-01-20,Barbell Squat,Legs,90,10
+2025-01-20,Barbell Squat,Legs,125,5
+2025-01-20,Barbell Squat,Legs,180,6
+2025-01-20,Barbell Squat,Legs,180,6
+2025-01-20,Barbell Squat,Legs,180,6
+2025-01-27,Barbell Squat,Legs,110,10
+2025-01-27,Barbell Squat,Legs,150,5
+2025-01-27,Barbell Squat,Legs,215,3
+2025-01-27,Barbell Squat,Legs,215,3
+2025-01-27,Barbell Squat,Legs,215,3
+2025-02-03,Barbell Squat,Legs,100,10
+2025-02-03,Barbell Squat,Legs,140,5
+2025-02-03,Barbell Squat,Legs,200,8
+2025-02-03,Barbell Squat,Legs,200,8
+2025-02-03,Barbell Squat,Legs,200,8
+2025-02-10,Barbell Squat,Legs,100,10
+2025-02-10,Barbell Squat,Legs,140,5
+2025-02-10,Barbell Squat,Legs,200,8
+2025-02-10,Barbell Squat,Legs,200,8
+2025-02-10,Barbell Squat,Legs,200,8
+2025-02-17,Barbell Squat,Legs,105,10
+2025-02-17,Barbell Squat,Legs,145,5
+2025-02-17,Barbell Squat,Legs,210,8
+2025-02-17,Barbell Squat,Legs,210,8
+2025-02-17,Barbell Squat,Legs,210,8
+2025-02-24,Barbell Squat,Legs,115,10
+2025-02-24,Barbell Squat,Legs,160,5
+2025-02-24,Barbell Squat,Legs,230,5
+2025-02-24,Barbell Squat,Legs,230,5
+2025-02-24,Barbell Squat,Legs,230,5
+2025-03-03,Barbell Squat,Legs,125,10
+2025-03-03,Barbell Squat,Legs,175,5
+2025-03-03,Barbell Squat,Legs,250,3
+2025-03-03,Barbell Squat,Legs,250,3
+2025-03-03,Barbell Squat,Legs,250,3
+2025-03-10,Barbell Squat,Legs,125,10
+2025-03-10,Barbell Squat,Legs,175,5
+2025-03-10,Barbell Squat,Legs,250,3
+2025-03-10,Barbell Squat,Legs,250,3
+2025-03-10,Barbell Squat,Legs,250,3
+2025-03-17,Barbell Squat,Legs,115,10
+2025-03-17,Barbell Squat,Legs,160,5
+2025-03-17,Barbell Squat,Legs,230,6
+2025-03-17,Barbell Squat,Legs,230,6
+2025-03-17,Barbell Squat,Legs,230,6
+2025-03-24,Barbell Squat,Legs,110,10
+2025-03-24,Barbell Squat,Legs,160,5
+2025-03-24,Barbell Squat,Legs,225,8
+2025-03-24,Barbell Squat,Legs,225,8
+2025-03-24,Barbell Squat,Legs,225,8
+2025-03-31,Barbell Squat,Legs,115,10
+2025-03-31,Barbell Squat,Legs,160,5
+2025-03-31,Barbell Squat,Legs,230,8
+2025-03-31,Barbell Squat,Legs,230,8
+2025-03-31,Barbell Squat,Legs,230,8
+2025-04-07,Barbell Squat,Legs,125,10
+2025-04-07,Barbell Squat,Legs,175,5
+2025-04-07,Barbell Squat,Legs,250,5
+2025-04-07,Barbell Squat,Legs,250,5
+2025-04-07,Barbell Squat,Legs,250,5
+2025-04-14,Barbell Squat,Legs,120,10
+2025-04-14,Barbell Squat,Legs,170,5
+2025-04-14,Barbell Squat,Legs,245,5
+2025-04-14,Barbell Squat,Legs,245,5
+2025-04-14,Barbell Squat,Legs,245,5
+2025-04-21,Barbell Squat,Legs,115,10
+2025-04-21,Barbell Squat,Legs,160,5
+2025-04-21,Barbell Squat,Legs,230,8
+2025-04-21,Barbell Squat,Legs,230,8
+2025-04-21,Barbell Squat,Legs,230,8
+2025-04-28,Barbell Squat,Legs,120,10
+2025-04-28,Barbell Squat,Legs,165,5
+2025-04-28,Barbell Squat,Legs,235,8
+2025-04-28,Barbell Squat,Legs,235,8
+2025-04-28,Barbell Squat,Legs,235,8
+2025-05-05,Barbell Squat,Legs,125,10
+2025-05-05,Barbell Squat,Legs,175,5
+2025-05-05,Barbell Squat,Legs,250,6
+2025-05-05,Barbell Squat,Legs,250,6
+2025-05-05,Barbell Squat,Legs,250,6
+2025-05-12,Barbell Squat,Legs,130,10
+2025-05-12,Barbell Squat,Legs,180,5
+2025-05-12,Barbell Squat,Legs,255,5
+2025-05-12,Barbell Squat,Legs,255,5
+2025-05-12,Barbell Squat,Legs,255,5
+2025-05-19,Barbell Squat,Legs,140,10
+2025-05-19,Barbell Squat,Legs,190,5
+2025-05-19,Barbell Squat,Legs,275,3
+2025-05-19,Barbell Squat,Legs,275,3
+2025-05-19,Barbell Squat,Legs,275,3
+2025-05-26,Barbell Squat,Legs,130,10
+2025-05-26,Barbell Squat,Legs,185,5
+2025-05-26,Barbell Squat,Legs,265,5
+2025-05-26,Barbell Squat,Legs,265,5
+2025-05-26,Barbell Squat,Legs,265,5
+2025-06-02,Barbell Squat,Legs,140,10
+2025-06-02,Barbell Squat,Legs,190,5
+2025-06-02,Barbell Squat,Legs,275,3
+2025-06-02,Barbell Squat,Legs,275,3
+2025-06-02,Barbell Squat,Legs,275,3
+2025-06-09,Barbell Squat,Legs,130,10
+2025-06-09,Barbell Squat,Legs,180,5
+2025-06-09,Barbell Squat,Legs,255,6
+2025-06-09,Barbell Squat,Legs,255,6
+2025-06-09,Barbell Squat,Legs,255,6
+2025-06-16,Barbell Squat,Legs,120,10
+2025-06-16,Barbell Squat,Legs,170,5
+2025-06-16,Barbell Squat,Legs,240,8
+2025-06-16,Barbell Squat,Legs,240,8
+2025-06-16,Barbell Squat,Legs,240,8
+2025-06-30,Barbell Squat,Legs,130,10
+2025-06-30,Barbell Squat,Legs,180,5
+2025-06-30,Barbell Squat,Legs,255,6
+2025-06-30,Barbell Squat,Legs,255,6
+2025-06-30,Barbell Squat,Legs,255,6
+2025-07-07,Barbell Squat,Legs,140,10
+2025-07-07,Barbell Squat,Legs,195,5
+2025-07-07,Barbell Squat,Legs,280,3
+2025-07-07,Barbell Squat,Legs,280,3
+2025-07-07,Barbell Squat,Legs,280,3
+2025-08-04,Barbell Squat,Legs,130,10
+2025-08-04,Barbell Squat,Legs,180,5
+2025-08-04,Barbell Squat,Legs,260,6
+2025-08-04,Barbell Squat,Legs,260,6
+2025-08-04,Barbell Squat,Legs,260,6
+2025-08-11,Barbell Squat,Legs,130,10
+2025-08-11,Barbell Squat,Legs,185,5
+2025-08-11,Barbell Squat,Legs,265,6
+2025-08-11,Barbell Squat,Legs,265,6
+2025-08-11,Barbell Squat,Legs,265,6
+2025-08-18,Barbell Squat,Legs,130,10
+2025-08-18,Barbell Squat,Legs,185,5
+2025-08-18,Barbell Squat,Legs,265,6
+2025-08-18,Barbell Squat,Legs,265,6
+2025-08-18,Barbell Squat,Legs,265,6
+2025-09-01,Barbell Squat,Legs,130,10
+2025-09-01,Barbell Squat,Legs,185,5
+2025-09-01,Barbell Squat,Legs,265,5
+2025-09-01,Barbell Squat,Legs,265,5
+2025-09-01,Barbell Squat,Legs,265,5
+2025-09-08,Barbell Squat,Legs,130,10
+2025-09-08,Barbell Squat,Legs,180,5
+2025-09-08,Barbell Squat,Legs,260,6
+2025-09-08,Barbell Squat,Legs,260,6
+2025-09-08,Barbell Squat,Legs,260,6
+2025-09-15,Barbell Squat,Legs,130,10
+2025-09-15,Barbell Squat,Legs,180,5
+2025-09-15,Barbell Squat,Legs,260,6
+2025-09-15,Barbell Squat,Legs,260,6
+2025-09-15,Barbell Squat,Legs,260,6
+2025-09-22,Barbell Squat,Legs,130,10
+2025-09-22,Barbell Squat,Legs,180,5
+2025-09-22,Barbell Squat,Legs,255,8
+2025-09-22,Barbell Squat,Legs,255,8
+2025-09-22,Barbell Squat,Legs,255,8
+2025-09-29,Barbell Squat,Legs,130,10
+2025-09-29,Barbell Squat,Legs,180,5
+2025-09-29,Barbell Squat,Legs,255,8
+2025-09-29,Barbell Squat,Legs,255,8
+2025-09-29,Barbell Squat,Legs,255,8
+2025-10-06,Barbell Squat,Legs,145,10
+2025-10-06,Barbell Squat,Legs,205,5
+2025-10-06,Barbell Squat,Legs,290,3
+2025-10-06,Barbell Squat,Legs,290,3
+2025-10-06,Barbell Squat,Legs,290,3
+2025-10-13,Barbell Squat,Legs,135,10
+2025-10-13,Barbell Squat,Legs,190,5
+2025-10-13,Barbell Squat,Legs,270,6
+2025-10-13,Barbell Squat,Legs,270,6
+2025-10-13,Barbell Squat,Legs,270,6
+2025-10-20,Barbell Squat,Legs,140,10
+2025-10-20,Barbell Squat,Legs,190,5
+2025-10-20,Barbell Squat,Legs,275,5
+2025-10-20,Barbell Squat,Legs,275,5
+2025-10-20,Barbell Squat,Legs,275,5
+2025-10-27,Barbell Squat,Legs,135,10
+2025-10-27,Barbell Squat,Legs,190,5
+2025-10-27,Barbell Squat,Legs,270,6
+2025-10-27,Barbell Squat,Legs,270,6
+2025-10-27,Barbell Squat,Legs,270,6
+2025-11-03,Barbell Squat,Legs,150,10
+2025-11-03,Barbell Squat,Legs,205,5
+2025-11-03,Barbell Squat,Legs,295,3
+2025-11-03,Barbell Squat,Legs,295,3
+2025-11-03,Barbell Squat,Legs,295,3
+2025-11-10,Barbell Squat,Legs,140,10
+2025-11-10,Barbell Squat,Legs,190,5
+2025-11-10,Barbell Squat,Legs,275,6
+2025-11-10,Barbell Squat,Legs,275,6
+2025-11-10,Barbell Squat,Legs,275,6
+2025-12-08,Barbell Squat,Legs,135,10
+2025-12-08,Barbell Squat,Legs,190,5
+2025-12-08,Barbell Squat,Legs,270,6
+2025-12-08,Barbell Squat,Legs,270,6
+2025-12-08,Barbell Squat,Legs,270,6
+2025-12-15,Barbell Squat,Legs,140,10
+2025-12-15,Barbell Squat,Legs,190,5
+2025-12-15,Barbell Squat,Legs,275,6
+2025-12-15,Barbell Squat,Legs,275,6
+2025-12-15,Barbell Squat,Legs,275,6
+2025-12-22,Barbell Squat,Legs,130,10
+2025-12-22,Barbell Squat,Legs,180,5
+2025-12-22,Barbell Squat,Legs,255,8
+2025-12-22,Barbell Squat,Legs,255,8
+2025-12-22,Barbell Squat,Legs,255,8
+2026-01-05,Barbell Squat,Legs,135,10
+2026-01-05,Barbell Squat,Legs,190,5
+2026-01-05,Barbell Squat,Legs,270,6
+2026-01-05,Barbell Squat,Legs,270,6
+2026-01-05,Barbell Squat,Legs,270,6
+2026-01-12,Barbell Squat,Legs,140,10
+2026-01-12,Barbell Squat,Legs,190,5
+2026-01-12,Barbell Squat,Legs,275,6
+2026-01-12,Barbell Squat,Legs,275,6
+2026-01-12,Barbell Squat,Legs,275,6
+2026-01-19,Barbell Squat,Legs,135,10
+2026-01-19,Barbell Squat,Legs,190,5
+2026-01-19,Barbell Squat,Legs,270,6
+2026-01-19,Barbell Squat,Legs,270,6
+2026-01-19,Barbell Squat,Legs,270,6
+2026-01-26,Barbell Squat,Legs,130,10
+2026-01-26,Barbell Squat,Legs,180,5
+2026-01-26,Barbell Squat,Legs,260,8
+2026-01-26,Barbell Squat,Legs,260,8
+2026-01-26,Barbell Squat,Legs,260,8
+2026-02-09,Barbell Squat,Legs,140,10
+2026-02-09,Barbell Squat,Legs,200,5
+2026-02-09,Barbell Squat,Legs,285,5
+2026-02-09,Barbell Squat,Legs,285,5
+2026-02-09,Barbell Squat,Legs,285,5
+2026-02-16,Barbell Squat,Legs,140,10
+2026-02-16,Barbell Squat,Legs,190,5
+2026-02-16,Barbell Squat,Legs,275,6
+2026-02-16,Barbell Squat,Legs,275,6
+2026-02-16,Barbell Squat,Legs,275,6
+2026-02-23,Barbell Squat,Legs,130,10
+2026-02-23,Barbell Squat,Legs,180,5
+2026-02-23,Barbell Squat,Legs,260,8
+2026-02-23,Barbell Squat,Legs,260,8
+2026-02-23,Barbell Squat,Legs,260,8
+2026-03-02,Barbell Squat,Legs,140,10
+2026-03-02,Barbell Squat,Legs,190,5
+2026-03-02,Barbell Squat,Legs,275,6
+2026-03-02,Barbell Squat,Legs,275,6
+2026-03-02,Barbell Squat,Legs,275,6
+2026-03-09,Barbell Squat,Legs,140,10
+2026-03-09,Barbell Squat,Legs,200,5
+2026-03-09,Barbell Squat,Legs,285,5
+2026-03-09,Barbell Squat,Legs,285,5
+2026-03-09,Barbell Squat,Legs,285,5
+2026-03-16,Barbell Squat,Legs,145,10
+2026-03-16,Barbell Squat,Legs,205,5
+2026-03-16,Barbell Squat,Legs,290,5
+2026-03-16,Barbell Squat,Legs,290,5
+2026-03-16,Barbell Squat,Legs,290,5
+2026-04-13,Barbell Squat,Legs,130,10
+2026-04-13,Barbell Squat,Legs,185,5
+2026-04-13,Barbell Squat,Legs,265,8
+2026-04-13,Barbell Squat,Legs,265,8
+2026-04-13,Barbell Squat,Legs,265,8
+2026-04-20,Barbell Squat,Legs,150,10
+2026-04-20,Barbell Squat,Legs,215,5
+2026-04-20,Barbell Squat,Legs,305,3
+2026-04-20,Barbell Squat,Legs,305,3
+2026-04-20,Barbell Squat,Legs,305,3
+2026-04-27,Barbell Squat,Legs,140,10
+2026-04-27,Barbell Squat,Legs,200,5
+2026-04-27,Barbell Squat,Legs,285,5
+2026-04-27,Barbell Squat,Legs,285,5
+2026-04-27,Barbell Squat,Legs,285,5
+2026-05-04,Barbell Squat,Legs,150,10
+2026-05-04,Barbell Squat,Legs,215,5
+2026-05-04,Barbell Squat,Legs,305,3
+2026-05-04,Barbell Squat,Legs,305,3
+2026-05-04,Barbell Squat,Legs,305,3
+2026-05-11,Barbell Squat,Legs,140,10
+2026-05-11,Barbell Squat,Legs,200,5
+2026-05-11,Barbell Squat,Legs,285,5
+2026-05-11,Barbell Squat,Legs,285,5
+2026-05-11,Barbell Squat,Legs,285,5
+2026-05-18,Barbell Squat,Legs,140,10
+2026-05-18,Barbell Squat,Legs,195,5
+2026-05-18,Barbell Squat,Legs,280,6
+2026-05-18,Barbell Squat,Legs,280,6
+2026-05-18,Barbell Squat,Legs,280,6
+2026-05-25,Barbell Squat,Legs,140,10
+2026-05-25,Barbell Squat,Legs,195,5
+2026-05-25,Barbell Squat,Legs,280,6
+2026-05-25,Barbell Squat,Legs,280,6
+2026-05-25,Barbell Squat,Legs,280,6
+2026-06-01,Barbell Squat,Legs,130,10
+2026-06-01,Barbell Squat,Legs,185,5
+2026-06-01,Barbell Squat,Legs,265,8
+2026-06-01,Barbell Squat,Legs,265,8
+2026-06-01,Barbell Squat,Legs,265,8
+2026-06-08,Barbell Squat,Legs,130,10
+2026-06-08,Barbell Squat,Legs,185,5
+2026-06-08,Barbell Squat,Legs,265,8
+2026-06-08,Barbell Squat,Legs,265,8
+2026-06-08,Barbell Squat,Legs,265,8
+2026-06-15,Barbell Squat,Legs,150,10
+2026-06-15,Barbell Squat,Legs,205,5
+2026-06-15,Barbell Squat,Legs,295,5
+2026-06-15,Barbell Squat,Legs,295,5
+2026-06-15,Barbell Squat,Legs,295,5
+2026-07-06,Barbell Squat,Legs,140,10
+2026-07-06,Barbell Squat,Legs,200,5
+2026-07-06,Barbell Squat,Legs,285,6
+2026-07-06,Barbell Squat,Legs,285,6
+2026-07-06,Barbell Squat,Legs,285,6
+2026-07-13,Barbell Squat,Legs,155,10
+2026-07-13,Barbell Squat,Legs,215,5
+2026-07-13,Barbell Squat,Legs,310,3
+2026-07-13,Barbell Squat,Legs,310,3
+2026-07-13,Barbell Squat,Legs,310,3
+2026-07-20,Barbell Squat,Legs,155,10
+2026-07-20,Barbell Squat,Legs,215,5
+2026-07-20,Barbell Squat,Legs,310,3
+2026-07-20,Barbell Squat,Legs,310,3
+2026-07-20,Barbell Squat,Legs,310,3
+2026-07-27,Barbell Squat,Legs,145,10
+2026-07-27,Barbell Squat,Legs,205,5
+2026-07-27,Barbell Squat,Legs,290,5
+2026-07-27,Barbell Squat,Legs,290,5
+2026-07-27,Barbell Squat,Legs,290,5
+2026-08-03,Barbell Squat,Legs,160,10
+2026-08-03,Barbell Squat,Legs,220,5
+2026-08-03,Barbell Squat,Legs,315,3
+2026-08-03,Barbell Squat,Legs,315,3
+2026-08-03,Barbell Squat,Legs,315,3
+2026-08-31,Barbell Squat,Legs,145,10
+2026-08-31,Barbell Squat,Legs,205,5
+2026-08-31,Barbell Squat,Legs,290,5
+2026-08-31,Barbell Squat,Legs,290,5
+2026-08-31,Barbell Squat,Legs,290,5
+2025-01-21,Flat Barbell Bench Press,Chest,80,10
+2025-01-21,Flat Barbell Bench Press,Chest,110,5
+2025-01-21,Flat Barbell Bench Press,Chest,160,8
+2025-01-21,Flat Barbell Bench Press,Chest,160,8
+2025-01-21,Flat Barbell Bench Press,Chest,160,8
+2025-02-25,Flat Barbell Bench Press,Chest,90,10
+2025-02-25,Flat Barbell Bench Press,Chest,125,5
+2025-02-25,Flat Barbell Bench Press,Chest,180,8
+2025-02-25,Flat Barbell Bench Press,Chest,180,8
+2025-02-25,Flat Barbell Bench Press,Chest,180,8
+2025-03-04,Flat Barbell Bench Press,Chest,100,10
+2025-03-04,Flat Barbell Bench Press,Chest,140,5
+2025-03-04,Flat Barbell Bench Press,Chest,200,5
+2025-03-04,Flat Barbell Bench Press,Chest,200,5
+2025-03-04,Flat Barbell Bench Press,Chest,200,5
+2025-03-11,Flat Barbell Bench Press,Chest,110,10
+2025-03-11,Flat Barbell Bench Press,Chest,155,5
+2025-03-11,Flat Barbell Bench Press,Chest,220,3
+2025-03-11,Flat Barbell Bench Press,Chest,220,3
+2025-03-11,Flat Barbell Bench Press,Chest,220,3
+2025-03-18,Flat Barbell Bench Press,Chest,110,10
+2025-03-18,Flat Barbell Bench Press,Chest,150,5
+2025-03-18,Flat Barbell Bench Press,Chest,215,5
+2025-03-18,Flat Barbell Bench Press,Chest,215,5
+2025-03-18,Flat Barbell Bench Press,Chest,215,5
+2025-03-25,Flat Barbell Bench Press,Chest,100,10
+2025-03-25,Flat Barbell Bench Press,Chest,140,5
+2025-03-25,Flat Barbell Bench Press,Chest,200,8
+2025-03-25,Flat Barbell Bench Press,Chest,200,8
+2025-03-25,Flat Barbell Bench Press,Chest,200,8
+2025-04-15,Flat Barbell Bench Press,Chest,100,10
+2025-04-15,Flat Barbell Bench Press,Chest,145,5
+2025-04-15,Flat Barbell Bench Press,Chest,205,8
+2025-04-15,Flat Barbell Bench Press,Chest,205,8
+2025-04-15,Flat Barbell Bench Press,Chest,205,8
+2025-05-06,Flat Barbell Bench Press,Chest,120,10
+2025-05-06,Flat Barbell Bench Press,Chest,165,5
+2025-05-06,Flat Barbell Bench Press,Chest,235,3
+2025-05-06,Flat Barbell Bench Press,Chest,235,3
+2025-05-06,Flat Barbell Bench Press,Chest,235,3
+2025-05-13,Flat Barbell Bench Press,Chest,120,10
+2025-05-13,Flat Barbell Bench Press,Chest,170,5
+2025-05-13,Flat Barbell Bench Press,Chest,240,3
+2025-05-13,Flat Barbell Bench Press,Chest,240,3
+2025-05-13,Flat Barbell Bench Press,Chest,240,3
+2025-05-27,Flat Barbell Bench Press,Chest,105,10
+2025-05-27,Flat Barbell Bench Press,Chest,145,5
+2025-05-27,Flat Barbell Bench Press,Chest,210,8
+2025-05-27,Flat Barbell Bench Press,Chest,210,8
+2025-05-27,Flat Barbell Bench Press,Chest,210,8
+2025-06-03,Flat Barbell Bench Press,Chest,110,10
+2025-06-03,Flat Barbell Bench Press,Chest,160,5
+2025-06-03,Flat Barbell Bench Press,Chest,225,6
+2025-06-03,Flat Barbell Bench Press,Chest,225,6
+2025-06-03,Flat Barbell Bench Press,Chest,225,6
+2025-06-10,Flat Barbell Bench Press,Chest,115,10
+2025-06-10,Flat Barbell Bench Press,Chest,160,5
+2025-06-10,Flat Barbell Bench Press,Chest,230,6
+2025-06-10,Flat Barbell Bench Press,Chest,230,6
+2025-06-10,Flat Barbell Bench Press,Chest,230,6
+2025-06-17,Flat Barbell Bench Press,Chest,115,10
+2025-06-17,Flat Barbell Bench Press,Chest,160,5
+2025-06-17,Flat Barbell Bench Press,Chest,230,6
+2025-06-17,Flat Barbell Bench Press,Chest,230,6
+2025-06-17,Flat Barbell Bench Press,Chest,230,6
+2025-06-24,Flat Barbell Bench Press,Chest,125,10
+2025-06-24,Flat Barbell Bench Press,Chest,175,5
+2025-06-24,Flat Barbell Bench Press,Chest,250,3
+2025-06-24,Flat Barbell Bench Press,Chest,250,3
+2025-06-24,Flat Barbell Bench Press,Chest,250,3
+2025-07-01,Flat Barbell Bench Press,Chest,130,10
+2025-07-01,Flat Barbell Bench Press,Chest,180,5
+2025-07-01,Flat Barbell Bench Press,Chest,255,3
+2025-07-01,Flat Barbell Bench Press,Chest,255,3
+2025-07-01,Flat Barbell Bench Press,Chest,255,3
+2025-07-08,Flat Barbell Bench Press,Chest,110,10
+2025-07-08,Flat Barbell Bench Press,Chest,155,5
+2025-07-08,Flat Barbell Bench Press,Chest,220,8
+2025-07-08,Flat Barbell Bench Press,Chest,220,8
+2025-07-08,Flat Barbell Bench Press,Chest,220,8
+2025-07-15,Flat Barbell Bench Press,Chest,110,10
+2025-07-15,Flat Barbell Bench Press,Chest,160,5
+2025-07-15,Flat Barbell Bench Press,Chest,225,8
+2025-07-15,Flat Barbell Bench Press,Chest,225,8
+2025-07-15,Flat Barbell Bench Press,Chest,225,8
+2025-07-22,Flat Barbell Bench Press,Chest,110,10
+2025-07-22,Flat Barbell Bench Press,Chest,160,5
+2025-07-22,Flat Barbell Bench Press,Chest,225,8
+2025-07-22,Flat Barbell Bench Press,Chest,225,8
+2025-07-22,Flat Barbell Bench Press,Chest,225,8
+2025-08-19,Flat Barbell Bench Press,Chest,115,10
+2025-08-19,Flat Barbell Bench Press,Chest,160,5
+2025-08-19,Flat Barbell Bench Press,Chest,230,8
+2025-08-19,Flat Barbell Bench Press,Chest,230,8
+2025-08-19,Flat Barbell Bench Press,Chest,230,8
+2025-08-26,Flat Barbell Bench Press,Chest,130,10
+2025-08-26,Flat Barbell Bench Press,Chest,180,5
+2025-08-26,Flat Barbell Bench Press,Chest,260,3
+2025-08-26,Flat Barbell Bench Press,Chest,260,3
+2025-08-26,Flat Barbell Bench Press,Chest,260,3
+2025-09-02,Flat Barbell Bench Press,Chest,130,10
+2025-09-02,Flat Barbell Bench Press,Chest,185,5
+2025-09-02,Flat Barbell Bench Press,Chest,265,3
+2025-09-02,Flat Barbell Bench Press,Chest,265,3
+2025-09-02,Flat Barbell Bench Press,Chest,265,3
+2025-09-09,Flat Barbell Bench Press,Chest,125,10
+2025-09-09,Flat Barbell Bench Press,Chest,175,5
+2025-09-09,Flat Barbell Bench Press,Chest,250,5
+2025-09-09,Flat Barbell Bench Press,Chest,250,5
+2025-09-09,Flat Barbell Bench Press,Chest,250,5
+2025-09-16,Flat Barbell Bench Press,Chest,120,10
+2025-09-16,Flat Barbell Bench Press,Chest,170,5
+2025-09-16,Flat Barbell Bench Press,Chest,245,6
+2025-09-16,Flat Barbell Bench Press,Chest,245,6
+2025-09-16,Flat Barbell Bench Press,Chest,245,6
+2025-09-23,Flat Barbell Bench Press,Chest,120,10
+2025-09-23,Flat Barbell Bench Press,Chest,170,5
+2025-09-23,Flat Barbell Bench Press,Chest,245,6
+2025-09-23,Flat Barbell Bench Press,Chest,245,6
+2025-09-23,Flat Barbell Bench Press,Chest,245,6
+2025-09-30,Flat Barbell Bench Press,Chest,120,10
+2025-09-30,Flat Barbell Bench Press,Chest,165,5
+2025-09-30,Flat Barbell Bench Press,Chest,235,8
+2025-09-30,Flat Barbell Bench Press,Chest,235,8
+2025-09-30,Flat Barbell Bench Press,Chest,235,8
+2025-10-07,Flat Barbell Bench Press,Chest,135,10
+2025-10-07,Flat Barbell Bench Press,Chest,190,5
+2025-10-07,Flat Barbell Bench Press,Chest,270,3
+2025-10-07,Flat Barbell Bench Press,Chest,270,3
+2025-10-07,Flat Barbell Bench Press,Chest,270,3
+2025-10-14,Flat Barbell Bench Press,Chest,120,10
+2025-10-14,Flat Barbell Bench Press,Chest,165,5
+2025-10-14,Flat Barbell Bench Press,Chest,235,8
+2025-10-14,Flat Barbell Bench Press,Chest,235,8
+2025-10-14,Flat Barbell Bench Press,Chest,235,8
+2025-10-21,Flat Barbell Bench Press,Chest,140,10
+2025-10-21,Flat Barbell Bench Press,Chest,190,5
+2025-10-21,Flat Barbell Bench Press,Chest,275,3
+2025-10-21,Flat Barbell Bench Press,Chest,275,3
+2025-10-21,Flat Barbell Bench Press,Chest,275,3
+2025-10-28,Flat Barbell Bench Press,Chest,120,10
+2025-10-28,Flat Barbell Bench Press,Chest,165,5
+2025-10-28,Flat Barbell Bench Press,Chest,235,8
+2025-10-28,Flat Barbell Bench Press,Chest,235,8
+2025-10-28,Flat Barbell Bench Press,Chest,235,8
+2025-11-04,Flat Barbell Bench Press,Chest,135,10
+2025-11-04,Flat Barbell Bench Press,Chest,190,5
+2025-11-04,Flat Barbell Bench Press,Chest,270,3
+2025-11-04,Flat Barbell Bench Press,Chest,270,3
+2025-11-04,Flat Barbell Bench Press,Chest,270,3
+2025-11-18,Flat Barbell Bench Press,Chest,130,10
+2025-11-18,Flat Barbell Bench Press,Chest,180,5
+2025-11-18,Flat Barbell Bench Press,Chest,255,6
+2025-11-18,Flat Barbell Bench Press,Chest,255,6
+2025-11-18,Flat Barbell Bench Press,Chest,255,6
+2025-11-25,Flat Barbell Bench Press,Chest,140,10
+2025-11-25,Flat Barbell Bench Press,Chest,190,5
+2025-11-25,Flat Barbell Bench Press,Chest,275,3
+2025-11-25,Flat Barbell Bench Press,Chest,275,3
+2025-11-25,Flat Barbell Bench Press,Chest,275,3
+2025-12-02,Flat Barbell Bench Press,Chest,130,10
+2025-12-02,Flat Barbell Bench Press,Chest,180,5
+2025-12-02,Flat Barbell Bench Press,Chest,260,5
+2025-12-02,Flat Barbell Bench Press,Chest,260,5
+2025-12-02,Flat Barbell Bench Press,Chest,260,5
+2026-02-03,Flat Barbell Bench Press,Chest,140,10
+2026-02-03,Flat Barbell Bench Press,Chest,190,5
+2026-02-03,Flat Barbell Bench Press,Chest,275,3
+2026-02-03,Flat Barbell Bench Press,Chest,275,3
+2026-02-03,Flat Barbell Bench Press,Chest,275,3
+2026-02-10,Flat Barbell Bench Press,Chest,130,10
+2026-02-10,Flat Barbell Bench Press,Chest,180,5
+2026-02-10,Flat Barbell Bench Press,Chest,260,5
+2026-02-10,Flat Barbell Bench Press,Chest,260,5
+2026-02-10,Flat Barbell Bench Press,Chest,260,5
+2026-02-17,Flat Barbell Bench Press,Chest,120,10
+2026-02-17,Flat Barbell Bench Press,Chest,170,5
+2026-02-17,Flat Barbell Bench Press,Chest,240,8
+2026-02-17,Flat Barbell Bench Press,Chest,240,8
+2026-02-17,Flat Barbell Bench Press,Chest,240,8
+2026-02-24,Flat Barbell Bench Press,Chest,130,10
+2026-02-24,Flat Barbell Bench Press,Chest,180,5
+2026-02-24,Flat Barbell Bench Press,Chest,255,6
+2026-02-24,Flat Barbell Bench Press,Chest,255,6
+2026-02-24,Flat Barbell Bench Press,Chest,255,6
+2026-03-03,Flat Barbell Bench Press,Chest,120,10
+2026-03-03,Flat Barbell Bench Press,Chest,170,5
+2026-03-03,Flat Barbell Bench Press,Chest,245,8
+2026-03-03,Flat Barbell Bench Press,Chest,245,8
+2026-03-03,Flat Barbell Bench Press,Chest,245,8
+2026-03-10,Flat Barbell Bench Press,Chest,120,10
+2026-03-10,Flat Barbell Bench Press,Chest,170,5
+2026-03-10,Flat Barbell Bench Press,Chest,245,8
+2026-03-10,Flat Barbell Bench Press,Chest,245,8
+2026-03-10,Flat Barbell Bench Press,Chest,245,8
+2026-03-17,Flat Barbell Bench Press,Chest,120,10
+2026-03-17,Flat Barbell Bench Press,Chest,170,5
+2026-03-17,Flat Barbell Bench Press,Chest,245,8
+2026-03-17,Flat Barbell Bench Press,Chest,245,8
+2026-03-17,Flat Barbell Bench Press,Chest,245,8
+2026-03-24,Flat Barbell Bench Press,Chest,120,10
+2026-03-24,Flat Barbell Bench Press,Chest,170,5
+2026-03-24,Flat Barbell Bench Press,Chest,245,8
+2026-03-24,Flat Barbell Bench Press,Chest,245,8
+2026-03-24,Flat Barbell Bench Press,Chest,245,8
+2026-03-31,Flat Barbell Bench Press,Chest,130,10
+2026-03-31,Flat Barbell Bench Press,Chest,185,5
+2026-03-31,Flat Barbell Bench Press,Chest,265,5
+2026-03-31,Flat Barbell Bench Press,Chest,265,5
+2026-03-31,Flat Barbell Bench Press,Chest,265,5
+2026-04-07,Flat Barbell Bench Press,Chest,120,10
+2026-04-07,Flat Barbell Bench Press,Chest,170,5
+2026-04-07,Flat Barbell Bench Press,Chest,245,8
+2026-04-07,Flat Barbell Bench Press,Chest,245,8
+2026-04-07,Flat Barbell Bench Press,Chest,245,8
+2026-04-14,Flat Barbell Bench Press,Chest,120,10
+2026-04-14,Flat Barbell Bench Press,Chest,170,5
+2026-04-14,Flat Barbell Bench Press,Chest,245,8
+2026-04-14,Flat Barbell Bench Press,Chest,245,8
+2026-04-14,Flat Barbell Bench Press,Chest,245,8
+2026-04-21,Flat Barbell Bench Press,Chest,135,10
+2026-04-21,Flat Barbell Bench Press,Chest,190,5
+2026-04-21,Flat Barbell Bench Press,Chest,270,5
+2026-04-21,Flat Barbell Bench Press,Chest,270,5
+2026-04-21,Flat Barbell Bench Press,Chest,270,5
+2026-04-28,Flat Barbell Bench Press,Chest,130,10
+2026-04-28,Flat Barbell Bench Press,Chest,180,5
+2026-04-28,Flat Barbell Bench Press,Chest,260,6
+2026-04-28,Flat Barbell Bench Press,Chest,260,6
+2026-04-28,Flat Barbell Bench Press,Chest,260,6
+2026-05-05,Flat Barbell Bench Press,Chest,130,10
+2026-05-05,Flat Barbell Bench Press,Chest,185,5
+2026-05-05,Flat Barbell Bench Press,Chest,265,6
+2026-05-05,Flat Barbell Bench Press,Chest,265,6
+2026-05-05,Flat Barbell Bench Press,Chest,265,6
+2026-05-12,Flat Barbell Bench Press,Chest,130,10
+2026-05-12,Flat Barbell Bench Press,Chest,185,5
+2026-05-12,Flat Barbell Bench Press,Chest,265,6
+2026-05-12,Flat Barbell Bench Press,Chest,265,6
+2026-05-12,Flat Barbell Bench Press,Chest,265,6
+2026-05-19,Flat Barbell Bench Press,Chest,130,10
+2026-05-19,Flat Barbell Bench Press,Chest,180,5
+2026-05-19,Flat Barbell Bench Press,Chest,260,6
+2026-05-19,Flat Barbell Bench Press,Chest,260,6
+2026-05-19,Flat Barbell Bench Press,Chest,260,6
+2026-05-26,Flat Barbell Bench Press,Chest,135,10
+2026-05-26,Flat Barbell Bench Press,Chest,190,5
+2026-05-26,Flat Barbell Bench Press,Chest,270,5
+2026-05-26,Flat Barbell Bench Press,Chest,270,5
+2026-05-26,Flat Barbell Bench Press,Chest,270,5
+2026-06-02,Flat Barbell Bench Press,Chest,120,10
+2026-06-02,Flat Barbell Bench Press,Chest,170,5
+2026-06-02,Flat Barbell Bench Press,Chest,245,8
+2026-06-02,Flat Barbell Bench Press,Chest,245,8
+2026-06-02,Flat Barbell Bench Press,Chest,245,8
+2026-06-09,Flat Barbell Bench Press,Chest,120,10
+2026-06-09,Flat Barbell Bench Press,Chest,170,5
+2026-06-09,Flat Barbell Bench Press,Chest,245,8
+2026-06-09,Flat Barbell Bench Press,Chest,245,8
+2026-06-09,Flat Barbell Bench Press,Chest,245,8
+2026-06-16,Flat Barbell Bench Press,Chest,140,10
+2026-06-16,Flat Barbell Bench Press,Chest,200,5
+2026-06-16,Flat Barbell Bench Press,Chest,285,3
+2026-06-16,Flat Barbell Bench Press,Chest,285,3
+2026-06-16,Flat Barbell Bench Press,Chest,285,3
+2026-06-23,Flat Barbell Bench Press,Chest,125,10
+2026-06-23,Flat Barbell Bench Press,Chest,175,5
+2026-06-23,Flat Barbell Bench Press,Chest,250,8
+2026-06-23,Flat Barbell Bench Press,Chest,250,8
+2026-06-23,Flat Barbell Bench Press,Chest,250,8
+2026-06-30,Flat Barbell Bench Press,Chest,145,10
+2026-06-30,Flat Barbell Bench Press,Chest,205,5
+2026-06-30,Flat Barbell Bench Press,Chest,290,3
+2026-06-30,Flat Barbell Bench Press,Chest,290,3
+2026-06-30,Flat Barbell Bench Press,Chest,290,3
+2026-07-07,Flat Barbell Bench Press,Chest,135,10
+2026-07-07,Flat Barbell Bench Press,Chest,190,5
+2026-07-07,Flat Barbell Bench Press,Chest,270,5
+2026-07-07,Flat Barbell Bench Press,Chest,270,5
+2026-07-07,Flat Barbell Bench Press,Chest,270,5
+2025-01-23,Deadlift,Back,130,10
+2025-01-23,Deadlift,Back,185,5
+2025-01-23,Deadlift,Back,265,3
+2025-01-23,Deadlift,Back,265,3
+2025-01-23,Deadlift,Back,265,3
+2025-01-30,Deadlift,Back,130,10
+2025-01-30,Deadlift,Back,185,5
+2025-01-30,Deadlift,Back,265,5
+2025-01-30,Deadlift,Back,265,5
+2025-01-30,Deadlift,Back,265,5
+2025-02-06,Deadlift,Back,140,10
+2025-02-06,Deadlift,Back,190,5
+2025-02-06,Deadlift,Back,275,5
+2025-02-06,Deadlift,Back,275,5
+2025-02-06,Deadlift,Back,275,5
+2025-02-13,Deadlift,Back,150,10
+2025-02-13,Deadlift,Back,210,5
+2025-02-13,Deadlift,Back,300,3
+2025-02-13,Deadlift,Back,300,3
+2025-02-13,Deadlift,Back,300,3
+2025-02-20,Deadlift,Back,150,10
+2025-02-20,Deadlift,Back,210,5
+2025-02-20,Deadlift,Back,300,3
+2025-02-20,Deadlift,Back,300,3
+2025-02-20,Deadlift,Back,300,3
+2025-02-27,Deadlift,Back,150,10
+2025-02-27,Deadlift,Back,215,5
+2025-02-27,Deadlift,Back,305,3
+2025-02-27,Deadlift,Back,305,3
+2025-02-27,Deadlift,Back,305,3
+2025-03-20,Deadlift,Back,140,10
+2025-03-20,Deadlift,Back,195,5
+2025-03-20,Deadlift,Back,280,6
+2025-03-20,Deadlift,Back,280,6
+2025-03-20,Deadlift,Back,280,6
+2025-03-27,Deadlift,Back,145,10
+2025-03-27,Deadlift,Back,205,5
+2025-03-27,Deadlift,Back,290,6
+2025-03-27,Deadlift,Back,290,6
+2025-03-27,Deadlift,Back,290,6
+2025-04-17,Deadlift,Back,160,10
+2025-04-17,Deadlift,Back,220,5
+2025-04-17,Deadlift,Back,315,3
+2025-04-17,Deadlift,Back,315,3
+2025-04-17,Deadlift,Back,315,3
+2025-04-24,Deadlift,Back,140,10
+2025-04-24,Deadlift,Back,190,5
+2025-04-24,Deadlift,Back,275,8
+2025-04-24,Deadlift,Back,275,8
+2025-04-24,Deadlift,Back,275,8
+2025-05-01,Deadlift,Back,160,10
+2025-05-01,Deadlift,Back,225,5
+2025-05-01,Deadlift,Back,320,3
+2025-05-01,Deadlift,Back,320,3
+2025-05-01,Deadlift,Back,320,3
+2025-05-08,Deadlift,Back,140,10
+2025-05-08,Deadlift,Back,190,5
+2025-05-08,Deadlift,Back,275,8
+2025-05-08,Deadlift,Back,275,8
+2025-05-08,Deadlift,Back,275,8
+2025-06-05,Deadlift,Back,150,10
+2025-06-05,Deadlift,Back,205,5
+2025-06-05,Deadlift,Back,295,6
+2025-06-05,Deadlift,Back,295,6
+2025-06-05,Deadlift,Back,295,6
+2025-06-12,Deadlift,Back,140,10
+2025-06-12,Deadlift,Back,195,5
+2025-06-12,Deadlift,Back,280,8
+2025-06-12,Deadlift,Back,280,8
+2025-06-12,Deadlift,Back,280,8
+2025-06-19,Deadlift,Back,150,10
+2025-06-19,Deadlift,Back,210,5
+2025-06-19,Deadlift,Back,300,6
+2025-06-19,Deadlift,Back,300,6
+2025-06-19,Deadlift,Back,300,6
+2025-07-10,Deadlift,Back,165,10
+2025-07-10,Deadlift,Back,230,5
+2025-07-10,Deadlift,Back,330,3
+2025-07-10,Deadlift,Back,330,3
+2025-07-10,Deadlift,Back,330,3
+2025-07-17,Deadlift,Back,165,10
+2025-07-17,Deadlift,Back,230,5
+2025-07-17,Deadlift,Back,330,3
+2025-07-17,Deadlift,Back,330,3
+2025-07-17,Deadlift,Back,330,3
+2025-07-24,Deadlift,Back,160,10
+2025-07-24,Deadlift,Back,220,5
+2025-07-24,Deadlift,Back,315,5
+2025-07-24,Deadlift,Back,315,5
+2025-07-24,Deadlift,Back,315,5
+2025-07-31,Deadlift,Back,160,10
+2025-07-31,Deadlift,Back,220,5
+2025-07-31,Deadlift,Back,315,5
+2025-07-31,Deadlift,Back,315,5
+2025-07-31,Deadlift,Back,315,5
+2025-08-07,Deadlift,Back,150,10
+2025-08-07,Deadlift,Back,205,5
+2025-08-07,Deadlift,Back,295,8
+2025-08-07,Deadlift,Back,295,8
+2025-08-07,Deadlift,Back,295,8
+2025-08-14,Deadlift,Back,160,10
+2025-08-14,Deadlift,Back,225,5
+2025-08-14,Deadlift,Back,320,5
+2025-08-14,Deadlift,Back,320,5
+2025-08-14,Deadlift,Back,320,5
+2025-08-21,Deadlift,Back,150,10
+2025-08-21,Deadlift,Back,205,5
+2025-08-21,Deadlift,Back,295,8
+2025-08-21,Deadlift,Back,295,8
+2025-08-21,Deadlift,Back,295,8
+2025-08-28,Deadlift,Back,150,10
+2025-08-28,Deadlift,Back,205,5
+2025-08-28,Deadlift,Back,295,8
+2025-08-28,Deadlift,Back,295,8
+2025-08-28,Deadlift,Back,295,8
+2025-09-04,Deadlift,Back,170,10
+2025-09-04,Deadlift,Back,240,5
+2025-09-04,Deadlift,Back,340,3
+2025-09-04,Deadlift,Back,340,3
+2025-09-04,Deadlift,Back,340,3
+2025-09-18,Deadlift,Back,150,10
+2025-09-18,Deadlift,Back,205,5
+2025-09-18,Deadlift,Back,295,8
+2025-09-18,Deadlift,Back,295,8
+2025-09-18,Deadlift,Back,295,8
+2025-09-25,Deadlift,Back,150,10
+2025-09-25,Deadlift,Back,205,5
+2025-09-25,Deadlift,Back,295,8
+2025-09-25,Deadlift,Back,295,8
+2025-09-25,Deadlift,Back,295,8
+2025-10-30,Deadlift,Back,160,10
+2025-10-30,Deadlift,Back,220,5
+2025-10-30,Deadlift,Back,315,6
+2025-10-30,Deadlift,Back,315,6
+2025-10-30,Deadlift,Back,315,6
+2025-11-06,Deadlift,Back,150,10
+2025-11-06,Deadlift,Back,210,5
+2025-11-06,Deadlift,Back,300,8
+2025-11-06,Deadlift,Back,300,8
+2025-11-06,Deadlift,Back,300,8
+2025-11-13,Deadlift,Back,160,10
+2025-11-13,Deadlift,Back,220,5
+2025-11-13,Deadlift,Back,315,6
+2025-11-13,Deadlift,Back,315,6
+2025-11-13,Deadlift,Back,315,6
+2025-11-20,Deadlift,Back,165,10
+2025-11-20,Deadlift,Back,230,5
+2025-11-20,Deadlift,Back,330,5
+2025-11-20,Deadlift,Back,330,5
+2025-11-20,Deadlift,Back,330,5
+2025-11-27,Deadlift,Back,170,10
+2025-11-27,Deadlift,Back,240,5
+2025-11-27,Deadlift,Back,340,3
+2025-11-27,Deadlift,Back,340,3
+2025-11-27,Deadlift,Back,340,3
+2025-12-04,Deadlift,Back,175,10
+2025-12-04,Deadlift,Back,245,5
+2025-12-04,Deadlift,Back,350,3
+2025-12-04,Deadlift,Back,350,3
+2025-12-04,Deadlift,Back,350,3
+2025-12-11,Deadlift,Back,150,10
+2025-12-11,Deadlift,Back,210,5
+2025-12-11,Deadlift,Back,300,8
+2025-12-11,Deadlift,Back,300,8
+2025-12-11,Deadlift,Back,300,8
+2025-12-18,Deadlift,Back,160,10
+2025-12-18,Deadlift,Back,225,5
+2025-12-18,Deadlift,Back,325,5
+2025-12-18,Deadlift,Back,325,5
+2025-12-18,Deadlift,Back,325,5
+2025-12-25,Deadlift,Back,150,10
+2025-12-25,Deadlift,Back,210,5
+2025-12-25,Deadlift,Back,300,8
+2025-12-25,Deadlift,Back,300,8
+2025-12-25,Deadlift,Back,300,8
+2026-01-01,Deadlift,Back,165,10
+2026-01-01,Deadlift,Back,230,5
+2026-01-01,Deadlift,Back,330,5
+2026-01-01,Deadlift,Back,330,5
+2026-01-01,Deadlift,Back,330,5
+2026-01-08,Deadlift,Back,160,10
+2026-01-08,Deadlift,Back,225,5
+2026-01-08,Deadlift,Back,320,6
+2026-01-08,Deadlift,Back,320,6
+2026-01-08,Deadlift,Back,320,6
+2026-01-15,Deadlift,Back,150,10
+2026-01-15,Deadlift,Back,210,5
+2026-01-15,Deadlift,Back,300,8
+2026-01-15,Deadlift,Back,300,8
+2026-01-15,Deadlift,Back,300,8
+2026-01-22,Deadlift,Back,150,10
+2026-01-22,Deadlift,Back,215,5
+2026-01-22,Deadlift,Back,305,8
+2026-01-22,Deadlift,Back,305,8
+2026-01-22,Deadlift,Back,305,8
+2026-01-29,Deadlift,Back,160,10
+2026-01-29,Deadlift,Back,225,5
+2026-01-29,Deadlift,Back,325,6
+2026-01-29,Deadlift,Back,325,6
+2026-01-29,Deadlift,Back,325,6
+2026-02-05,Deadlift,Back,160,10
+2026-02-05,Deadlift,Back,225,5
+2026-02-05,Deadlift,Back,325,6
+2026-02-05,Deadlift,Back,325,6
+2026-02-05,Deadlift,Back,325,6
+2026-02-12,Deadlift,Back,175,10
+2026-02-12,Deadlift,Back,245,5
+2026-02-12,Deadlift,Back,350,3
+2026-02-12,Deadlift,Back,350,3
+2026-02-12,Deadlift,Back,350,3
+2026-02-19,Deadlift,Back,175,10
+2026-02-19,Deadlift,Back,245,5
+2026-02-19,Deadlift,Back,350,3
+2026-02-19,Deadlift,Back,350,3
+2026-02-19,Deadlift,Back,350,3
+2026-03-19,Deadlift,Back,150,10
+2026-03-19,Deadlift,Back,215,5
+2026-03-19,Deadlift,Back,305,8
+2026-03-19,Deadlift,Back,305,8
+2026-03-19,Deadlift,Back,305,8
+2026-03-26,Deadlift,Back,170,10
+2026-03-26,Deadlift,Back,235,5
+2026-03-26,Deadlift,Back,335,5
+2026-03-26,Deadlift,Back,335,5
+2026-03-26,Deadlift,Back,335,5
+2026-04-23,Deadlift,Back,180,10
+2026-04-23,Deadlift,Back,250,5
+2026-04-23,Deadlift,Back,355,3
+2026-04-23,Deadlift,Back,355,3
+2026-04-23,Deadlift,Back,355,3
+2026-04-30,Deadlift,Back,170,10
+2026-04-30,Deadlift,Back,235,5
+2026-04-30,Deadlift,Back,335,5
+2026-04-30,Deadlift,Back,335,5
+2026-04-30,Deadlift,Back,335,5
+2026-05-07,Deadlift,Back,180,10
+2026-05-07,Deadlift,Back,250,5
+2026-05-07,Deadlift,Back,355,3
+2026-05-07,Deadlift,Back,355,3
+2026-05-07,Deadlift,Back,355,3
+2026-06-04,Deadlift,Back,175,10
+2026-06-04,Deadlift,Back,245,5
+2026-06-04,Deadlift,Back,350,3
+2026-06-04,Deadlift,Back,350,3
+2026-06-04,Deadlift,Back,350,3
+2026-06-11,Deadlift,Back,160,10
+2026-06-11,Deadlift,Back,225,5
+2026-06-11,Deadlift,Back,320,6
+2026-06-11,Deadlift,Back,320,6
+2026-06-11,Deadlift,Back,320,6
+2026-06-18,Deadlift,Back,175,10
+2026-06-18,Deadlift,Back,245,5
+2026-06-18,Deadlift,Back,350,3
+2026-06-18,Deadlift,Back,350,3
+2026-06-18,Deadlift,Back,350,3
+2026-06-25,Deadlift,Back,160,10
+2026-06-25,Deadlift,Back,225,5
+2026-06-25,Deadlift,Back,325,6
+2026-06-25,Deadlift,Back,325,6
+2026-06-25,Deadlift,Back,325,6
+2026-07-02,Deadlift,Back,175,10
+2026-07-02,Deadlift,Back,245,5
+2026-07-02,Deadlift,Back,350,3
+2026-07-02,Deadlift,Back,350,3
+2026-07-02,Deadlift,Back,350,3

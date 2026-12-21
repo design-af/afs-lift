@@ -1,0 +1,233 @@
+// AFS Lift UI: actions-workout. Split from main.js; see src/main.js for boot.
+import * as C from '../calc.js';
+import * as S from '../store.js';
+import * as P from '../programs.js';
+import { tap } from '../native.js';
+import * as Timer from '../timer.js';
+import { A, ui } from './state.js';
+import { W, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit } from './core.js';
+import { actionSheet, dayGroups, dayOrder, short } from './log.js';
+import { openPlates } from './sheets-tools.js';
+import { restFor } from './actions.js';
+
+// ---------------------------------------------------------------- workout actions
+export function rowValues(id) {
+  const get = (f) => document.querySelector(`.win[data-wf="${f}"][data-id="${id}"]`)?.value ?? '';
+  return { kg: get('kg'), reps: get('reps'), dist: get('dist'), time: get('time') };
+}
+export function applyValues(s, v, e) {
+  const o = { ...s };
+  if (e?.type === 'distance_time' || e?.type === 'time') {
+    if (v.dist !== '') o.dist = C.toMetres(parseFloat(v.dist) || 0, dUnit());
+    if (v.time !== '') o.secs = C.parseDuration(v.time);
+  } else {
+    if (v.kg !== '') o.kg = C.fromUnit(parseFloat(v.kg) || 0, unit());
+    if (v.reps !== '') o.reps = parseInt(v.reps, 10) || 0;
+  }
+  return o;
+}
+// When a load goes in for a set with no target, the remaining empty sets of the same block take it too.
+export async function fillEmpty(set) {
+  if (!(set.kg > 0)) return 0;
+  const same = (x) => x.exerciseId === set.exerciseId && x.date === set.date && (x.block || x.item || '') === (set.block || set.item || '') && (x.kind || '') === (set.kind || '');
+  const fill = S.data.sets.filter((x) => x.id !== set.id && same(x) && !C.isDone(x) && !x.edited && !(x.kg > 0) && !(x.tkg > 0) && (x.t || 0) > (set.t || 0));
+  if (fill.length) await S.putMany('sets', fill.map((x) => ({ ...x, kg: set.kg })));
+  return fill.length;
+}
+A.wcheck = async (d) => {
+  const s = S.get('sets', d.id);
+  const e = ex(s.exerciseId);
+  if (C.isDone(s)) { await S.put('sets', { ...s, done: false }); render(); return; }
+  const o = applyValues(s, rowValues(d.id), e);
+  if ((e.type === 'weight_reps' || e.type === 'reps') && !(o.reps > 0)) return toast('Enter the reps first.');
+  if (e.type === 'weight_reps' && !(o.kg > 0)) return toast('Enter the weight first.');
+  const saved = { ...o, done: true, skipped: undefined, at: Date.now() };
+  await S.put('sets', saved);
+  await fillEmpty(saved);
+  await P.refreshRelative(saved);
+  if (!S.get('notes', 'w|' + s.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + s.date) || {}), id: 'w|' + s.date, start: Date.now() - 60000 });
+  tap();
+  if (prsFor(e.id).has(saved.id)) toast(`New PR · ${short(saved, e)}`);
+  // rest, or the next exercise of a superset
+  const grp = P.supersetOf(s.date, s.exerciseId);
+  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  render();
+  if (grp && grp[grp.length - 1] !== s.exerciseId) {
+    const next = grp[grp.indexOf(s.exerciseId) + 1];
+    document.getElementById('wx-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+};
+// Warm-ups: your template for 1–4 sets (Settings → Warm-ups), built from the heaviest working target.
+// The program's warm-up count picks the template; with no count (or 0), you choose.
+export function programWarmupCount(list) {
+  const tagged = list.find((s) => s.prog && s.item);
+  const p = tagged && S.get('programs', tagged.prog);
+  const item = p && P.findItem(p, tagged.item);
+  if (!item) return null;
+  const it = P.itemAt(item, tagged.wk);
+  const r = it.warmupRange || (it.warmupSets ? [it.warmupSets] : []);
+  if (!r.length) return null;
+  const n = S.settings.warmupRange === 'low' ? Math.min(...r) : Math.max(...r);
+  return { n, label: r.length > 1 ? `${Math.min(...r)}–${Math.max(...r)}` : String(r[0]) };
+}
+A.waddwarm = async (d, el, forceAsk) => {
+  const e = ex(d.id);
+  const list = setsOn(ui.date, d.id);
+  const work = list.filter((s) => s.kind !== 'warm');
+  const wkKg = Math.max(0, ...work.map((s) => s.tkg || s.kg || 0));
+  if (!(wkKg > 0)) return toast('Enter a working weight first, then add warm-ups.');
+  const bar = S.settings.bar || 20;
+  const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const pc = programWarmupCount(list);
+  let n = pc && pc.n > 0 && !forceAsk ? pc.n : 0;
+  if (!n) {
+    const k = await actionSheet(`Warm-ups to ${W(wkKg)} ${unit()}`, [1, 2, 3, 4].map((c) => ({
+      k: String(c), icon: pc && pc.n === c ? 'check' : null,
+      label: `${c} set${c === 1 ? '' : 's'}: ${C.warmupFromTemplate(wkKg, P.warmupTemplate(c), bar, step).map((w) => `${W(w.kg)}×${w.reps}`).join(', ')}`,
+    })).concat([{ k: 'settings', label: 'Edit warm-up templates', icon: 'edit' }]));
+    if (k === 'settings') return push({ type: 'settings', focus: 'warmups' });
+    n = Number(k) || 0;
+    if (!n) return;
+  }
+  const ramp = C.warmupFromTemplate(wkKg, P.warmupTemplate(n), bar, step);
+  await S.delMany('sets', list.filter((s) => s.kind === 'warm' && !C.isDone(s)).map((s) => s.id));
+  const t0 = Math.min(...list.map((s) => s.t || Date.now())) - ramp.length - 1;
+  const tagged = list.find((s) => s.prog && s.item);
+  const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
+  await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: ui.date, exerciseId: d.id, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
+  render();
+};
+A.waddset = async (d) => {
+  const list = setsOn(ui.date, d.id);
+  const last = [...list].reverse().find((s) => s.kind !== 'warm') || list[list.length - 1];
+  const base = { id: S.uid(), date: ui.date, exerciseId: d.id, kg: last?.kg || 0, reps: last?.reps || 0, dist: last?.dist || 0, secs: last?.secs || 0, note: '', t: (last?.t || Date.now()) + 1, done: false };
+  if (last?.prog) Object.assign(base, { prog: last.prog, run: last.run, wk: last.wk, dy: last.dy, item: last.item, block: last.block, extra: true, tkg: last.tkg, treps: last.treps });
+  await S.put('sets', base);
+  render();
+};
+A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !ui.collapsed[k]; render(); };
+A.exinfo = (d) => push({ type: 'exercise', exId: d.id, date: ui.date, tab: 'form' });
+A.wswap = (d) => push({ type: 'picker', purpose: 'swap', swapFor: d.id, date: ui.date });
+A.wsetmenu = async (d) => {
+  const s = S.get('sets', d.id);
+  const e = ex(s.exerciseId);
+  const mode = S.settings.effort === 'off' ? 'rpe' : S.settings.effort;
+  const choices = mode === 'rir' ? C.RIR_CHOICES.map((r) => [10 - r, r >= 5 ? '5+' : String(r)]) : C.RPE_CHOICES.map((r) => [r, String(r)]);
+  const effortRow = (e.type === 'weight_reps' || e.type === 'reps') ? { html: `<div class="asrow col"><span>${mode === 'rir' ? 'Reps in reserve' : 'RPE'}</span><div class="effort">${choices.map(([v, l]) => `<button class="${s.rpe === v ? 'on' : ''}" data-k="rpe:${v}">${l}</button>`).join('')}</div></div>` } : null;
+  const items = [
+    { k: 'kind:', label: 'Working set', icon: s.kind ? null : 'check' },
+    { k: 'kind:warm', label: 'Warm-up set', icon: s.kind === 'warm' ? 'check' : null },
+    { k: 'kind:drop', label: 'Drop set', icon: s.kind === 'drop' ? 'check' : null },
+    effortRow,
+    ...(e.type === 'weight_reps' ? [{ k: 'plates', label: `Plates for ${W(s.kg || s.tkg || 0)} ${unit()}`, icon: 'plates' }] : []),
+    { k: 'note', label: s.note ? `Note: ${s.note}` : 'Add a note to this set', icon: 'note' },
+    ...(s.prog && !C.isDone(s) ? [{ k: s.skipped ? 'unskip' : 'skip', label: s.skipped ? 'Un-skip' : "Skip this set (won't count as a miss)", icon: 'x' }] : []),
+    { k: 'delete', label: 'Delete set', icon: 'trash', danger: true },
+  ].filter(Boolean);
+  const k = await actionSheet(`Set ${s.kind === 'warm' ? '(warm-up)' : ''}`, items);
+  if (!k) return;
+  const cur = S.get('sets', d.id);
+  if (k.startsWith('kind:')) await S.put('sets', { ...cur, kind: k.slice(5) || undefined });
+  else if (k.startsWith('rpe:')) { const v = Number(k.slice(4)); await S.put('sets', { ...cur, rpe: cur.rpe === v ? 0 : v }); }
+  else if (k === 'note') { const t = await promptBox('Note for this set', cur.note || ''); if (t !== null) await S.put('sets', { ...cur, note: t.trim() }); }
+  else if (k === 'plates') return openPlates(cur.exerciseId, cur.kg || cur.tkg, cur.id);
+  else if (k === 'skip') await S.put('sets', { ...cur, skipped: true });
+  else if (k === 'unskip') { const { skipped, ...rest } = cur; void skipped; await S.put('sets', rest); }
+  else if (k === 'delete') await S.del('sets', d.id);
+  render();
+};
+A.wmenu = async (d) => {
+  const e = ex(d.id);
+  const list = setsOn(ui.date, d.id);
+  const tagged = list.find((s) => s.prog && s.item);
+  const p = tagged && S.get('programs', tagged.prog);
+  const item = p && P.itemAt(P.findItem(p, tagged.item) || {}, tagged.wk);
+  const rest = restFor(e, tagged);
+  const step = tagged && item?.id ? P.stepKg(P.findItem(p, tagged.item)) : e.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const order = dayOrder(ui.date, dayGroups(ui.date));
+  const i = order.indexOf(d.id);
+  const k = await actionSheet(e.name, [
+    { k: 'warm', label: 'Warm-up sets… (choose how many)', icon: 'plus' },
+    { k: 'note', label: S.get('notes', `${ui.date}|${d.id}`) ? 'Edit today’s note' : 'Add a note for today', icon: 'note' },
+    ...(e.type === 'weight_reps' ? [{ k: 'plates', label: 'Plate calculator', icon: 'plates' }] : []),
+    { k: 'rest', label: 'Rest timer', value: C.fmtDuration(rest) + (tagged && item?.rest ? ' (program)' : e.rest ? '' : ' (default)'), icon: 'timer' },
+    { k: 'step', label: 'Weight step', value: `${W(step)} ${unit()}`, icon: 'up' },
+    ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
+    { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
+    ...(i > 0 ? [{ k: 'up', label: 'Move up', icon: 'up' }] : []),
+    ...(i < order.length - 1 ? [{ k: 'down', label: 'Move down', icon: 'down' }] : []),
+    { k: 'info', label: 'How to, history and graphs', icon: 'info' },
+    { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
+  ]);
+  if (!k) return;
+  if (k === 'plates') { const work = list.filter((x) => x.kind !== 'warm'); return openPlates(d.id, Math.max(0, ...work.map((x) => x.kg || x.tkg || 0))); }
+  if (k === 'warm') await A.waddwarm({ id: d.id }, null, true);
+  if (k === 'note') A.wexnote({ id: d.id });
+  if (k === 'rest') {
+    const v = await promptBox(`Rest for ${e.name} (seconds or m:ss)${tagged && item?.rest ? ' — sets the exercise default; the program’s rest still applies in this program' : ''}`, C.fmtDuration(rest));
+    if (v !== null && C.parseDuration(v) > 0) { await S.put('exercises', { ...e, rest: C.parseDuration(v) }); toast('Rest saved for this exercise'); }
+  }
+  if (k === 'step') {
+    const v = await promptBox(`Weight step for ${e.name} (${unit()})`, W(step), 'text');
+    if (v !== null && parseFloat(v) > 0) {
+      const kg = C.fromUnit(parseFloat(v), unit());
+      if (tagged && item?.id) { const pp = structuredClone(p); P.findItem(pp, tagged.item).inc = kg; await S.put('programs', pp); }
+      else await S.put('exercises', { ...e, increment: kg });
+      toast('Saved');
+    }
+  }
+  if (k === 'adjust') { ui.stack.push({ type: 'exercise', exId: d.id, date: ui.date, hidden: true }); A.adjust(); ui.stack.splice(ui.stack.length - 2, 1); renderLayer(); }
+  if (k === 'ss') push({ type: 'picker', purpose: 'superset', ssFor: d.id, date: ui.date });
+  if (k === 'up' || k === 'down') {
+    const j = k === 'up' ? i - 1 : i + 1;
+    [order[i], order[j]] = [order[j], order[i]];
+    await S.put('notes', { id: 'ord|' + ui.date, order });
+  }
+  if (k === 'info') A.exinfo({ id: d.id });
+  if (k === 'remove') {
+    if (list.some(C.isDone) && !(await confirmBox(`Remove ${esc(e.name)} and its logged sets from this workout?`, 'Remove', true))) return;
+    await S.delMany('sets', list.map((s) => s.id));
+  }
+  render();
+};
+A.wexnote = async (d) => {
+  const id = `${ui.date}|${d.id}`;
+  const t = await promptBox(`Note for ${esc(ex(d.id)?.name)} today`, S.get('notes', id)?.text || '');
+  if (t === null) return;
+  if (t.trim()) await S.put('notes', { id, text: t.trim() }); else if (S.get('notes', id)) await S.del('notes', id);
+  render();
+};
+A.wtimer = async () => {
+  const st = Timer.state();
+  const k = await actionSheet('Rest timer', [
+    ...(st.running ? [{ k: 'stop', label: 'Stop the timer', icon: 'x' }] : []),
+    ...[60, 90, 120, 180, 240].map((v) => ({ k: 'start:' + v, label: `Start ${C.fmtDuration(v)}`, icon: 'timer' })),
+    { k: 'auto', label: S.settings.autoTimer ? 'Auto-start after each set: on' : 'Auto-start after each set: off', icon: 'check' },
+  ]);
+  if (!k) return;
+  if (k === 'stop') Timer.stop();
+  if (k.startsWith('start:')) Timer.start(Number(k.slice(6)));
+  if (k === 'auto') await S.saveSettings({ autoTimer: !S.settings.autoTimer });
+};
+A.wmuscles = () => {
+  const m = C.setsByCategory(S.data.sets, ex, ui.date, C.addDays(ui.date, 1));
+  const rows = [...m].map(([cid, n]) => [S.get('categories', cid), n]).filter(([c]) => c).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  actionSheet('Working sets by muscle today', [{ html: `<div class="asrow col">${rows.map(([c, n]) => `<div class="mrow"><span class="mname">${esc(c.name)}</span><div class="mbar"><i style="width:${(n / max) * 100}%;background:${c.color}"></i></div><b>${n}</b><span></span></div>`).join('') || '<p class="muted">Log a set to see this.</p>'}</div>` }]);
+};
+A.wdaymenu = async () => {
+  const groups = dayGroups(ui.date);
+  const k = await actionSheet('Workout', [
+    { k: 'add', label: 'Add exercise', icon: 'plus' },
+    { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
+    { k: 'report', label: 'Weekly report', icon: 'prog' },
+    { k: 'discard', label: groups.size ? 'Clear unlogged sets' : 'Nothing to clear', icon: 'trash', danger: true },
+  ]);
+  if (k === 'add') A.add();
+  if (k === 'note') A.note();
+  if (k === 'report') push({ type: 'report' });
+  if (k === 'discard') {
+    const open = setsOn(ui.date).filter((s) => !C.isDone(s));
+    if (open.length && (await confirmBox(`Remove ${open.length} unlogged set${open.length === 1 ? '' : 's'}?`, 'Remove', true))) { await S.delMany('sets', open.map((s) => s.id)); render(); }
+  }
+};
