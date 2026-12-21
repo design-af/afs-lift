@@ -574,22 +574,37 @@ export function progressRate(points, sinceIso, todayIso, capWeeks = 3) {
   const pct = Math.pow(best / first, 1 / active) - 1;
   return { pct, rate: best * pct, activeWeeks: active, sinceBest, bests };
 }
-// Weeks of progress for a lift to go from cur to target at a compounding weekly rate.
-export function weeksAt(cur, target, pct) {
+// Diminishing returns. Long-term lifter data shows strength gains shrink with training age (most in the
+// first year, much less after), so the weekly rate falls as 1 / training age:
+//   rate(t) = pct * T0 / (T0 + t)   →   max(t) = cur * (1 + t / T0) ^ (pct * T0)
+// pct = your current progressing rate, T0 = weeks you've trained this lift (at least 12), t = further weeks.
+const ageOf = (age) => Math.max(12, age || 0);
+export function projectLift(cur, pct, ageWeeks, t) {
+  if (!(cur > 0) || !(pct > 0) || !(t > 0)) return cur || 0;
+  const T0 = ageOf(ageWeeks);
+  return cur * Math.pow(1 + t / T0, pct * T0);
+}
+export const rateAfter = (pct, ageWeeks, t) => (pct > 0 ? (pct * ageOf(ageWeeks)) / (ageOf(ageWeeks) + t) : 0);
+export function weeksAt(cur, target, pct, ageWeeks) {
   if (!(cur > 0)) return null;
   if (cur >= target) return 0;
-  return pct > 0 ? Math.log(target / cur) / Math.log(1 + pct) : null;
+  if (!(pct > 0)) return null;
+  const T0 = ageOf(ageWeeks);
+  const t = T0 * (Math.pow(target / cur, 1 / (pct * T0)) - 1);
+  return Number.isFinite(t) ? t : Infinity;
 }
-// Weeks of progress until the total reaches goalKg, each lift compounding at its own rate.
-export function weeksToClubCompound(cur, pct, goalKg = CLUB_KG) {
-  const tot = (t) => CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0) * Math.pow(1 + Math.max(0, pct[k] || 0), t), 0);
-  if (tot(0) >= goalKg) return 0;
-  if (tot(520) < goalKg) return CLUB_LIFTS.some((k) => pct[k] > 0) ? Infinity : null;
+// Weeks of training until the total reaches goalKg, each lift slowing down on its own curve.
+export function projectTotal(cur, pct, age, t) {
+  return CLUB_LIFTS.reduce((a, k) => a + projectLift(cur[k] || 0, pct[k] || 0, age[k], t), 0);
+}
+export function weeksToClubCompound(cur, pct, goalKg = CLUB_KG, age = {}) {
+  if (projectTotal(cur, pct, age, 0) >= goalKg) return 0;
+  if (!CLUB_LIFTS.some((k) => pct[k] > 0)) return null;
+  if (projectTotal(cur, pct, age, 520) < goalKg) return Infinity;
   let lo = 0, hi = 520;
-  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (tot(m) >= goalKg) hi = m; else lo = m; }
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (projectTotal(cur, pct, age, m) >= goalKg) hi = m; else lo = m; }
   return hi;
 }
-export const projectTotal = (cur, pct, t) => CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0) * Math.pow(1 + Math.max(0, pct[k] || 0), t), 0);
 
 // Best weekly value within a trailing window, week by week (so a lay-off shows up after `windowDays`).
 export function trailingBest(points, windowDays = 182) {

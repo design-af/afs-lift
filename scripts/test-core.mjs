@@ -183,10 +183,16 @@ t('compound progress gated to progressing time', () => {
   const r = C.progressRate(pts, '2026-01-01', pts[pts.length - 1].date);
   assert.ok(r.pct > 0.0075 && r.pct <= 0.0101, r.pct); // the 10 flat weeks only count as 3
   assert.equal(Math.round(C.progressRate(pts.slice(0, 15), '2026-01-01', pts[14].date).sinceBest), 10);
-  assert.equal(Math.round(C.weeksAt(100, 110, 0.01)), 10);
+  // diminishing returns: 1%/week now, trained 52 weeks → rate halves after another 52 weeks
+  assert.ok(Math.abs(C.rateAfter(0.01, 52, 52) - 0.005) < 1e-12);
+  const t10 = C.weeksAt(100, 110, 0.01, 52);
+  assert.ok(t10 > 10 && t10 < 13, t10); // slower than 10 straight weeks at 1%
+  assert.ok(Math.abs(C.projectLift(100, 0.01, 52, t10) - 110) < 1e-6);
+  const g1 = C.projectLift(100, 0.01, 52, 52) - 100, g2 = C.projectLift(100, 0.01, 52, 104) - C.projectLift(100, 0.01, 52, 52);
+  assert.ok(g2 < g1 * 0.8, [g1, g2]); // the second year gains less than the first
   const lb = (x) => x * C.KG_PER_LB;
-  const w = C.weeksToClubCompound({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0.01, hpress: 0.01, deadlift: 0.01 });
-  assert.equal(Math.round(w), 11); // 900 * 1.01^t = 1000
+  const w = C.weeksToClubCompound({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0.01, hpress: 0.01, deadlift: 0.01 }, C.CLUB_KG, { squat: 52, hpress: 52, deadlift: 52 });
+  assert.ok(w > 10.6 && w < 14, w);
 });
 
 console.log(`core checks passed (${n})`);
