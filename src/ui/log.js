@@ -6,7 +6,7 @@ import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
 import { workoutRec, elapsedMs } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
-import { ui } from './state.js';
+import { A, ui } from './state.js';
 import { W, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { programWarmupCount } from './actions-workout.js';
@@ -101,35 +101,99 @@ export function viewLog() {
   const ss = P.supersets(ui.date);
   const seen = new Set();
   const blocks = [];
+  const units = [];
   let n = 0;
   for (const id of order) {
     if (seen.has(id)) continue;
     const g = ss.find((x) => x.includes(id));
     const members = g ? order.filter((x) => g.includes(x)) : [id];
     members.forEach((x) => seen.add(x));
+    units.push({ members, n0: n + 1 });
     const html = members.map((x) => exerciseSection(x, groups.get(x), ++n)).join('');
     blocks.push(members.length > 1 ? `<div class="wss"><div class="wsslabel">Superset · alternate sets</div>${html}</div>` : html);
   }
+  const focusView = S.settings.wview === 'focus' && units.length;
   const elapsed = workoutElapsed(ui.date);
   syncLiveWorkout(ui.date, title, fin);
   return `${dateBar}
     <div class="wbar">
       <div class="wtitle"><b>${title}</b><span>${sub}</span></div>
+      <button class="icon wviewbtn" data-act="wview" aria-label="${focusView ? 'Show all exercises' : 'Focus on one set'}" title="${focusView ? 'List view' : 'Focus view'}">${icon(focusView ? 'list' : 'focus')}</button>
       ${fin?.end ? `<button class="wdone" data-act="wtime">Done · ${Math.max(1, Math.round(elapsedMs(workoutRec(ui.date)) / 60000))} min</button>` : `<button class="welapsed" id="welapsed" data-act="wtime" aria-label="Workout time">${elapsed}</button><button class="wfinish" data-act="finish">Finish</button>`}
     </div>
-    <div class="wtools">
+    <div class="wtools ${focusView ? 'compact' : ''}">
       <button data-act="wtimer">${icon('timer')}<span>Rest</span></button>
       <button data-act="wplates">${icon('plates')}<span>Plates</span></button>
       <button data-act="wmuscles">${icon('muscle')}<span>Muscles</span></button>
       <button data-act="note">${icon('note')}<span>Note</span></button>
       <button data-act="wdaymenu" aria-label="Workout options">${icon('more')}</button>
     </div>
-    <div class="scroll wscroll">
+    ${focusView ? focusBody(units, groups) : `<div class="scroll wscroll">
       ${note ? `<p class="wnote" data-act="note">${esc(note.text)}</p>` : ''}
       ${blocks.join('')}
       <button class="waddex" data-act="add">+ Add exercise</button>
+    </div>`}`;
+}
+
+// ---------- focus view: one exercise (or superset) and one set at a time ----------
+// Sets of a unit in the order you do them: a superset alternates A1, B1, A2, B2…
+function unitOrder(unit, groups) {
+  const lists = unit.members.map((id) => groups.get(id) || []);
+  const out = [];
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i]) out.push(l[i]);
+  return out;
+}
+const pendingIn = (unit, groups) => unitOrder(unit, groups).find((s) => !C.isDone(s) && !s.skipped);
+function focusBody(units, groups) {
+  const f = (ui.focus ||= {});
+  const keyOf = (u) => u.members[0];
+  let ui0 = units.findIndex((u) => keyOf(u) === f.unit);
+  const firstPending = () => { const i = units.findIndex((u) => pendingIn(u, groups)); return i >= 0 ? i : units.length - 1; };
+  if (ui0 < 0) ui0 = firstPending();
+  if (f.move) { ui0 = Math.max(0, Math.min(units.length - 1, ui0 + f.move)); f.move = 0; f.sel = null; }
+  let unit = units[ui0];
+  let sel = f.sel && unitOrder(unit, groups).find((s) => s.id === f.sel);
+  // just logged: move to the next set, or the next exercise once this one is done
+  if (f.advance) {
+    f.advance = false;
+    const nx = pendingIn(unit, groups);
+    if (nx) sel = nx;
+    else {
+      const j = units.findIndex((u, k) => k > ui0 && pendingIn(u, groups));
+      if (j >= 0) { ui0 = j; unit = units[j]; }
+      sel = pendingIn(unit, groups) || null;
+    }
+  }
+  if (!sel) sel = pendingIn(unit, groups) || unitOrder(unit, groups).slice(-1)[0];
+  f.unit = keyOf(unit); f.sel = sel?.id;
+  const nextU = units[ui0 + 1];
+  const nextName = nextU ? nextU.members.map((id) => esc(ex(id)?.name || '')).join(' + ') : '';
+  const allDone = units.every((u) => !pendingIn(u, groups));
+  return `<div class="wfocus">
+      <div class="fnav"><button class="icon" data-act="funit" data-d="-1" ${ui0 <= 0 ? 'disabled' : ''} aria-label="Previous exercise">${icon('back')}</button>
+        <span>Exercise ${ui0 + 1} of ${units.length}${unit.members.length > 1 ? ' · superset' : ''}</span>
+        <button class="icon" data-act="funit" data-d="1" ${ui0 >= units.length - 1 ? 'disabled' : ''} aria-label="Next exercise">${icon('fwd')}</button></div>
+      <div class="fbody ${unit.members.length > 1 ? 'ss' : ''}">${unit.members.map((id, i) => exerciseSection(id, groups.get(id), unit.n0 + i, { sel: sel?.exerciseId === id ? sel.id : null, active: sel?.exerciseId === id })).join('')}</div>
+      <p class="fup">${allDone ? 'Every set is logged. Tap Finish when you\'re done.' : nextName ? `Up next: <b>${nextName}</b>` : '<button class="linkbtn" data-act="add">+ Add exercise</button>'}</p>
     </div>`;
 }
+A.wview = async () => { await S.saveSettings({ wview: S.settings.wview === 'focus' ? 'list' : 'focus' }); render(); };
+A.funit = (d) => { (ui.focus ||= {}).move = Number(d.d); render(); };
+A.fpick = (d) => { const s = S.get('sets', d.id); const f = (ui.focus ||= {}); f.sel = d.id; if (s) f.unitOf = s.exerciseId; render(); };
+A.flog = async (d) => { const s = S.get('sets', d.id); if (s && !C.isDone(s)) (ui.focus ||= {}).advance = true; await A.wcheck(d); };
+A.fcue = () => { document.querySelector('.fcue')?.classList.toggle('open'); };
+A.fstep = (d) => {
+  const inp = document.querySelector(`.fcard [data-wf="${d.f}"][data-id="${d.id}"]`);
+  if (!inp) return;
+  const s = S.get('sets', d.id);
+  const e = s && ex(s.exerciseId);
+  const cur = parseFloat(inp.value || inp.placeholder) || 0;
+  const stepKg = e?.increment > 0 ? e.increment : C.defaultStepKg(unit());
+  const st = d.f === 'kg' ? C.toUnit(stepKg, unit()) : 1;
+  const v = Math.max(0, Math.round((cur + Number(d.d) * st) * 100) / 100);
+  inp.value = d.f === 'kg' ? C.num(v, v % 1 ? 2 : 0) : String(Math.round(v));
+  inp.dispatchEvent(new Event('change', { bubbles: true }));
+};
 
 // Planned program sets still without a load (made before history existed): aim them now.
 export const retargeted = new Set();
@@ -165,7 +229,8 @@ setInterval(() => {
   if (el && ui.tab === 'log') el.textContent = workoutElapsed(ui.date);
 }, 1000);
 
-export function exerciseSection(exId, list, n) {
+// focus: { sel: set id, active: bool } draws the focused-set card instead of the full table.
+export function exerciseSection(exId, list, n, focus = null) {
   const e = ex(exId);
   const tagged = list.find((s) => s.prog && s.item);
   const p = tagged && S.get('programs', tagged.prog);
@@ -193,6 +258,7 @@ export function exerciseSection(exId, list, n) {
   }
   let wn = 0;
   let lastBlock = null;
+  const model = [];
   const rows = list.map((s) => {
     const bk = blockOf(s);
     const head = bk && bk.id !== lastBlock ? `<div class="wblock">${esc(bk.name)}</div>` : '';
@@ -220,6 +286,7 @@ export function exerciseSection(exId, list, n) {
          <input class="win" data-wf="time" data-id="${s.id}" inputmode="text" value="${s.secs > 0 ? C.fmtDuration(s.secs) : ''}" placeholder="m:ss">`
       : `<input class="win ${fresh && valKg ? 'pre' : ''}" data-wf="kg" data-id="${s.id}" inputmode="decimal" value="${valKg}" placeholder="${e?.type === 'reps' ? '+' + unit() : unit()}">
          <input class="win ${fresh && valReps ? 'pre' : ''}" data-wf="reps" data-id="${s.id}" inputmode="numeric" value="${valReps}" placeholder="${s.amrap ? 'max' : 'reps'}">`;
+    model.push({ s, bk, label, prev: prev ? short(prev, e) : '', target, tgtRpe, up, inputs, done, pr: prs.has(s.id) });
     return `${head}<div class="wrow ${s.kind === 'warm' ? 'warm' : ''} ${done ? 'done' : ''} ${s.skipped && !done ? 'skipped' : ''}">
       <button class="wset ${s.kind || ''}" data-act="wsetmenu" data-id="${s.id}">${label}${prs.has(s.id) ? '<i class="wpr"></i>' : ''}</button>
       <span class="wprev">${prev ? short(prev, e) : '—'}</span>
@@ -229,11 +296,37 @@ export function exerciseSection(exId, list, n) {
     </div>`;
   }).join('');
   const cols = cardio ? `<span>${dUnit()}</span><span>Time</span>` : `<span>${e?.type === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>`;
+  const maxTag = e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : '';
+  if (focus) {
+    const cur = model.find((m) => m.s.id === focus.sel);
+    const chips = model.map((m) => `<button class="fchip ${m.done ? 'done' : ''} ${m.s.skipped && !m.done ? 'skip' : ''} ${m.s.kind === 'warm' ? 'warm' : ''} ${cur && m.s.id === cur.s.id && focus.active ? 'on' : ''}" data-act="fpick" data-id="${m.s.id}" aria-label="Set ${m.label}">${m.label}${m.pr ? '<i class="wpr"></i>' : ''}</button>`).join('');
+    const next = model.find((m) => !m.done && !m.s.skipped);
+    const what = (m) => (m.bk ? esc(m.bk.name) : m.s.kind === 'warm' ? 'Warm-up' : m.s.kind === 'drop' ? 'Drop set' : 'Working set');
+    const step = (f, inner) => (cardio ? inner : `<div class="fstep"><button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="-1" aria-label="Less">−</button>${inner}<button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="1" aria-label="More">+</button></div>`);
+    let card = '';
+    if (focus.active && cur) {
+      const [inKg, inReps] = cur.inputs.split(/\n\s*/);
+      card = `<div class="fcard ${cur.done ? 'done' : ''}">
+        <div class="fmeta"><span>${what(cur)} · set ${cur.label} of ${model.length}</span>${plan.find((x) => x[0] === 'Rest') ? `<span>Rest ${esc(plan.find((x) => x[0] === 'Rest')[1])}</span>` : ''}</div>
+        <div class="ftgt"><div><small>Target</small><b class="${cur.up ? 'up' : ''}">${cur.target || '—'}</b>${cur.tgtRpe ? `<em>${cur.tgtRpe}</em>` : ''}</div><div><small>Last time</small><span>${cur.prev || '—'}</span></div></div>
+        <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label></div>
+        <div class="fact"><button class="icon" data-act="wsetmenu" data-id="${cur.s.id}" aria-label="Set options">${icon('more')}</button><button class="flog ${cur.done ? '' : 'primary'}" data-act="flog" data-id="${cur.s.id}">${cur.done ? 'Undo set' : 'Log set'}</button></div>
+      </div>`;
+    } else if (next) card = `<p class="fnextset">Next: ${what(next)} ${next.label} · <b>${next.target || '—'}</b></p>`;
+    else card = `<p class="fnextset">All ${model.length} sets done</p>`;
+    return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
+      <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
+        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}</header>
+      ${focus.active && cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}
+      <div class="fchips">${chips}<button class="fchip add" data-act="waddset" data-id="${exId}" aria-label="Add set">+</button></div>
+      ${card}
+    </section>`;
+  }
   return `<section class="wex" id="wx-${exId}" style="--cat:${cat(e).color}">
     <header class="wexh">
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
-      ${e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : ''}
+      ${maxTag}
       <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
     ${collapsed ? `<p class="wsum">${list.filter(C.isDone).length}/${list.length} sets done</p>` : `

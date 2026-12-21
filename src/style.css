@@ -783,3 +783,68 @@ button .block { display: block; font-family: inherit; text-transform: none; font
 .improw { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: center; padding: 7px 0 7px 32px; border-bottom: 1px solid var(--line); }
 .improw:last-child { border-bottom: 0; }
 .impmatch { color: var(--accent); }
+
+/* focus view: one set at a time, sized to fit without scrolling */
+.wviewbtn { margin-left: auto; }
+.wfocus { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px 92px; overflow-y: auto; }
+body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
+.fnav { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 4px 0; }
+.fnav .icon:disabled { opacity: .2; }
+.fbody { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.fex { border-left: 4px solid var(--cat); padding-left: 12px; display: flex; flex-direction: column; gap: 8px; }
+.fex .wexh { margin: 0; }
+.fex .wnum { font-size: clamp(40px, 8vh, 64px); }
+.fbody.ss .fex:not(.active) { opacity: .75; }
+.fbody.ss .fex:not(.active) .wnum { font-size: 34px; }
+.fcue { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fcue.open { -webkit-line-clamp: unset; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fchip { min-width: 38px; height: 38px; padding: 0 8px; border-radius: 19px; background: var(--bg3); font: 800 17px var(--display); position: relative; }
+.fchip.warm { color: var(--mute); }
+.fchip.done { background: color-mix(in srgb, var(--accent) 30%, var(--bg3)); color: var(--fg); }
+.fchip.skip { text-decoration: line-through; opacity: .5; }
+.fchip.on { background: var(--accent); color: var(--accent-fg); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.fchip.add { color: var(--accent); background: none; border: 1px dashed var(--line); }
+.fchip .wpr { position: absolute; top: 2px; right: 2px; }
+.fcard { background: var(--bg2); border-radius: 18px; padding: clamp(10px, 2vh, 18px); display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 14px); }
+.fcard.done { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent); }
+.fmeta { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
+.ftgt { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.ftgt small, .fins small { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin-bottom: 2px; }
+.ftgt b { font: 800 clamp(30px, 5.5vh, 44px)/1 var(--display); }
+.ftgt b.up { color: var(--accent); }
+.ftgt em { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
+.ftgt span { font: 700 clamp(20px, 3.4vh, 26px)/1.1 var(--display); color: var(--mute); }
+.fins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fstep { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; background: var(--bg); border-radius: 14px; }
+.fstep button { height: clamp(48px, 8vh, 64px); background: none; font-size: 26px; color: var(--accent); padding: 0; }
+.fins .win { width: 100%; min-width: 0; height: clamp(48px, 8vh, 64px); text-align: center; font: 800 clamp(26px, 4.6vh, 36px) var(--display); background: none; border: 0; padding: 0; }
+.fact { display: grid; grid-template-columns: 52px 1fr; gap: 10px; }
+.flog { height: clamp(52px, 8vh, 64px); border-radius: 16px; font: 800 22px var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.fnextset { margin: 0; color: var(--mute); font-size: 14px; }
+.fnextset b { color: var(--fg); }
+.fup { margin: 8px 0 0; text-align: center; color: var(--mute); font-size: 13px; }
+
+/* superset partner waiting its turn: one compact line */
+.fbody.ss { gap: 6px; }
+.fbody.ss .fex:not(.active) { gap: 4px; }
+.fbody.ss .fex:not(.active) .wexh { min-height: 0; }
+.fbody.ss .fex:not(.active) .wnum { font-size: 26px; }
+.fbody.ss .fex:not(.active) .wname { font-size: 17px; }
+.fbody.ss .fex:not(.active) .wcat, .fbody.ss .fex:not(.active) .maxtag { display: none; }
+.fbody.ss .fex:not(.active) .fchip { min-width: 28px; height: 28px; font-size: 14px; }
+.fbody.ss .fex.active .ftgt b { font-size: clamp(26px, 4.6vh, 38px); }
+.fbody.ss .fex.active .wnum { font-size: clamp(34px, 6vh, 52px); }
+@media (max-height: 760px) { .fcard { gap: 8px; padding: 10px 12px; } .fstep button, .fins .win, .flog { height: 46px; } .ftgt b { font-size: 30px; } }
+
+/* focus view: denser card so a set fits above the tab bar and rest timer */
+.wtools.compact { padding-top: 2px; padding-bottom: 2px; }
+.wtools.compact span { display: none; }
+.wtools.compact button { padding: 6px 0; }
+.fcard { padding: 12px 14px; gap: 10px; }
+.ftgt b { font-size: clamp(28px, 4.4vh, 38px); }
+.fstep button, .fins .win { height: clamp(44px, 6.2vh, 56px); }
+.fins .win { font-size: clamp(24px, 3.8vh, 32px); }
+.flog { height: clamp(46px, 6.2vh, 56px); font-size: 20px; }
+.fex .wnum { font-size: clamp(36px, 6.5vh, 56px); }
+.fnav { padding: 0; }

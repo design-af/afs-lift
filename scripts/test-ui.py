@@ -231,6 +231,21 @@ async def run():
             await pg.click(f'[data-tab={tab}]'); await T(300)
             check(f'tab: {tab}', len(errs) == n, '; '.join(errs[n:]))
 
+        # focus view: one set at a time; logging moves to the next set; toggle back to the list
+        n = len(errs)
+        await pg.click('[data-tab=log]'); await T(300)
+        await pg.click('[data-act=wview]'); await T(400)
+        check('focus view shows one set card', await pg.locator('.wfocus .fcard').count() == 1, '')
+        before = await pg.locator('.fchip.on').first.get_attribute('data-id')
+        await pg.locator('.fcard [data-act=fstep][data-f=reps][data-d="1"]').click(); await T(300)
+        await pg.click('[data-act=flog]'); await T(600)
+        after = await pg.locator('.fchip.on').first.get_attribute('data-id') if await pg.locator('.fchip.on').count() else None
+        check('logging in focus view moves to the next set', after and after != before, f'{before} -> {after}')
+        await pg.click('[data-act=funit][data-d="1"]'); await T(300)
+        check('focus view steps to the next exercise', 'exercise 2' in (await pg.inner_text('.fnav')).lower(), await pg.inner_text('.fnav'))
+        await pg.click('[data-act=wview]'); await T(300)
+        check('toggle back to the full list', await pg.locator('.wex').count() >= 2 and await pg.locator('.wfocus').count() == 0, '')
+        check('focus view without errors', len(errs) == n, '; '.join(errs[n:]))
         # 1RM chart from the exercise's 1RM tag: count from a later day, recalculate today's sets
         n = len(errs)
         await pg.click('[data-tab=log]'); await T(300)
