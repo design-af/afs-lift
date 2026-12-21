@@ -370,7 +370,7 @@ export function exerciseSection(exId, list, n, focus = null) {
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${maxTag}
-      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
+      ${finished && collapsed ? allBtn.replace('class="wall', 'class="wall whdr') : `<button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>`}
     </header>
     ${collapsed ? rollup(list, e, finished, prs) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}

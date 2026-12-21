@@ -6,7 +6,7 @@ import * as P from '../programs.js';
 import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
-import { W, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf } from './core.js';
+import { W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf } from './core.js';
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { restFor } from './actions.js';
@@ -60,12 +60,9 @@ A.wcheck = async (d) => {
     Timer.setLabel(next ? `Next: ${ne?.name || ''}${(next.kg || next.tkg) ? ` ${W(next.kg || next.tkg)} ${unit()}` : ''}${(next.reps || next.treps) ? ` × ${next.reps || next.treps}` : ''}` : 'Last set done');
   }
     if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  anchorEx(s.exerciseId); // no jumping: the exercise stays put even when it rolls up
   render();
   maybeSurvey(s.date);
-  if (grp && grp[grp.length - 1] !== s.exerciseId) {
-    const next = grp[grp.indexOf(s.exerciseId) + 1];
-    document.getElementById('wx-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
 };
 // Warm-ups: your template for 1–4 sets (Settings → Warm-ups), built from the heaviest working target.
 // The program's warm-up count picks the template; with no count (or 0), you choose.
@@ -115,7 +112,7 @@ A.waddset = async (d) => {
   await S.put('sets', base);
   render();
 };
-A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !(ui.collapsed[k] ?? !!d.f); render(); };
+A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !(ui.collapsed[k] ?? !!d.f); anchorEx(d.id, ui.collapsed[k] ? 'bottom' : 'top'); render(); };
 // Complete all: log every remaining set of an exercise as planned, in order (so back-offs follow the top
 // set). When they're all done the button undoes them instead.
 A.wall = async (d) => {
@@ -127,6 +124,7 @@ A.wall = async (d) => {
     if (!done.length || !(await confirmBox(`Undo all ${done.length} logged set${done.length === 1 ? '' : 's'} of ${esc(e?.name || 'this exercise')}?`, 'Undo all'))) return;
     await S.putMany('sets', done.map((s) => ({ ...s, done: false })));
     ui.collapsed && delete ui.collapsed[ui.date + d.id];
+    anchorEx(d.id, 'top');
     return render();
   }
   let n = 0, missing = 0;
@@ -148,6 +146,7 @@ A.wall = async (d) => {
   tap();
   toast(missing ? `Logged ${n}; ${missing} set${missing === 1 ? ' needs' : 's need'} a weight or reps first` : `Logged ${n} set${n === 1 ? '' : 's'}`);
   if (S.settings.wview === 'focus') (ui.focus ||= {}).advance = true;
+  anchorEx(d.id);
   render();
   maybeSurvey(ui.date);
 };

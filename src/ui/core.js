@@ -151,6 +151,12 @@ export function renderNav() {
   $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');
 }
 
+// Call before a render that changes an exercise's height, to keep it where it is on screen.
+// edge 'bottom' (rolling up): what's below doesn't move. 'top' (opening): the exercise's header stays put.
+export function anchorEx(exId, edge = 'bottom') {
+  const el = document.getElementById('wx-' + exId);
+  ui.anchor = el ? { id: exId, edge, y: el.getBoundingClientRect()[edge] } : null;
+}
 export function render() {
   renderNav();
   const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, prog: viewProgress, more: viewMore };
@@ -158,6 +164,14 @@ export function render() {
   const sameView = render.last === ui.tab + ui.date;
   $('#main').innerHTML = views[ui.tab]();
   if (sameView) { const sc = $('#main .scroll'); if (sc) sc.scrollTop = keep; }
+  // keep an exercise where it was on screen when it changes size (e.g. rolls up after its last set)
+  if (sameView && ui.anchor) {
+    const sc = $('#main .scroll'), el = document.getElementById('wx-' + ui.anchor.id);
+    if (sc && el) {
+      sc.scrollTop += el.getBoundingClientRect()[ui.anchor.edge] - ui.anchor.y;
+    }
+  }
+  ui.anchor = null;
   render.last = ui.tab + ui.date;
   renderLayer();
   scheduleWidgetUpdate();
