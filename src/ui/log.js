@@ -328,7 +328,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     // how it's done: the library's start/end photos alternate as a small animation, beside the cue
     const L = e?.fedb ? X.libEntry(e.fedb) : null;
     if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
-    const anim = focus.active ? gvFigure(e, { cls: 'fmedia', act: 'exinfo', id: exId }) : '';
+    const anim = focus.active ? gvFigure(e, { cls: 'fmedia' }) : '';
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
     const planLine = plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '';
     const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';

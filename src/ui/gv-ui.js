@@ -11,13 +11,30 @@ export function gvEnsure() {
   G.loadGv().then(() => { render(); if (top()) renderLayer(); });
 }
 
-// The animation for an exercise, credited. act/id make the picture tappable (e.g. open the exercise).
-export function gvFigure(e, { cls = '', act = '', id = '' } = {}) {
+// Animations start paused on their first frame: the GIF plays underneath, hidden, and a canvas shows a
+// still of it. Tap plays it; tap again freezes it on the frame it's on. What you started keeps playing
+// when the screen redraws (e.g. after logging a set), for this session.
+const playing = new Set();
+const still = (img) => {
+  const c = img.parentElement?.querySelector('canvas.gvstill');
+  if (!c || !img.naturalWidth) return;
+  const x = c.getContext('2d'), s = Math.min(c.width / img.naturalWidth, c.height / img.naturalHeight);
+  const w = img.naturalWidth * s, h = img.naturalHeight * s;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+  img.closest('.gvfig, .gvopt')?.classList.add('gvready');
+};
+window.gvStill = still;
+const anim = (url, alt) => `<span class="gvbox"><img src="${url}" alt="${esc(alt)}" loading="lazy" onload="gvStill(this)" onerror="this.closest('figure,.gvopt').classList.add('gvoff')"><canvas class="gvstill" width="180" height="180" aria-hidden="true"></canvas></span>`;
+
+// The animation for an exercise, credited. Tapping it plays or pauses.
+export function gvFigure(e, { cls = '' } = {}) {
   gvEnsure();
   const g = G.gvFor(e);
   if (!g) return '';
-  const tap = act ? ` data-act="${act}" data-id="${esc(id)}"` : '';
-  return `<figure class="gvfig ${cls}"><img src="${G.gvUrl(g)}" alt="${esc(g.name)}"${tap} loading="lazy" onerror="this.closest('figure').classList.add('gvoff')">
+  const url = G.gvUrl(g), on = playing.has(url);
+  return `<figure class="gvfig ${on ? 'playing' : 'paused'} ${cls}" data-act="gvplay" data-url="${esc(url)}" role="button" aria-label="${on ? 'Pause' : 'Play'} the ${esc(g.name)} animation">${anim(url, g.name)}
+    <span class="gvplaybtn" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
     <span class="gvoffmsg">Animation loads when you're online</span>
     <figcaption class="gvcap"><button class="gvc" data-act="gvcred" aria-label="Animation credit" aria-expanded="false">©</button><button class="gvcredit" data-act="openurl" data-url="${G.CREDIT_URL}" tabindex="-1">${G.CREDIT}</button></figcaption></figure>`;
 }
@@ -49,9 +66,16 @@ export function sheetGvPick(st) {
 export function gvResults(q, curId) {
   if (!G.gvReady()) return '<p class="muted small">Loading…</p>';
   const list = G.gvSearch(q, 30);
-  return list.length ? list.map((r) => `<button class="gvopt ${r.id === curId ? 'on' : ''}" data-act="gvset" data-v="${r.id}"><img src="${G.gvUrl(r)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(r.name)}</span></button>`).join('') : '<p class="muted small">Nothing by that name. Try fewer words.</p>';
+  return list.length ? list.map((r) => `<button class="gvopt paused ${r.id === curId ? 'on' : ''}" data-act="gvset" data-v="${r.id}">${anim(G.gvUrl(r), '')}<span>${esc(r.name)}</span></button>`).join('') : '<p class="muted small">Nothing by that name. Try fewer words.</p>';
 }
 A.gvpick = (d) => push({ type: 'gvpick', id: d.id });
+A.gvplay = (d, fig) => {
+  if (!fig || fig.classList.contains('gvoff')) return;
+  const img = fig.querySelector('img');
+  if (fig.classList.contains('paused')) { fig.classList.replace('paused', 'playing'); playing.add(d.url); }
+  else { still(img); fig.classList.replace('playing', 'paused'); playing.delete(d.url); } // freeze on this frame
+  fig.setAttribute('aria-label', fig.getAttribute('aria-label').replace(/^(Play|Pause)/, fig.classList.contains('playing') ? 'Pause' : 'Play'));
+};
 // the faded © opens to show who owns the animation (tap the name to visit them); no redraw
 A.gvcred = (d, el) => {
   const cap = (el || document.activeElement)?.closest?.('.gvcap');

@@ -907,9 +907,18 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 
 /* exercise animations (© Gym visual) */
 .gvfig { position: relative; margin: 0; background: #fff; border-radius: 12px; overflow: hidden; display: grid; place-items: center; }
-.gvfig img { display: block; width: 100%; max-width: 180px; aspect-ratio: 1; object-fit: contain; image-rendering: auto; cursor: pointer; }
+.gvfig { cursor: pointer; }
+.gvbox { position: relative; display: block; width: 100%; max-width: 180px; aspect-ratio: 1; }
+.gvbox img, .gvbox canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+/* paused: the still sits over the (hidden) GIF; nothing moves until you tap */
+.gvbox canvas { visibility: hidden; }
+.paused.gvready .gvbox canvas { visibility: visible; }
+.paused .gvbox img { opacity: 0; }
+.gvplaybtn { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.38); color: #fff; padding-left: 2px; pointer-events: none; transition: opacity .15s; }
+.gvfig.playing .gvplaybtn { opacity: 0; }
+.fmedia .gvplaybtn { width: 30px; height: 30px; }
+.fmedia .gvplaybtn svg { width: 16px; height: 16px; }
 .gvfig.big { margin: 8px auto; max-width: 260px; }
-.gvfig.big img { max-width: 180px; }
 .gvfig figcaption { position: absolute; right: 2px; bottom: 2px; display: flex; align-items: center; gap: 2px; }
 .gvc { min-width: 28px; min-height: 28px; padding: 0; background: none; border: 0; color: #000; opacity: .28; font-size: 13px; font-weight: 700; line-height: 1; display: grid; place-items: end; padding: 0 4px 3px 0; }
 .gvcap.open .gvc { opacity: .6; }
@@ -917,13 +926,14 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .gvcap.open .gvcredit { display: inline-block; order: -1; }
 .gvfig .gvoffmsg { display: none; }
 .gvfig.gvoff { background: var(--bg3); min-height: 80px; }
-.gvfig.gvoff img { display: none; }
+.gvfig.gvoff .gvbox, .gvfig.gvoff .gvplaybtn, .gvopt.gvoff .gvbox { visibility: hidden; }
+.gvfig.gvoff .gvbox { display: none; }
 .gvfig.gvoff .gvoffmsg { display: block; padding: 10px; font-size: 11px; color: var(--mute); text-align: center; }
 .fmedia.gvfig { aspect-ratio: 1; padding: 0; }
 .finfo.hasmedia { grid-template-columns: clamp(86px, 24vw, 120px) 1fr; }
 .gvctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
 .gvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 8px 0; }
 .gvopt { padding: 0; background: var(--bg2); border: 2px solid transparent; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; font-size: 11px; font-weight: 500; text-align: left; }
-.gvopt img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; }
+.gvopt .gvbox { max-width: none; background: #fff; }
 .gvopt span { padding: 4px 6px; }
 .gvopt.on { border-color: var(--accent); }
