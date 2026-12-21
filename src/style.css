@@ -981,5 +981,5 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .fblegend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--mute); margin: 6px 0 4px; }
 .fblegend span { display: inline-flex; align-items: center; gap: 6px; }
 .fblegend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
-.wall.whdr { width: 44px; height: 44px; border-radius: 50%; flex: none; }
-.wall.whdr .ic { width: 22px; height: 22px; }
+/* rolled up: the filled double check sits under the chevron */
+.wexr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
