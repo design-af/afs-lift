@@ -1,5 +1,9 @@
 // Rest timer. Runs in the page while the app is open and schedules a notification for when it isn't.
-import { buzz, scheduleRestEnd, cancelRestEnd } from './native.js';
+import { buzz, scheduleRestEnd, cancelRestEnd, liveRest, liveRestClear } from './native.js';
+import { settings } from './store.js';
+const live = (fn) => { if (settings.liveTimers !== false) fn(); };
+let label = '';
+export function setLabel(t) { label = t || ''; }
 
 const KEY = 'afs-lift-timer';
 let end = 0;
@@ -38,6 +42,7 @@ function loop() {
       save();
       clearInterval(tick);
       buzz();
+      liveRestClear();
       listener({ running: false, left: 0, total, finished: true });
       return;
     }
@@ -50,6 +55,7 @@ export function start(secs) {
   end = Date.now() + secs * 1000;
   save();
   scheduleRestEnd(end);
+  live(() => liveRest(end, label));
   loop();
   listener(state());
 }
@@ -60,6 +66,7 @@ export function adjust(delta) {
   total = Math.max(total + delta, 1);
   save();
   scheduleRestEnd(end);
+  live(() => liveRest(end, label));
   listener(state());
 }
 
@@ -68,5 +75,6 @@ export function stop() {
   save();
   clearInterval(tick);
   cancelRestEnd();
+  liveRestClear();
   listener(state());
 }

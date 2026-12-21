@@ -68,6 +68,24 @@ export async function cancelRestEnd() {
   await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
 }
 
+// ---------- live timers in the notification bar (WorkoutTimersPlugin.kt) ----------
+const Timers = registerPlugin('WorkoutTimers');
+let lastWorkout = '';
+export async function liveWorkout(start, title, text) {
+  if (!isNative) return;
+  const key = `${start}|${title}|${text}`;
+  if (key === lastWorkout) return;
+  if (!(await prepNotifications())) return;
+  lastWorkout = key;
+  Timers.showWorkout({ start, title, text }).catch(() => { lastWorkout = ''; });
+}
+export function liveWorkoutClear() { if (isNative && lastWorkout) { lastWorkout = ''; Timers.clearWorkout().catch(() => {}); } }
+export async function liveRest(end, text) {
+  if (!isNative || !(await prepNotifications())) return;
+  Timers.showRest({ end, title: 'Rest', text: text || '' }).catch(() => {});
+}
+export function liveRestClear() { if (isNative) Timers.clearRest().catch(() => {}); }
+
 // ---------- Health Connect ----------
 // Body weight: @capgo/capacitor-health (read + write). Workouts: the app's own WorkoutHealth plugin (write).
 import { registerPlugin } from '@capacitor/core';

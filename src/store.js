@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   apiKey: '',
   model: 'claude-sonnet-5-5',
   warmups: null, // {1: [[pct, reps]...], 2: ..., 3: ..., 4: ...}; null = defaults
+  liveTimers: true, // workout + rest timers in the notification bar
   backupEvery: 'daily', // daily | weekly | off
   backupKeep: 14,
   lastBackup: '',

@@ -3,7 +3,7 @@ import * as C from '../calc.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as X from '../exlib.js';
-import { tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
+import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram } from '../programImport.js';
@@ -323,6 +323,7 @@ A.finish = async () => {
     } catch (e) { toast(`Health Connect: ${e.message || e}`); }
   }
   await S.put('notes', rec);
+  liveWorkoutClear(); Timer.stop();
   toast('Workout finished');
   render();
 };

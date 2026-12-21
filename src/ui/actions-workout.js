@@ -50,7 +50,14 @@ A.wcheck = async (d) => {
   if (prsFor(e.id).has(saved.id)) toast(`New PR · ${short(saved, e)}`);
   // rest, or the next exercise of a superset
   const grp = P.supersetOf(s.date, s.exerciseId);
-  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  {
+    // label the rest notification with what's next
+    const open = setsOn(s.date).filter((x) => !C.isDone(x) && !x.skipped).sort(C.setOrder);
+    const next = open.find((x) => x.exerciseId === s.exerciseId) || open[0];
+    const ne = next && ex(next.exerciseId);
+    Timer.setLabel(next ? `Next: ${ne?.name || ''}${(next.kg || next.tkg) ? ` ${W(next.kg || next.tkg)} ${unit()}` : ''}${(next.reps || next.treps) ? ` × ${next.reps || next.treps}` : ''}` : 'Last set done');
+  }
+    if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
   render();
   if (grp && grp[grp.length - 1] !== s.exerciseId) {
     const next = grp[grp.indexOf(s.exerciseId) + 1];

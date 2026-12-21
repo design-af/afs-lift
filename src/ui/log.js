@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { ui } from './state.js';
 import { W, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
@@ -106,6 +107,7 @@ export function viewLog() {
     blocks.push(members.length > 1 ? `<div class="wss"><div class="wsslabel">Superset · alternate sets</div>${html}</div>` : html);
   }
   const elapsed = workoutElapsed(ui.date);
+  syncLiveWorkout(ui.date, title, fin);
   return `${dateBar}
     <div class="wbar">
       <div class="wtitle"><b>${title}</b><span>${sub}</span></div>
@@ -137,6 +139,16 @@ export function retargetEmpty(all) {
   if (p?.run?.id === t.run) P.refreshSession(p, t.wk, t.dy, t.date).then((n) => { if (n) render(); });
 }
 
+// Workout time in the notification bar: shown once today's first set is logged, gone when you tap Finish.
+export function syncLiveWorkout(date, title, fin) {
+  if (date !== today()) return;
+  const all = setsOn(date);
+  const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
+  if (fin?.end || !ats.length || S.settings.liveTimers === false) return liveWorkoutClear();
+  const start = fin?.start || Math.min(...ats) - 120000;
+  const work = all.filter((s) => s.kind !== 'warm');
+  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets`);
+}
 export function workoutElapsed(date) {
   const fin = S.get('notes', 'w|' + date);
   const ats = setsOn(date).map((s) => s.at).filter((t) => t > 1e12);

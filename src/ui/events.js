@@ -217,6 +217,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-dunit') patch.distUnit = el.value;
     if (el.id === 'st-rest') patch.rest = Math.max(5, parseInt(el.value, 10) || 90);
     if (el.id === 'st-auto') patch.autoTimer = el.checked;
+    if (el.id === 'st-live') patch.liveTimers = el.checked;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;
