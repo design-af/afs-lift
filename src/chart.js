@@ -7,7 +7,8 @@ export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 
   if (!points.length) return `<div class="chart-empty">Nothing logged in this range yet.</div>`;
   const xs = points.map((p) => parseIso(p.date).getTime());
   const ys = [...points, ...extra.flatMap((e) => e.points)].map((p) => p.y);
-  let x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const xa = [...xs, ...extra.flatMap((e) => e.points.map((p) => parseIso(p.date).getTime()))];
+  let x0 = Math.min(...xa), x1 = Math.max(...xa);
   if (x0 === x1) { x0 -= 864e5 * 3; x1 += 864e5 * 3; }
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
   const pad = (y1 - y0) * 0.12 || Math.abs(y1) * 0.1 || 1;

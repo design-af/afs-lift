@@ -477,3 +477,15 @@ button.icon.sm { padding: 4px; }
 .maxtag { flex: none; background: none; border: 1px solid var(--line); color: var(--mute); font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; margin-top: 2px; white-space: nowrap; }
 .maxtag b { color: var(--fg); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .maxtag.none b { color: var(--accent); }
+
+.clubbig p { margin: 6px 0 0; }
+.clublift { padding: 12px 14px; }
+.clh { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.clh > div { display: flex; flex-direction: column; }
+.clbar { height: 6px; background: var(--bg3); border-radius: 3px; margin: 10px 0; overflow: hidden; }
+.clbar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.clstats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.clstats em { display: block; font-style: normal; font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+.clubnotes { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.clubnotes > div { display: flex; flex-direction: column; gap: 2px; }
+.clubnotes > div + div { border-top: 1px solid var(--line); padding-top: 10px; }

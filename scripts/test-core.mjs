@@ -150,4 +150,15 @@ t('warm-up templates', () => {
   assert.equal(C.formatWarmupTemplate([[0, 10], [40, 5]]), 'bar x10, 40% x5');
 });
 
+t('1000 lb club', () => {
+  const lb = (x) => x * C.KG_PER_LB;
+  const tg = C.clubTargets({ squat: lb(300), hpress: lb(280), deadlift: lb(380) });
+  assert.equal(Math.round(tg.hpress / C.KG_PER_LB), 280); // past its 250 share: keeps 280
+  assert.equal(Math.round((tg.squat + tg.deadlift) / C.KG_PER_LB), 720);
+  assert.equal(Math.round(C.weeksToClub({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: lb(2), hpress: lb(1), deadlift: lb(2) })), 20);
+  assert.equal(C.weeksToClub({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0, hpress: -1, deadlift: 0 }), null);
+  const pts = [0, 7, 14, 21, 28].map((d, i) => ({ date: C.addDays('2026-01-05', d), y: 100 + i * 2 }));
+  assert.ok(Math.abs(C.trendPerWeek(pts, '2026-01-01') - 2) < 1e-9);
+});
+
 console.log(`core checks passed (${n})`);

@@ -471,6 +471,67 @@ export const SCORE_LIFTS = {
   vpress: { label: 'Overhead press', ref: { m: 0.8, f: 0.5 }, match: /overhead press|military press|shoulder press/i, avoid: /dumbbell|seated|machine/i },
   pull: { label: 'Pull', ref: { m: 1.35, f: 0.95 }, match: /pull-?up|chin-?up|barbell row/i, avoid: /assisted|band/i },
 };
+// ---------- 1000 lb club: squat + bench + deadlift ----------
+export const CLUB_KG = 1000 * KG_PER_LB;
+export const CLUB_LIFTS = ['squat', 'hpress', 'deadlift'];
+// A common shape for a raw total (e.g. 350 / 250 / 400). Only a guide for spotting a lagging lift.
+export const CLUB_SPLIT = { squat: 0.35, hpress: 0.25, deadlift: 0.4 };
+
+// Best estimated max per week, from working sets of 1–10 reps (higher reps make poor 1RM estimates).
+export function weeklyBestE1rm(sets) {
+  const by = new Map();
+  for (const s of sets) {
+    if (!isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.reps > 10) continue;
+    const wk = weekStartOf(s.date, 1);
+    const v = e1rmAt(s.kg, s.reps, s.rpe);
+    if (!(by.get(wk) >= v)) by.set(wk, v);
+  }
+  return [...by.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, y]) => ({ date, y }));
+}
+// Least-squares trend in kg per week over the points since sinceIso; null without enough data.
+export function trendPerWeek(points, sinceIso, minPts = 4, minDays = 28) {
+  const pts = points.filter((p) => p.date >= sinceIso);
+  if (pts.length < minPts) return null;
+  const xs = pts.map((p) => parseIso(p.date).getTime() / (7 * 864e5));
+  if ((xs[xs.length - 1] - xs[0]) * 7 < minDays) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  let num = 0, den = 0;
+  pts.forEach((p, i) => { num += (xs[i] - mx) * (p.y - my); den += (xs[i] - mx) ** 2; });
+  return den > 0 ? num / den : null;
+}
+// Best weekly value within a trailing window, week by week (so a lay-off shows up after `windowDays`).
+export function trailingBest(points, windowDays = 182) {
+  return points.map((p, i) => {
+    const since = addDays(p.date, -windowDays);
+    let y = 0;
+    for (let j = i; j >= 0 && points[j].date >= since; j--) y = Math.max(y, points[j].y);
+    return { date: p.date, y };
+  });
+}
+// How the remaining total would split across the lifts: the guide split of 1000, except a lift that's
+// already past its share keeps what it has and the rest is shared among the others.
+export function clubTargets(cur) {
+  const fixed = {};
+  let free = CLUB_LIFTS.slice();
+  for (let guard = 0; guard < 4 && free.length; guard++) {
+    const rem = CLUB_KG - Object.values(fixed).reduce((a, b) => a + b, 0);
+    const shares = free.reduce((a, k) => a + CLUB_SPLIT[k], 0);
+    const over = free.filter((k) => (cur[k] || 0) >= rem * CLUB_SPLIT[k] / shares);
+    if (!over.length) return { ...fixed, ...Object.fromEntries(free.map((k) => [k, rem * CLUB_SPLIT[k] / shares])) };
+    for (const k of over) fixed[k] = cur[k];
+    free = free.filter((k) => !over.includes(k));
+  }
+  return { ...fixed, ...Object.fromEntries(free.map((k) => [k, 0])) };
+}
+// Weeks until the total reaches the club at the given weekly rates (kg/week); null if not climbing.
+export function weeksToClub(cur, rate) {
+  const total = CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0), 0);
+  if (total >= CLUB_KG) return 0;
+  const r = CLUB_LIFTS.reduce((a, k) => a + Math.max(0, rate[k] || 0), 0);
+  return r > 0 ? (CLUB_KG - total) / r : null;
+}
+
 export function ageFactor(age) {
   if (!(age > 0)) return 1;
   if (age < 18) return 0.85;

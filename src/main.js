@@ -586,6 +586,7 @@ function viewMore() {
   const items = [
     ['report', 'Weekly report', 'Workouts, time, volume, PRs and muscles for any week'],
     ['maxes', 'My maxes', 'The 1RMs your programs plan from, updated as you log'],
+    ['club', '1000 lb club', 'Squat + bench + deadlift: your total, when you\'ll likely get there, what\'s holding it back'],
     ['strength', 'Strength score', 'Your main lifts against your body weight: level, maxes, balance'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
     ['plates', 'Plate calculator', 'What to load on each side of the bar'],
@@ -641,6 +642,7 @@ const SHEETS = {
   report: sheetReport,
   photocmp: sheetPhotoCompare,
   strength: sheetStrength,
+  club: sheetClub,
   generate: sheetGenerate,
 };
 
@@ -1597,6 +1599,137 @@ function sheetStrength(st) {
       <h2>Which exercise counts</h2>
       ${keys.map((k) => `<div class="maprow"><span>${C.SCORE_LIFTS[k].label}</span><select data-scoremap="${k}"><option value="">Auto${res[k]?.e && !S.settings.scoreMap?.[k] ? ` (${esc(res[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps' || e.type === 'reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
       <p class="muted small">AFS Lift's own rough guide: each lift is scored against a bodyweight multiple a well-trained lifter of your sex and age would hit (that scores 75). It's for tracking yourself over time, not a ranking.</p>
+    </div>`;
+}
+
+// ---- 1000 lb club
+function clubData() {
+  const now = today();
+  const out = {};
+  for (const k of C.CLUB_LIFTS) {
+    const e = scoreExercise(k);
+    if (!e || e.type !== 'weight_reps') { out[k] = { e: null, cur: 0 }; continue; }
+    const sets = S.data.sets.filter((s) => s.exerciseId === e.id && C.isWork(s) && s.kg > 0 && s.reps > 0);
+    const weekly = C.weeklyBestE1rm(sets);
+    const info = P.maxInfo(e.id);
+    const lastDate = sets.reduce((a, s) => (s.date > a ? s.date : a), '');
+    const singles = sets.filter((s) => s.reps === 1 && s.date >= C.addDays(now, -365));
+    const tested = singles.reduce((a, s) => Math.max(a, s.kg), 0);
+    out[k] = {
+      e, weekly, lastDate, tested,
+      cur: P.maxFor(e.id),
+      manualOnly: !info.logged && info.manual > 0,
+      rate: C.trendPerWeek(weekly, C.addDays(now, -182)),
+      recent: C.trendPerWeek(weekly, C.addDays(now, -56), 3, 21),
+    };
+  }
+  return out;
+}
+const Wr = (kg) => C.num(C.toUnit(kg, unit()), unit() === 'lb' ? 0 : 1);
+const lbOrKg = (kg) => `${Wr(kg)} ${unit()}`;
+const perMonth = (kgPerWeek) => { const m = C.toUnit(Math.abs(kgPerWeek) * 4.345, unit()); return m < 0.5 ? 'flat' : `${kgPerWeek >= 0 ? '+' : '−'}${C.num(m, unit() === 'lb' ? 0 : 1)} ${unit()}/mo`; };
+const fmtWhen = (weeks) => {
+  if (weeks == null) return null;
+  if (weeks <= 0) return 'now';
+  if (weeks > 156) return 'more than 3 years out';
+  const d = C.parseIso(C.addDays(today(), Math.round(weeks * 7)));
+  return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+};
+function sheetClub(st) {
+  const d = clubData();
+  const L = C.CLUB_LIFTS;
+  const lab = (k) => (k === 'hpress' ? 'Bench' : C.SCORE_LIFTS[k].label);
+  const cur = Object.fromEntries(L.map((k) => [k, d[k].cur]));
+  const rate = Object.fromEntries(L.map((k) => [k, d[k].rate || 0]));
+  const total = L.reduce((a, k) => a + cur[k], 0);
+  const togo = Math.max(0, C.CLUB_KG - total);
+  const pct = Math.min(100, (total / C.CLUB_KG) * 100);
+  const tg = C.clubTargets(cur);
+  const wk = C.weeksToClub(cur, rate);
+  const have = L.filter((k) => d[k].cur > 0);
+  const bw = bodyweightKg();
+  const goal = unit() === 'lb' ? '1000 lb' : `1000 lb (${C.num(C.toUnit(C.CLUB_KG, 'kg'), 1)} kg)`;
+
+  // trajectory sentence
+  let traj;
+  if (have.length < 3) traj = `Log all three lifts (or set their maxes) to get a projection.`;
+  else if (total >= C.CLUB_KG) traj = `You're in on estimated maxes.`;
+  else if (wk == null) traj = `None of the three is trending up over the last 6 months, so there's no date to project yet.`;
+  else {
+    const climb = L.reduce((a, k) => a + Math.max(0, rate[k]), 0);
+    traj = `At your 6-month pace (${perMonth(climb)} on the total) you'd get there around <b>${fmtWhen(wk)}</b>. If your gains slow by half, which is common as lifts get heavier, around <b>${fmtWhen(wk * 2)}</b>.`;
+  }
+
+  // what's holding it back
+  const notes = [];
+  for (const k of L) {
+    const r = d[k];
+    if (!r.e) notes.push([`${lab(k)}: no matching exercise`, `Pick which exercise counts at the bottom of this page.`]);
+    else if (!r.cur) notes.push([`${lab(k)}: nothing logged`, `Log a set or tap the lift to enter a max.`]);
+    else if (r.manualOnly) notes.push([`${lab(k)} is a max you entered`, `There are no logged sets behind it, so it can't show a trend yet.`]);
+    else if (r.lastDate && r.lastDate < C.addDays(today(), -56)) notes.push([`${lab(k)} hasn't been trained since ${shortDate(r.lastDate)}`, `The estimate may be out of date. A recent heavy set would firm it up.`]);
+  }
+  if (have.length === 3 && total < C.CLUB_KG) {
+    for (const k of L) {
+      const r = d[k];
+      if (r.rate != null && r.rate <= 0.05) notes.push([`${lab(k)} has stalled`, r.rate < -0.05 ? `It's down about ${lbOrKg(Math.abs(r.rate) * 26)} over 6 months.` : `Flat over the last 6 months.`]);
+      else if (r.rate > 0 && r.recent != null && r.recent < r.rate * 0.5) notes.push([`${lab(k)} is slowing`, `${perMonth(r.recent).replace(/^f/, "F")} over the last 8 weeks, against ${perMonth(r.rate)} over 6 months.`]);
+    }
+    const lag = L.map((k) => [k, total * C.CLUB_SPLIT[k] - cur[k]]).sort((a, b) => b[1] - a[1])[0];
+    if (lag[1] > total * 0.03) notes.push([`${lab(lag[0])} is light for your other two`, `At your total, a typical split would put it near ${lbOrKg(total * C.CLUB_SPLIT[lag[0]])}; you're at ${lbOrKg(cur[lag[0]])}.`]);
+    const big = L.map((k) => [k, Math.max(0, tg[k] - cur[k])]).sort((a, b) => b[1] - a[1])[0];
+    if (big[1] > 0) notes.push([`Most of the ${lbOrKg(togo)} left is ${lab(big[0])}`, `+${lbOrKg(big[1])} of it, on the split below.`]);
+  }
+  const testedTotal = L.reduce((a, k) => a + (d[k].tested || 0), 0);
+  if (total >= C.CLUB_KG && testedTotal < C.CLUB_KG) notes.push(['On paper only', `Your heaviest singles in the last year add up to ${testedTotal ? lbOrKg(testedTotal) : 'nothing yet'}. Test your maxes to make it official.`]);
+
+  // chart: total over time (best of the last 6 months for each lift) + projection
+  const tb = Object.fromEntries(L.map((k) => [k, C.trailingBest(d[k].weekly || [])]));
+  const weeks = [...new Set(L.flatMap((k) => tb[k].map((p) => p.date)))].sort();
+  const at = (k, date) => { let y = 0; for (const p of tb[k]) { if (p.date > date) break; if (p.date >= C.addDays(date, -182)) y = p.y; else y = 0; } return y; };
+  const totalPts = weeks.map((date) => ({ date, y: L.every((k) => at(k, date) > 0) ? L.reduce((a, k) => a + at(k, date), 0) : 0 })).filter((p) => p.y > 0).map((p) => ({ date: p.date, y: C.toUnit(p.y, unit()) }));
+  const clubY = C.toUnit(C.CLUB_KG, unit());
+  const extra = [];
+  if (totalPts.length) {
+    const last = totalPts[totalPts.length - 1];
+    if (wk != null && wk > 0) {
+      const end = C.addDays(today(), Math.round(Math.min(wk, 104) * 7));
+      const climbU = C.toUnit(L.reduce((a, k) => a + Math.max(0, rate[k]), 0), unit());
+      extra.push({ points: [{ date: today(), y: C.toUnit(total, unit()) }, { date: end, y: C.toUnit(total, unit()) + climbU * Math.min(wk, 104) }], color: 'var(--accent)', dash: true });
+    }
+    extra.push({ points: [{ date: last.date < totalPts[0].date ? last.date : totalPts[0].date, y: clubY }, { date: extra[0]?.points[1].date || today(), y: clubY }], color: '#8a8f98', dash: true });
+  }
+
+  const lifts = L.map((k) => {
+    const r = d[k];
+    const gap = Math.max(0, tg[k] - cur[k]);
+    const eta = r.rate > 0 && gap > 0 ? fmtWhen(gap / r.rate) : gap <= 0 && r.cur ? 'already there' : null;
+    return `<div class="card clublift">
+      <div class="clh"><div><b>${lab(k)}</b><span class="muted small">${r.e ? esc(r.e.name) : 'no matching exercise'}</span></div>
+        ${r.e ? `<button class="maxtag ${r.cur ? '' : 'none'}" data-act="setmax" data-id="${r.e.id}">1RM <b>${r.cur ? Wr(r.cur) : 'set'}</b></button>` : ''}</div>
+      <div class="clbar"><i style="width:${tg[k] > 0 ? Math.min(100, (cur[k] / tg[k]) * 100) : 0}%"></i></div>
+      <div class="clstats">
+        <span><em>Share of 1000</em>${tg[k] > 0 ? lbOrKg(tg[k]) : '—'}</span>
+        <span><em>To go</em>${r.cur ? (gap > 0 ? '+' + lbOrKg(gap) : 'done') : '—'}</span>
+        <span><em>Trend</em>${r.rate != null ? perMonth(r.rate) : 'not enough data'}</span>
+        <span><em>Gets there</em>${eta || (r.cur && gap > 0 ? 'not climbing' : '—')}</span>
+      </div></div>`;
+  }).join('');
+
+  return `${sheetHead('1000 lb club')}
+    <div class="scroll">
+      <div class="scorebig clubbig"><b>${total ? Wr(total) : '—'}</b><span>of ${goal}</span>
+        <div class="scorebar"><i style="width:${pct}%"></i></div>
+        <p class="muted small">${total >= C.CLUB_KG ? 'Club total reached on estimated maxes' : total ? `${lbOrKg(togo)} to go · ${C.num(pct, 0)}%` : ''}${bw && total ? ` · ${C.num(total / bw, 2)}× body weight` : ''}</p></div>
+      <div class="card"><span class="muted small">TRAJECTORY</span><p>${traj}</p></div>
+      ${totalPts.length > 1 ? `<div class="card chartcard">${lineChart(totalPts, { fmt: (v) => C.num(v, 0), extra })}<div class="readout" id="readout">Total of your best estimated maxes (last 6 months each). Dashed: your pace ahead, and the 1000 line.</div></div>` : ''}
+      ${notes.length ? `<h2>What's holding it back</h2><div class="card clubnotes">${notes.map(([h, t]) => `<div><b>${h}</b><span class="muted">${t}</span></div>`).join('')}</div>` : ''}
+      <h2>The three lifts</h2>
+      ${lifts}
+      <p class="muted small">Maxes are the same ones your programs plan from (My maxes): the higher of a max you entered and the best estimate from your logged sets. "Share of 1000" splits the total about 35 / 25 / 40 (squat / bench / deadlift), a common shape for a raw total; a lift already past its share keeps it. Trends are from your weekly best sets over 6 months and assume the pace holds.</p>
+      <h2>Which exercise counts</h2>
+      ${L.map((k) => `<div class="maprow"><span>${lab(k)}</span><select data-scoremap="${k}"><option value="">Auto${d[k].e && !S.settings.scoreMap?.[k] ? ` (${esc(d[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
+      <p class="muted small">Shared with the Strength score.</p>
     </div>`;
 }
 
