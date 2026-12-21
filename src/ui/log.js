@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
 import { workoutRec, elapsedMs } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
@@ -271,6 +272,14 @@ export function recoveryData() {
     .map(([k, v]) => ({ c: { name: MUSCLE[k].label, color: MUSCLE[k].color, key: k }, ...v }))
     .sort((a, b) => b.effHours - a.effHours || MUSCLE[a.c.key].order - MUSCLE[b.c.key].order);
 }
+// Recovery colours: warming from red to amber while recovering, then accent once rested.
+export function recoveryFill(r) {
+  if (!r || r.hours >= C.NOT_TRAINED_H) return null;
+  if (r.state === 'well') return 'var(--accent)';
+  if (r.state === 'rested') return 'color-mix(in srgb, var(--accent) 50%, var(--bg3))';
+  const f = Math.max(0, Math.min(1, r.effHours / C.RESTED_H));
+  return `color-mix(in srgb, var(--warn) ${Math.round(f * 100)}%, var(--bad))`;
+}
 export function recoveryCard() {
   const all = recoveryData();
   const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
@@ -279,17 +288,22 @@ export function recoveryCard() {
   const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${stale.sort((a, b) => a.hours - b.hours).map((r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`).join(' · ')}</p>` : '';
   if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
   const fmtH = (h) => (h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d${Math.round(h % 24) >= 12 && h < 24 * 7 ? ' ½' : ''}`);
-  const label = { well: 'Well rested', rested: 'Rested', recovering: 'Recovering' };
-  const chips = rows.map(({ c, hours, effHours, light, state }) => `<div class="rchip ${state}" style="--cat:${c.color}">
-      <span class="rname">${esc(c.name)}</span>
-      <b>${fmtH(hours)}</b>
-      <span class="rstate">${state === 'recovering' ? `Rested in ${Math.max(1, Math.ceil(C.RESTED_H - effHours))} h` : label[state]}${light && state !== 'well' ? ' · light' : ''}</span>
-      <i style="width:${Math.min(100, (effHours / C.WELL_RESTED_H) * 100)}%"></i></div>`).join('');
+  const byKey = new Map(rows.map((r) => [r.c.key, r]));
+  const fill = (k) => recoveryFill(byKey.get(k));
+  const rank = { recovering: 0, rested: 1, well: 2 };
+  const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || a.effHours - b.effHours).map((r) => {
+    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(C.RESTED_H - r.effHours))} h</b><em>left</em>` : `<b>${fmtH(r.hours)}</b><em>${r.state === 'well' ? 'well' : 'rested'}</em>`;
+    return `<li class="${r.state}"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}</span>${right}</li>`;
+  }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
-    <div class="rgrid">${chips}</div>
+    <div class="rbody">
+      <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
+      <ul class="rlist">${list}</ul>
+    </div>
+    <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested 48 h</span><span><i style="background:var(--accent)"></i>Well rested 72 h</span></div>
     ${staleLine}
-    <p class="muted small">Time since each muscle last worked; muscles not worked in 4 weeks are listed separately. Rested after 48 hours, well rested after 72. Muscles an exercise only helps with (a deadlift's lower back) count as a lighter hit and recover a day sooner.</p></section>`;
+    <p class="muted small">Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();

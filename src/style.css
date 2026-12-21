@@ -650,6 +650,26 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 
 .rstale { margin: 4px 0 8px; line-height: 1.6; }
 
+/* anatomical figure */
+:root { --bodyline: var(--bg2); --bodybase: #1f2229; --warn: #ffb23d; }
+.bodyfig { display: block; width: 100%; height: auto; }
+.bodyfig .bm { cursor: pointer; }
+.bodyfig .bm:active { opacity: .7; }
+/* recovery: figure with a vertical list beside it */
+.rbody { display: grid; grid-template-columns: 43% 1fr; gap: 10px; align-items: start; }
+.rfigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; position: sticky; top: 0; }
+.rlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rlist li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; gap: 6px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.rlist li:last-child { border-bottom: 0; }
+.rlist i { width: 9px; height: 9px; border-radius: 50%; align-self: center; }
+.rlist span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rlist sup { color: var(--mute); }
+.rlist b { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+.rlist em { font-style: normal; font-size: 9px; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; width: 28px; }
+.rlist li.recovering b { color: var(--fg); }
+.rkey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 4px; font-size: 11px; color: var(--mute); }
+.rkey i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
 /* body map */
 .bodymap { display: flex; flex-direction: column; gap: 10px; }
 .bmhead { display: flex; justify-content: space-between; align-items: center; }
@@ -659,7 +679,7 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .segs button.on { background: var(--accent); color: var(--accent-fg); }
 .bmfigs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .bmfig { margin: 0; display: flex; flex-direction: column; align-items: center; }
-.bmfig svg { width: 100%; max-height: 300px; }
+.bmfig .bodyfig { width: 100%; }
 .bmfig figcaption { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
 .bm { cursor: pointer; transition: opacity .15s; }
 .bm:active { opacity: .7; }
