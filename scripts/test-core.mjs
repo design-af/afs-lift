@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as C from '../src/calc.js';
 import { expandCompact } from '../src/programImport.js';
+import { softKey } from '../src/exlib.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -239,4 +240,8 @@ t('squats and lunges also work the abductors', async () => {
   assert.deepEqual(supplement('Barbell Squat', { primary: ['quadriceps'], secondary: ['glutes'] }).secondary, ['glutes', 'abductors']);
 });
 
+t('duplicate names: filler words ignored, real variants kept apart', () => {
+  for (const [a, b] of [['Flat Barbell Bench Press', 'Bench Press'], ['Barbell Squat', 'Squat'], ['DB Curls', 'Dumbbell Curl'], ['Lat Pulldowns', 'Lat Pull-Down']]) assert.equal(softKey(a), softKey(b), a);
+  for (const [a, b] of [['Incline Bench Press', 'Bench Press'], ['Romanian Deadlift', 'Deadlift'], ['Front Squat', 'Squat'], ['Bent Over Lateral Raise', 'Lateral Raise']]) assert.notEqual(softKey(a), softKey(b), a);
+});
 console.log(`core checks passed (${n})`);

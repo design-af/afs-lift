@@ -707,3 +707,37 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .bfrow select { padding: 6px 8px; font-size: 14px; }
 .bfdate { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .bfex { grid-column: 1 / -1; }
+
+/* exercise names */
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: var(--accent-fg); font-size: 11px; line-height: 18px; }
+.segs button:not(.on) .badge { background: var(--line); color: var(--fg); }
+.mgroup { display: flex; flex-direction: column; gap: 6px; }
+.mrow { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mrow.off { opacity: .5; }
+.mrow.kept .mname b { color: var(--accent); }
+.mname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mname b { font-weight: 600; }
+.keepbtn { padding: 6px 10px; font-size: 12px; background: var(--bg3); border-radius: 10px; }
+.keepbtn.on { background: var(--accent); color: var(--accent-fg); }
+.mbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.mbtns .primary { flex: 1; }
+.pcard { display: flex; flex-direction: column; gap: 8px; }
+.pname { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.exmus { font-size: 12px; font-weight: 600; }
+.akas { display: flex; flex-wrap: wrap; gap: 6px; }
+.aka { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px; background: var(--bg3); font-size: 13px; }
+.aka button { background: none; padding: 0 6px; font-size: 16px; color: var(--mute); }
+.akadd { display: flex; gap: 6px; }
+.akadd input { flex: 1; padding: 7px 10px; font-size: 14px; }
+.mline { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
+.alllist { display: flex; flex-direction: column; }
+.allrow { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.allrow[hidden] { display: none; }
+input.search { width: 100%; margin-bottom: 10px; }
+.linkbtn { background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
+
+.mgroup .mname, .allrow .mname { align-items: flex-start; text-align: left; }
+.mgroup .mname b, .allrow .mname b { margin: 0; }
+.mgroup .mname span, .allrow .mname span { margin: 0; }
+.mrow .mspace { width: 22px; }
+.mbtns button { font-family: inherit; text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 700; padding: 11px 14px; min-height: 0; }

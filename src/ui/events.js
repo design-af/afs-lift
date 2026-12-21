@@ -4,7 +4,7 @@ import * as P from '../programs.js';
 import * as S from '../store.js';
 import { importFile } from '../importers.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit } from './core.js';
+import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
@@ -34,6 +34,7 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target;
+  if (el.dataset.filter) { applyFilter(el); if (top()) top().q = el.value; return; }
   if (el.classList.contains('win')) { el.classList.remove('pre'); return; }
   const st = top();
   if (el.id === 'pick-q' && st?.type === 'picker') {
@@ -163,7 +164,12 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.id === 'ex-howto') { const st = top(); const e = ex(st.exId); await S.put('exercises', { ...e, notes: el.value.trim() }); toast('Saved'); return; }
   if (el.name === 'imode') top().mode = el.value;
-  if (el.dataset.match !== undefined) { const st = top(); st.map[el.dataset.match] = el.value; renderLayer(); return; }
+  if (el.dataset.match !== undefined) {
+    const st = top(); st.map[el.dataset.match] = el.value;
+    const same = el.value !== 'new' && S.get('exercises', el.value)?.name.toLowerCase() === el.dataset.match;
+    el.closest('.matchrow').className = `matchrow ${el.value === 'new' ? 'isnew' : same ? 'same' : 'mapped'}`;
+    return;
+  }
   if (el.id === 'pdf-file' && el.files[0]) {
     const f = el.files[0];
     el.value = '';

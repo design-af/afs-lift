@@ -129,12 +129,8 @@ export function sheet1RM(st) {
 export function sheetLibrary(st) {
   const cats = [...S.data.categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   st.after = st.linked ? null : () => { if (st.linked) return; st.linked = true; X.backfillLinks().then(() => { if (top() === st) renderLayer(); }); };
-  const dups = X.findDuplicates();
-  const n = (e) => `${esc(e.name)} <span class="muted small">${setsFor(e.id).length} sets</span>`;
-  const dupHtml = dups.length ? `<details class="card dupbox" ${dups.length <= 6 ? 'open' : ''}><summary><b>${dups.length} possible duplicate${dups.length === 1 ? '' : 's'}</b></summary>
-      <p class="muted small">The same lift under two names splits its history and max. Merge keeps the one you tap and saves the other name as "also known as".</p>
-      ${dups.map(({ a, b, why }) => `<div class="duprow"><span class="muted small">${why}</span>
-        <div class="dupbtns"><button data-act="dupmerge" data-into="${a.id}" data-from="${b.id}">Keep ${n(a)}</button><button data-act="dupmerge" data-into="${b.id}" data-from="${a.id}">Keep ${n(b)}</button><button class="ghost" data-act="dupnot" data-a="${a.id}" data-b="${b.id}">Different lifts</button></div></div>`).join('')}</details>` : '';
+  const ng = X.findGroups().length;
+  const dupHtml = `<button class="card listbtn" data-act="exnames"><b>Exercise names${ng ? ` · ${ng} possible duplicate${ng === 1 ? '' : 's'}` : ''}</b><span class="muted small">Merge the same lift under different names, and see every pairing</span></button>`;
   return `${sheetHead('Exercises', '<button class="chip" data-act="newex">+ New</button>')}
     <div class="scroll">${dupHtml}
       ${cats.map((c) => `<h2 class="cathead"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}

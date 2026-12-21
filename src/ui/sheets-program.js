@@ -328,7 +328,7 @@ function matchBlock(st, names) {
   const mapped = names.filter((n) => { const c = st.map[n.toLowerCase()]; return c && c !== 'new' && S.get('exercises', c)?.name.toLowerCase() !== n.toLowerCase(); }).length;
   const fresh = names.filter((n) => (st.map[n.toLowerCase()] || 'new') === 'new').length;
   return `<details class="matchbox" ${mapped || fresh ? 'open' : ''}><summary>Exercise matching · ${names.length - fresh - mapped} same name, ${mapped} matched, ${fresh} new</summary>
-    <p class="muted small">Check which of your exercises each program name is, so history and maxes carry over. A matched name is saved as an "also known as" name for that exercise.</p>${rows}</details>`;
+    <p class="muted small">Check which of your exercises each program name is, so history and maxes carry over. A matched name is saved as an "also known as" name for that exercise. If your own exercises have duplicates, <button class="linkbtn" data-act="exnames">merge them first</button>.</p>${rows}</details>`;
 }
 export function sheetProgImport(st) {
   let preview = '';

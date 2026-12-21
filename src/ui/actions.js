@@ -417,19 +417,43 @@ A.adjapply = async () => {
   pop();
 };
 // Merge one exercise into another: history, programs and names move over; the old name becomes an AKA.
-export async function mergeExercises(from, into) {
-  if (!(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it.`, 'Merge', true))) return false;
-  await S.putMany('sets', setsFor(from.id).map((x) => ({ ...x, exerciseId: into.id })));
+// The merge is recorded on the kept exercise so it can be undone later (exercise names page → Pairings).
+export async function mergeExercises(from, into, { ask = true, quiet = false } = {}) {
+  if (ask && !(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it. You can undo this later under Exercise names → Pairings.`, 'Merge', true))) return false;
+  const moved = setsFor(from.id);
+  await S.putMany('sets', moved.map((x) => ({ ...x, exerciseId: into.id })));
   for (const p of S.data.programs) {
     const json = JSON.stringify(p);
     if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
   }
-  await S.put('exercises', { ...into, max1rm: Math.max(into.max1rm || 0, from.max1rm || 0), aliases: [...new Set([...(into.aliases || []), from.name, ...(from.aliases || [])])], formUrl: into.formUrl || from.formUrl || '', fedb: into.fedb || from.fedb || '', notes: [into.notes, from.notes].filter(Boolean).join('\n') });
+  const cur = S.get('exercises', into.id) || into;
+  const had = new Set((cur.aliases || []).map((a) => a.toLowerCase()));
+  const added = [from.name, ...(from.aliases || [])].filter((a) => a.toLowerCase() !== cur.name.toLowerCase() && !had.has(a.toLowerCase()));
+  const { merged: fromMerged = [], ...fromRec } = from;
+  await S.put('exercises', {
+    ...cur, max1rm: Math.max(cur.max1rm || 0, from.max1rm || 0), aliases: [...(cur.aliases || []), ...added],
+    formUrl: cur.formUrl || from.formUrl || '', fedb: cur.fedb || from.fedb || '', notes: [cur.notes, from.notes].filter(Boolean).join('\n'),
+    merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, at: Date.now() }],
+  });
   await S.del('exercises', from.id);
   ui.stack = ui.stack.filter((x) => x.exId !== from.id);
-  toast(`Merged into ${into.name}`);
-  render();
+  if (!quiet) { toast(`Merged into ${into.name}`); render(); }
   return true;
+}
+// Undo a merge: the old exercise comes back with the sets that came from it (sets logged since stay).
+// Programs keep using the kept exercise.
+export async function unmergeExercise(intoId, at) {
+  const into = S.get('exercises', intoId);
+  const rec = (into?.merged || []).find((m) => m.at === at);
+  if (!rec) return false;
+  const back = new Set(rec.sets);
+  const ex0 = S.get('exercises', rec.ex.id) ? { ...rec.ex, id: S.uid() } : rec.ex;
+  await S.put('exercises', ex0);
+  await S.putMany('sets', S.data.sets.filter((x) => back.has(x.id) && x.exerciseId === intoId).map((x) => ({ ...x, exerciseId: ex0.id })));
+  const drop = new Set(rec.aliases.map((a) => a.toLowerCase()));
+  const notSame = [...new Set([...(into.notSame || []), ex0.id])];
+  await S.put('exercises', { ...into, aliases: (into.aliases || []).filter((a) => !drop.has(a.toLowerCase())), merged: into.merged.filter((m) => m !== rec), max1rm: rec.maxBefore ?? into.max1rm, notSame });
+  return ex0;
 }
 A.dupmerge = async (d) => { const into = ex(d.into), from = ex(d.from); if (into && from) await mergeExercises(from, into); };
 A.dupnot = async (d) => { const a = ex(d.a), b = ex(d.b); if (!a || !b) return; await S.put('exercises', { ...a, notSame: [...new Set([...(a.notSame || []), b.id])] }); renderLayer(); };

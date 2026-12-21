@@ -154,12 +154,31 @@ export function sheetHead(title, extra = '') {
   return `<header class="top"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1 class="grow">${title}</h1>${extra}</header>`;
 }
 
+// Hide rows (data-name) that don't contain every word typed in a [data-filter] search box.
+export function applyFilter(inp) {
+  const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+  inp.closest('.scroll, .sheet')?.querySelectorAll(inp.dataset.filter).forEach((r) => { r.hidden = !words.every((w) => r.dataset.name.includes(w)); });
+}
 export function renderLayer() {
   const layer = $('#layer');
   const st = top();
   if (!st) { layer.innerHTML = ''; layer.className = ''; return; }
   const fn = SHEETS[st.type];
+  // redrawing the same sheet keeps its scroll position, open sections and search text
+  const same = layer._st === st;
+  const keep = same ? {
+    scroll: [...layer.querySelectorAll('.scroll')].map((e) => e.scrollTop),
+    open: [...layer.querySelectorAll('details')].map((d) => d.open),
+    filter: [...layer.querySelectorAll('[data-filter]')].map((e) => e.value),
+  } : null;
   layer.className = 'open';
   layer.innerHTML = `<div class="sheet">${fn(st)}</div>`;
+  layer._st = st;
+  if (keep) {
+    const dets = layer.querySelectorAll('details');
+    if (dets.length === keep.open.length) dets.forEach((d, i) => { d.open = keep.open[i]; });
+    layer.querySelectorAll('[data-filter]').forEach((e, i) => { if (keep.filter[i] != null) { e.value = keep.filter[i]; applyFilter(e); } });
+    layer.querySelectorAll('.scroll').forEach((e, i) => { if (keep.scroll[i] != null) e.scrollTop = keep.scroll[i]; });
+  }
   st.after?.(layer);
 }

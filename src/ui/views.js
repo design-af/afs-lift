@@ -175,6 +175,7 @@ export function viewMore() {
     ['plates', 'Plate calculator', 'What to load on each side of the bar'],
     ['onerm', '1RM calculator', 'Estimated max and a percentage table'],
     ['library', 'Exercises', 'Edit, add or remove exercises and categories'],
+    ['exnames', 'Exercise names', 'Merge duplicates (same lift, different names) and edit every pairing'],
     ['progimport', 'Import a program', 'An AFS Lift program file (.json), e.g. converted from a PDF'],
     ['import', 'Import from FitNotes', 'Bring in your CSV export or backup file'],
     ['export', 'Export & backup', 'CSV for spreadsheets, full backup to restore'],

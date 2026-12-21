@@ -174,6 +174,53 @@ export async function matchExisting(name, limit = 5) {
   }
   return [...out.values()].sort((a, b) => b.sc - a.sc).slice(0, limit);
 }
+// Words that don't change which lift it is ("Flat Barbell Bench Press" = "Bench Press"). Equipment, angle,
+// stance and grip words are NOT here, so Incline / Dumbbell / Romanian / Front… stay separate lifts.
+const SOFT = new Set(['barbell', 'flat', 'conventional', 'standard', 'regular', 'traditional', 'back', 'exercise', 'olympic', 'straight', 'bar', 'normal', 'basic']);
+const stem = (t) => (t.length > 3 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t);
+export function softKey(name) {
+  const t = [...tokens(name)].map(stem).filter((x) => !SOFT.has(x));
+  return t.length ? t.sort().join(' ') : [...tokens(name)].map(stem).sort().join(' ');
+}
+const WHY = { alias: 'one is already called the other', words: 'same name, spelled differently', soft: 'same lift with a filler word', lib: 'same lift in the exercise library' };
+// Groups of exercises that look like one lift: [{ members: [ex…], why: [text…] }], biggest history first.
+// Pairs you marked as different lifts are never grouped.
+export function findGroups() {
+  const L = S.data.exercises;
+  const parent = new Map(L.map((e) => [e.id, e.id]));
+  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const reasons = new Map();
+  const not = (a, b) => (a.notSame || []).includes(b.id) || (b.notSame || []).includes(a.id);
+  const names = new Map(L.map((e) => [e.id, [e.name, ...(e.aliases || [])]]));
+  const keys = new Map(L.map((e) => [e.id, { n: names.get(e.id).map(norm), k: names.get(e.id).map(softKey) }]));
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i], b = L[j];
+    if (a.type !== b.type || not(a, b)) continue;
+    const A = keys.get(a.id), B = keys.get(b.id);
+    let why = '';
+    const al = (x, y) => names.get(y.id).some((n) => (x.aliases || []).some((q) => q.toLowerCase() === n.toLowerCase()));
+    if (al(a, b) || al(b, a)) why = WHY.alias;
+    else if (A.n.some((x) => B.n.includes(x))) why = WHY.words;
+    else if (A.k.some((x) => B.k.includes(x))) why = WHY.soft;
+    else if (a.fedb && a.fedb === b.fedb) why = WHY.lib;
+    if (!why) continue;
+    const ra = find(a.id), rb = find(b.id);
+    if (ra !== rb) parent.set(ra, rb);
+    const r = find(a.id);
+    reasons.set(a.id + '|' + b.id, why);
+    void r;
+  }
+  const groups = new Map();
+  for (const e of L) { const r = find(e.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(e); }
+  const out = [];
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const ids = new Set(members.map((e) => e.id));
+    const why = [...new Set([...reasons].filter(([k]) => k.split('|').every((x) => ids.has(x))).map(([, v]) => v))];
+    out.push({ members, why });
+  }
+  return out;
+}
 // Exercises that look like the same lift under two names (needs backfillLinks() for library matches).
 export function findDuplicates() {
   const L = S.data.exercises, pairs = [];
