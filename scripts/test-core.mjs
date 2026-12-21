@@ -1,6 +1,7 @@
 // Checks the pure logic (units, PRs, plates, CSV import) before every build.
 import assert from 'node:assert/strict';
 import * as C from '../src/calc.js';
+import { expandCompact } from '../src/programImport.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -196,6 +197,18 @@ t('progress curve: training-gated, plateaus out, slowing', () => {
   const cv = { squat: { b: 15, tNow: 40 }, hpress: { b: 10, tNow: 40 }, deadlift: { b: 18, tNow: 40 } };
   const w = C.weeksToClubCurve({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, cv);
   assert.ok(Math.abs(C.projectTotal({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, cv, w) - C.CLUB_KG) < 1e-3);
+});
+
+t('compact program files expand week by week', () => {
+  const doc = expandCompact({ format: 'afs-lift-program', version: 1, program: { name: 'T', weeks: 3 }, days: [{ key: 'a', name: 'A' }],
+    template: [{ day: 'a', items: [{ slot: 'a-1', exercise: 'Squat', blocks: [{ key: 'top', sets: 1, reps: 5, rpe: 8 }] }, { slot: 'a-2', exercise: 'Curl', blocks: [{ key: 'main', sets: 3, reps: 12 }] }] }],
+    changes: [{ weeks: [2], day: 'a', slot: 'a-1', block: 'top', set: { reps: 3, rpe: 9 } }, { from: 3, to: 3, day: 'a', slot: 'a-2', remove: true, deload: true }, { weeks: [3], day: 'a', add: { slot: 'a-3', exercise: 'Plank', blocks: [{ sets: 2, reps: 1 }] } }] });
+  assert.equal(doc.weeks.length, 3);
+  assert.equal(doc.weeks[0].days[0].items[0].blocks[0].reps, 5);
+  assert.equal(doc.weeks[1].days[0].items[0].blocks[0].reps, 3);
+  assert.deepEqual(doc.weeks[2].days[0].items.map((i) => i.slot), ['a-1', 'a-3']);
+  assert.equal(doc.weeks[2].deload, true);
+  assert.equal(doc.template, undefined);
 });
 
 console.log(`core checks passed (${n})`);

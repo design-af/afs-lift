@@ -1,6 +1,7 @@
 import './style.css';
 import { backupIfDue } from './backup.js';
 import { applyStartPage, scheduleWidgetUpdate } from './ui/widget.js';
+import { sheetPdfImport } from './ui/sheets-pdf.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
@@ -47,6 +48,7 @@ Object.assign(SHEETS, {
   club: sheetClub,
   generate: sheetGenerate,
   needmax: sheetNeedMax,
+  pdfimport: sheetPdfImport,
 });
 
 

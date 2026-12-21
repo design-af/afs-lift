@@ -125,6 +125,28 @@ async def run():
         check('opens to the chosen start page', await pg.locator('.clubfit').count() == 1, '')
         await pg.click('[data-act=back]'); await T()
         await more('Settings'); await pg.select_option('#st-start', 'log'); await T(); await pg.click('[data-act=back]')
+        # PDF → Claude → program, with the API mocked (a fake streamed reply in the compact form)
+        import json as _json
+        compact = {"format": "afs-lift-program", "version": 1, "compact": True, "program": {"name": "PDF Test", "weeks": 2},
+                   "days": [{"key": "a", "name": "Full body"}],
+                   "template": [{"day": "a", "items": [{"slot": "a-01", "exercise": "Barbell Squat", "blocks": [{"key": "main", "sets": 3, "reps": 5, "rpe": 8}]}]}],
+                   "changes": [{"weeks": [2], "day": "a", "slot": "a-01", "block": "main", "set": {"reps": 3}}]}
+        txt = _json.dumps(compact)
+        sse = ''.join(f"event: content_block_delta\ndata: {_json.dumps({'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': txt[i:i+200]}})}\n\n" for i in range(0, len(txt), 200))
+        sse += 'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n'
+        await pg.route('https://api.anthropic.com/**', lambda r: r.fulfill(status=200, headers={'content-type': 'text/event-stream', 'access-control-allow-origin': '*'}, body=sse))
+        await more('Settings')
+        if await pg.locator('#st-key').count(): await pg.fill('#st-key', 'test-key'); await pg.press('#st-key', 'Tab'); await T()
+        await pg.click('[data-act=back]')
+        await pg.click('[data-tab=programs]'); await T(); await pg.click('[data-sheet=progimport]'); await T()
+        await pg.click('[data-act=openpdfimport]'); await T()
+        await pg.set_input_files('#pdf-file', str(FIX / 'test-program.pdf')); await T(1500)
+        await pg.fill('#pdf-to', '2')
+        await pg.click('[data-act=pdfgo]'); await T(2500)
+        got = await pg.inner_text('#layer')
+        check('PDF import: Claude reply becomes a program to review', 'PDF Test' in got and '2 weeks' in got, got[:200])
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         await more('Lifting clubs')
         fit = await pg.evaluate("(()=>{const f=document.querySelector('.clubfit');return f?[f.scrollHeight,f.clientHeight]:[0,1]})()")
         check('clubs fit without scrolling', fit[0] <= fit[1], str(fit))

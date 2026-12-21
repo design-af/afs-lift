@@ -25,6 +25,47 @@ export function restSeconds(v) {
   return Math.round(/min/.test(s) ? top * 60 : top);
 }
 
+// Compact form (what the in-app PDF import asks Claude for, since a whole 12-week file is too long for one
+// reply): "template" is one week's days, and "changes" lists only what differs in other weeks. Expanded to
+// the normal week-by-week form before validation.
+//   template: [{ day, notes?, items: [ITEM] }]
+//   changes:  [{ weeks: [2, 3] | from/to, day, slot, block?, set?: {block fields}, item?: {item fields},
+//                remove?: true, add?: ITEM, after?: slot, deload?: true, label? }]
+export function expandCompact(doc) {
+  if (!doc || !Array.isArray(doc.template)) return doc;
+  const n = Math.max(1, Number(doc.program?.weeks) || 1);
+  const inWeek = (c, w) => (Array.isArray(c.weeks) ? c.weeks.includes(w) : w >= (c.from || 1) && w <= (c.to || c.from || n));
+  const weeks = [];
+  for (let w = 1; w <= n; w++) {
+    const days = JSON.parse(JSON.stringify(doc.template));
+    const wk = { week: w, days };
+    for (const c of doc.changes || []) {
+      if (!inWeek(c, w)) continue;
+      if (c.deload) wk.deload = true;
+      if (c.label) wk.label = c.label;
+      const d = c.day && days.find((x) => x.day === c.day);
+      if (!d) continue;
+      if (c.add) {
+        const at = c.after ? d.items.findIndex((it) => it.slot === c.after) + 1 : d.items.length;
+        d.items.splice(at > 0 ? at : d.items.length, 0, JSON.parse(JSON.stringify(c.add)));
+        continue;
+      }
+      const i = d.items.findIndex((it) => it.slot === c.slot);
+      if (i < 0) continue;
+      if (c.remove) { d.items.splice(i, 1); continue; }
+      if (c.item) Object.assign(d.items[i], c.item);
+      if (c.set) {
+        const blocks = d.items[i].blocks || [];
+        const b = c.block ? blocks.find((x) => x.key === c.block) : blocks[0];
+        if (b) Object.assign(b, c.set);
+      }
+    }
+    weeks.push(wk);
+  }
+  const { template, changes, compact, ...rest } = doc;
+  return { ...rest, weeks };
+}
+
 export function validate(doc) {
   const errors = [];
   const warnings = [];

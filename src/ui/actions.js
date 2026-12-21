@@ -6,7 +6,7 @@ import * as X from '../exlib.js';
 import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
-import { importProgram } from '../programImport.js';
+import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit } from './core.js';
@@ -372,7 +372,7 @@ A.saveex = async () => {
     else renderLayer();
   } else render();
 };
-A.pireadtext = () => { const st = top(); try { st.doc = JSON.parse(st.text || ''); st.err = ''; } catch (e) { st.doc = null; st.err = `Not valid JSON: ${e.message}`; } renderLayer(); };
+A.pireadtext = () => { const st = top(); try { st.doc = expandCompact(JSON.parse(st.text || '')); st.err = ''; } catch (e) { st.doc = null; st.err = `Not valid JSON: ${e.message}`; } renderLayer(); };
 A.doprogimport = async () => {
   const st = top();
   try {

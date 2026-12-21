@@ -10,6 +10,8 @@ import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, rowValues } from './actions-workout.js';
 import { DEFAULT_WIDGET } from './widget.js';
+import { pickPdf } from './sheets-pdf.js';
+import { expandCompact } from '../programImport.js';
 
 // ---------------------------------------------------------------- events
 document.addEventListener('click', (ev) => {
@@ -149,11 +151,17 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.id === 'ex-howto') { const st = top(); const e = ex(st.exId); await S.put('exercises', { ...e, notes: el.value.trim() }); toast('Saved'); return; }
   if (el.name === 'imode') top().mode = el.value;
+  if (el.id === 'pdf-file' && el.files[0]) {
+    const f = el.files[0];
+    el.value = '';
+    await pickPdf(f);
+    return;
+  }
   if (el.id === 'pi-file' && el.files[0]) {
     const st = top();
     const f = el.files[0];
     el.value = '';
-    try { st.doc = JSON.parse(await f.text()); st.err = ''; } catch (e) { st.doc = null; st.err = `That file isn't valid JSON: ${e.message}`; }
+    try { st.doc = expandCompact(JSON.parse(await f.text())); st.err = ''; } catch (e) { st.doc = null; st.err = `That file isn't valid JSON: ${e.message}`; }
     renderLayer();
   }
   if (el.id === 'photo-file' && el.files[0]) {

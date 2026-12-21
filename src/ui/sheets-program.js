@@ -309,8 +309,9 @@ export function sheetProgImport(st) {
   }
   return `${sheetHead('Import a program')}
     <div class="scroll form">
-      <p>Pick an <b>AFS Lift program file</b> (.json). Make one from a program PDF with the <i>afs-lift-program-json</i> skill in Claude; later, the app will do this itself with your Claude key.</p>
-      <label class="filebtn primary">Choose file<input type="file" id="pi-file" accept=".json,application/json" hidden></label>
+      ${st.fromPdf ? `<p class="muted small">Converted by Claude from <b>${esc(st.fromPdf)}</b>. Check the weeks, days and exercises before importing.</p>` : `<button class="primary wide" data-act="openpdfimport">From a PDF, with Claude</button>
+      <p class="muted small">Or pick an <b>AFS Lift program file</b> (.json), e.g. one made with the <i>afs-lift-program-json</i> skill in Claude.</p>
+      <label class="filebtn">Choose a .json file<input type="file" id="pi-file" accept=".json,application/json" hidden></label>`}
       <details><summary>Or paste the JSON</summary><textarea id="pi-text" rows="6" placeholder='{"format":"afs-lift-program", …}'>${esc(st.text || '')}</textarea><button class="wide" data-act="pireadtext">Check it</button></details>
       ${st.err ? `<div class="card bad"><p>${esc(st.err)}</p></div>` : ''}
       ${preview}
