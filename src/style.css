@@ -981,6 +981,7 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .fblegend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--mute); margin: 6px 0 4px; }
 .fblegend span { display: inline-flex; align-items: center; gap: 6px; }
 .fblegend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
-/* rolled up: the filled double check sits under the chevron */
-.wexr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.wexr .wall { margin-top: 24px; } /* one button-height lower */
+/* rolled up: the filled double check ends the summary line, centred under the chevron */
+.wrollrow { display: flex; align-items: center; gap: 8px; }
+.wrollrow .wroll { flex: 1; min-width: 0; }
+.wrollrow .wall { flex: none; margin-right: 5px; }

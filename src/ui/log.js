@@ -236,7 +236,7 @@ setInterval(() => {
 
 // focus: { sel: set id, active: bool } draws the focused-set card instead of the full table.
 // The rolled-up line: what you did (heaviest first, repeats grouped), or how far along you are.
-function rollup(list, e, finished, prs) {
+function rollup(list, e, finished, prs, allBtn = '') {
   const done = list.filter((s) => C.isDone(s) && s.kind !== 'warm');
   if (!finished) return `<p class="wsum">${list.filter(C.isDone).length}/${list.length} sets done</p>`;
   const parts = [];
@@ -246,7 +246,8 @@ function rollup(list, e, finished, prs) {
     if (last && last.t === t) last.n++; else parts.push({ t, n: 1, pr: prs.has(s.id) });
   }
   const skipped = list.filter((s) => s.skipped && !C.isDone(s)).length;
-  return `<button class="wsum wroll" data-act="wcollapse" data-id="${list[0]?.exerciseId}" data-f="1">${icon('check')}<span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}${p.pr ? '<i class="wpr"></i>' : ''}`).join(' · ')}${skipped ? ` <small class="muted">· ${skipped} skipped</small>` : ''}</span></button>`;
+  // the summary, with the filled double check at the end of the line, under the chevron
+  return `<div class="wrollrow"><button class="wsum wroll" data-act="wcollapse" data-id="${list[0]?.exerciseId}" data-f="1">${icon('check')}<span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}${p.pr ? '<i class="wpr"></i>' : ''}`).join(' · ')}${skipped ? ` <small class="muted">· ${skipped} skipped</small>` : ''}</span></button>${allBtn}</div>`;
 }
 
 export function exerciseSection(exId, list, n, focus = null) {
@@ -370,9 +371,9 @@ export function exerciseSection(exId, list, n, focus = null) {
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${maxTag}
-      <div class="wexr"><button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>${finished && collapsed ? allBtn : ''}</div>
+      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
-    ${collapsed ? rollup(list, e, finished, prs) : `
+    ${collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}
