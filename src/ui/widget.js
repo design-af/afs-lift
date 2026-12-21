@@ -1,0 +1,92 @@
+// AFS Lift UI: what the Home Screen widget shows, and the app's start page.
+// The widget is native (InsightsWidget.kt); the app works out the rows and hands them over as JSON.
+import { registerPlugin } from '@capacitor/core';
+import * as S from '../store.js';
+import * as C from '../calc.js';
+import * as P from '../programs.js';
+import { isNative } from '../native.js';
+import { ui } from './state.js';
+import { today, unit } from './core.js';
+import { clubData, bodyweightKg } from './sheets-insights.js';
+
+const WidgetData = registerPlugin('WidgetData');
+
+// Each insight: [key, label shown in Settings, (ctx) => {label, value} | null]
+const Wr = (kg) => C.num(C.toUnit(kg, unit()), unit() === 'lb' ? 0 : 1);
+export const INSIGHTS = [
+  ['next', 'Next workout', () => {
+    const p = P.active();
+    if (!p) return { label: 'Next workout', value: 'No program running' };
+    const st = P.status(p);
+    if (!st.next) return { label: p.name, value: 'Program complete' };
+    return { label: `Next · week ${st.next.wk}`, value: p.days[st.next.dy]?.name || `Day ${st.next.dy + 1}` };
+  }],
+  ['streak', 'Week streak', () => {
+    const dates = [...new Set(S.data.sets.filter(C.isDone).map((s) => s.date))];
+    const n = C.weekStreak(dates, today(), S.settings.weekStart);
+    return { label: 'Streak', value: `${n} wk` };
+  }],
+  ['week', 'This week', () => {
+    const ws = C.weekStartOf(today(), S.settings.weekStart);
+    const sets = S.data.sets.filter((s) => s.date >= ws && C.isDone(s) && C.isWork(s));
+    const days = new Set(sets.map((s) => s.date)).size;
+    return { label: 'This week', value: `${days} workout${days === 1 ? '' : 's'} · ${sets.length} sets` };
+  }],
+  ['club', 'Lifting club', () => {
+    const d = clubData();
+    const total = C.CLUB_LIFTS.reduce((a, k) => a + (d[k].cur || 0), 0);
+    if (!total) return null;
+    const goal = C.CLUBS_LB.find((lb) => total < lb * C.KG_PER_LB) || C.CLUBS_LB[C.CLUBS_LB.length - 1];
+    return { label: `${goal} lb club`, value: `${Wr(total)} / ${goal}` };
+  }],
+  ['maxes', 'Squat / bench / deadlift maxes', () => {
+    const d = clubData();
+    if (!C.CLUB_LIFTS.some((k) => d[k].cur)) return null;
+    return { label: 'S / B / D', value: C.CLUB_LIFTS.map((k) => (d[k].cur ? Wr(d[k].cur) : '—')).join(' / ') };
+  }],
+  ['body', 'Body weight', () => {
+    const bw = bodyweightKg();
+    return bw ? { label: 'Body weight', value: `${C.num(C.toUnit(bw, unit()), 1)} ${unit()}` } : null;
+  }],
+  ['last', 'Last workout', () => {
+    const last = S.data.sets.filter(C.isDone).reduce((a, s) => (s.date > a ? s.date : a), '');
+    if (!last) return null;
+    const days = Math.round((C.parseIso(today()) - C.parseIso(last)) / 864e5);
+    return { label: 'Last workout', value: days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago` };
+  }],
+];
+export const DEFAULT_WIDGET = ['next', 'streak', 'week', 'club'];
+
+export function widgetRows() {
+  const pick = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).slice(0, 4);
+  return pick.map((k) => INSIGHTS.find((x) => x[0] === k)).filter(Boolean).map(([, , fn]) => { try { return fn(); } catch { return null; } }).filter(Boolean);
+}
+
+let last = '';
+let timer = null;
+// Called after every render; sends new content at most every 2 s, and only when it changed.
+export function scheduleWidgetUpdate() {
+  if (!isNative) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const rows = widgetRows();
+    const body = JSON.stringify({ title: 'AFS Lift', rows });
+    if (body === last) return;
+    last = body;
+    const updated = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    WidgetData.update({ json: JSON.stringify({ title: 'AFS Lift', rows, updated }) }).catch(() => { last = ''; });
+  }, 2000);
+}
+
+// ---- start page
+export const START_PAGES = [
+  ['log', 'Today (workout log)'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'],
+  ['club', 'Lifting clubs'], ['maxes', 'My maxes'], ['report', 'Weekly report'], ['strength', 'Strength score'],
+];
+const TABS = new Set(['log', 'cal', 'programs', 'prog', 'more']);
+export function applyStartPage() {
+  const p = S.settings.startPage || 'log';
+  if (TABS.has(p)) { ui.tab = p; ui.stack = []; return; }
+  ui.tab = 'more';
+  ui.stack = [{ type: p }];
+}

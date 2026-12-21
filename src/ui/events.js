@@ -9,6 +9,7 @@ import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, rowValues } from './actions-workout.js';
+import { DEFAULT_WIDGET } from './widget.js';
 
 // ---------------------------------------------------------------- events
 document.addEventListener('click', (ev) => {
@@ -209,6 +210,14 @@ document.addEventListener('change', async (ev) => {
       toast(e.message || 'That file could not be read.');
     }
   }
+  if (el.dataset.widget !== undefined) {
+    const cur = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).filter((k) => k !== el.dataset.widget);
+    const next = el.checked ? [...cur, el.dataset.widget] : cur;
+    if (next.length > 4) { el.checked = false; toast('The widget shows up to four. Untick one first.'); return; }
+    await S.saveSettings({ widgetItems: next });
+    renderLayer();
+    return;
+  }
   if (el.dataset.setting !== undefined) {
     const s = S.settings;
     const oldUnit = s.unit;
@@ -218,6 +227,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-rest') patch.rest = Math.max(5, parseInt(el.value, 10) || 90);
     if (el.id === 'st-auto') patch.autoTimer = el.checked;
     if (el.id === 'st-live') patch.liveTimers = el.checked;
+    if (el.id === 'st-start') patch.startPage = el.value;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkoutHealthPlugin.class);
         registerPlugin(WorkoutTimersPlugin.class);
+        registerPlugin(WidgetDataPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

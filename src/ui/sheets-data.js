@@ -1,6 +1,7 @@
 // AFS Lift UI: sheets-data. Split from main.js; see src/main.js for boot.
 import * as S from '../store.js';
 import * as B from '../backup.js';
+import * as W_ from './widget.js';
 import { hcAvailable, isNative } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
@@ -64,6 +65,7 @@ export function sheetSettings(st) {
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `${sheetHead('Settings')}
     <div class="scroll form">
+      <label class="lab">Open the app to</label>${sel('st-start', W_.START_PAGES, s.startPage || 'log')}
       <label class="lab">Weight unit</label>${sel('st-unit', [['kg', 'Kilograms (kg)'], ['lb', 'Pounds (lb)']], s.unit)}
       <label class="lab">Distance unit</label>${sel('st-dunit', [['km', 'Kilometres'], ['mi', 'Miles'], ['m', 'Metres']], s.distUnit)}
       <label class="lab">Default rest (seconds)</label><input id="st-rest" data-setting inputmode="numeric" value="${s.rest}">
@@ -74,6 +76,10 @@ export function sheetSettings(st) {
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}
       <label class="lab">Week starts on</label>${sel('st-week', [[0, 'Sunday'], [1, 'Monday']], s.weekStart)}
       <p class="muted small">Weights are stored in kilograms, so switching units never loses precision.</p>
+      <h2>Home Screen widget</h2>
+      <p class="muted small">Long-press your Home Screen, choose Widgets, and add AFS Lift. It shows up to four of these, in this order, and opens the app to the page above.</p>
+      ${(() => { const on = s.widgetItems?.length ? s.widgetItems : W_.DEFAULT_WIDGET; return W_.INSIGHTS.map(([k, l]) => `<label class="check"><input type="checkbox" data-widget="${k}" ${on.includes(k) ? 'checked' : ''}> ${l}${on.includes(k) ? ` <span class="muted small">#${on.indexOf(k) + 1}</span>` : ''}</label>`).join(''); })()}
+      <div class="widgetprev" aria-label="Widget preview"><span>AFS Lift</span>${W_.widgetRows().map((r) => `<div><em>${esc(r.label)}</em><b>${esc(r.value)}</b></div>`).join('') || '<p class="muted small">Nothing to show yet</p>'}</div>
       <h2 id="warmups">Warm-ups</h2>
       <p class="muted small">Each line is one warm-up scheme, as % of your heaviest working set for that exercise today, rounded to your plates. Use <b>bar</b> for the empty bar. A program's warm-up count picks the line (a "2–3" uses the ${s.warmupRange === 'low' ? 'low' : 'high'} end); with no count, you choose when you tap + Warm-up.</p>
       ${[1, 2, 3, 4].map((c) => `<label class="lab">${c} set${c === 1 ? '' : 's'}</label><input id="st-wu${c}" data-setting value="${esc(C.formatWarmupTemplate(P.warmupTemplate(c)))}" placeholder="e.g. 50% x5, 75% x3">`).join('')}

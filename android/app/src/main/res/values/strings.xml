@@ -4,4 +4,5 @@
     <string name="title_activity_main">AFS Lift</string>
     <string name="package_name">af.design.lift</string>
     <string name="custom_url_scheme">af.design.lift</string>
+    <string name="widget_description">Your training at a glance: pick what it shows in AFS Lift settings</string>
 </resources>

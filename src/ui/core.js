@@ -3,6 +3,7 @@ import * as C from '../calc.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import { SHEETS, top, ui } from './state.js';
+import { scheduleWidgetUpdate } from './widget.js';
 import { viewLog } from './log.js';
 import { viewCalendar, viewMore, viewPrograms, viewProgress } from './views.js';
 
@@ -139,6 +140,7 @@ export function render() {
   if (sameView) { const sc = $('#main .scroll'); if (sc) sc.scrollTop = keep; }
   render.last = ui.tab + ui.date;
   renderLayer();
+  scheduleWidgetUpdate();
 }
 
 // ---------------------------------------------------------------- sheets (overlay stack)

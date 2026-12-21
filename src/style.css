@@ -539,3 +539,8 @@ button.icon.sm { padding: 4px; }
 .needrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .needrow label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .needrow input { width: 110px; text-align: right; }
+
+.widgetprev { background: #131418; border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-width: 280px; margin: 6px 0 4px; }
+.widgetprev > span { color: var(--accent); font-size: 12px; font-weight: 700; }
+.widgetprev div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.widgetprev em { font-style: normal; color: var(--mute); }
