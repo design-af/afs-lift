@@ -1,4 +1,11 @@
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/500.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
 import './style.css';
+import { applyAccent } from './ui/theme.js';
 import { backupIfDue } from './backup.js';
 import { applyStartPage, scheduleWidgetUpdate } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
@@ -101,6 +108,7 @@ App.addListener('appStateChange', ({ isActive }) => {
     document.body.innerHTML = `<p style="padding:24px;color:#fff">Storage failed to open: ${esc(e.message)}</p>`;
     return;
   }
+  applyAccent();
   applyStartPage();
   render();
   Timer.onTimer(renderTimer);

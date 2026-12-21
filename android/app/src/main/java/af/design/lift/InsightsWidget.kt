@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -37,6 +38,7 @@ class InsightsWidget : AppWidgetProvider() {
                 try {
                     val o = JSONObject(raw)
                     views.setTextViewText(R.id.title, o.optString("title", "AFS Lift"))
+                    try { views.setTextColor(R.id.title, Color.parseColor(o.optString("accent", "#3d82ff"))) } catch (e: IllegalArgumentException) { }
                     views.setTextViewText(R.id.updated, o.optString("updated", ""))
                     val rows = o.optJSONArray("rows")
                     for (i in 0 until 4) {

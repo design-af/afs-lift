@@ -21,6 +21,8 @@
     "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/share": "^8.0.3",
     "@capgo/capacitor-health": "^8.14.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "pdf-lib": "^1.17.1",
     "sql.js": "^1.17.0"
   },

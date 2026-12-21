@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="AFS Lift"
-            android:textColor="#FFFF6B2C"
+            android:textColor="#FF3D82FF"
             android:textSize="12sp"
             android:textStyle="bold" />
         <TextView

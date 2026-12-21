@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as B from '../backup.js';
 import * as W_ from './widget.js';
+import * as T_ from './theme.js';
 import { hcAvailable, isNative } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
@@ -65,6 +66,9 @@ export function sheetSettings(st) {
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `${sheetHead('Settings')}
     <div class="scroll form">
+      <h2>Appearance</h2>
+      <div class="accents" role="radiogroup" aria-label="Accent colour">${T_.ACCENTS.map(([k, l, hex]) => `<button role="radio" aria-checked="${(s.accent || 'blue') === k}" class="${(s.accent || 'blue') === k ? 'on' : ''}" data-act="setaccent" data-v="${k}" style="--sw:${hex}"><i></i><span>${l}</span></button>`).join('')}
+        <label class="${/^#/.test(s.accent || '') ? 'on' : ''}" style="--sw:${T_.accentHex()}"><input type="color" id="st-accent" value="${T_.accentHex()}" aria-label="Custom accent colour"><i></i><span>Custom</span></label></div>
       <label class="lab">Open the app to</label>${sel('st-start', W_.START_PAGES, s.startPage || 'log')}
       <label class="lab">Weight unit</label>${sel('st-unit', [['kg', 'Kilograms (kg)'], ['lb', 'Pounds (lb)']], s.unit)}
       <label class="lab">Distance unit</label>${sel('st-dunit', [['km', 'Kilometres'], ['mi', 'Miles'], ['m', 'Metres']], s.distUnit)}

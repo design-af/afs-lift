@@ -5,6 +5,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { isNative } from '../native.js';
+import { accentHex } from './theme.js';
 import { ui } from './state.js';
 import { today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
@@ -70,11 +71,11 @@ export function scheduleWidgetUpdate() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     const rows = widgetRows();
-    const body = JSON.stringify({ title: 'AFS Lift', rows });
+    const body = JSON.stringify({ title: 'AFS Lift', rows, accent: accentHex() });
     if (body === last) return;
     last = body;
     const updated = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    WidgetData.update({ json: JSON.stringify({ title: 'AFS Lift', rows, updated }) }).catch(() => { last = ''; });
+    WidgetData.update({ json: JSON.stringify({ title: 'AFS Lift', rows, updated, accent: accentHex() }) }).catch(() => { last = ''; });
   }, 2000);
 }
 

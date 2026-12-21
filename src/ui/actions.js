@@ -16,6 +16,7 @@ import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
 import * as B from '../backup.js';
+import { applyAccent } from './theme.js';
 
 A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
@@ -774,6 +775,7 @@ A.expcsv = async () => {
   }
   try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
 };
+A.setaccent = async (d) => { await S.saveSettings({ accent: d.v }); applyAccent(); render(); };
 A.bknow = async () => {
   try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }
   renderLayer();

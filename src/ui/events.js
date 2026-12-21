@@ -10,6 +10,7 @@ import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, rowValues } from './actions-workout.js';
 import { DEFAULT_WIDGET } from './widget.js';
+import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
 import { expandCompact } from '../programImport.js';
 
@@ -218,6 +219,7 @@ document.addEventListener('change', async (ev) => {
       toast(e.message || 'That file could not be read.');
     }
   }
+  if (el.id === 'st-accent') { await S.saveSettings({ accent: el.value }); applyAccent(); render(); return; }
   if (el.dataset.widget !== undefined) {
     const cur = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).filter((k) => k !== el.dataset.widget);
     const next = el.checked ? [...cur, el.dataset.widget] : cur;

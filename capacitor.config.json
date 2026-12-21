@@ -2,7 +2,7 @@
   "appId": "af.design.lift",
   "appName": "AFS Lift",
   "webDir": "dist",
-  "android": { "backgroundColor": "#0e0f11" },
+  "android": { "backgroundColor": "#12141a" },
   "plugins": {
     "LocalNotifications": { "smallIcon": "ic_stat_lift", "iconColor": "#ff6b2c" }
   }
