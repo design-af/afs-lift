@@ -983,3 +983,4 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .fblegend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
 /* rolled up: the filled double check sits under the chevron */
 .wexr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.wexr .wall { margin-top: 24px; } /* one button-height lower */
