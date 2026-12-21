@@ -478,7 +478,29 @@ button.icon.sm { padding: 4px; }
 .maxtag b { color: var(--fg); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .maxtag.none b { color: var(--accent); }
 
-.clubbig p { margin: 6px 0 0; }
+.clubfit { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; overflow: hidden; min-height: 0; }
+.clubhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.clubhead b { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ladder { position: relative; height: 8px; background: var(--bg3); border-radius: 4px; margin: 2px 0 18px; }
+.ladder > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
+.ladder em { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--mute); }
+.ladder em.hit { background: var(--fg); }
+.ladder em span { position: absolute; top: 18px; left: 50%; transform: translateX(-60%); font-size: 11px; font-style: normal; color: var(--mute); font-variant-numeric: tabular-nums; }
+.ladder em:last-child span { transform: translateX(-100%); }
+.ladder em.sel span { color: var(--fg); font-weight: 700; }
+.clwhen { margin: 0; font-size: 14px; color: var(--mute); }
+.clwhen b { color: var(--fg); }
+.clchart { margin: 0 -6px; }
+.clchart .chart { display: block; width: 100%; height: auto; }
+.clcols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.clcol { display: flex; flex-direction: column; gap: 3px; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 0; }
+.clmax { background: none; border: 0; padding: 0; text-align: left; color: var(--fg); font-size: 22px; font-weight: 800; line-height: 1.1; }
+.clmax.none { color: var(--accent); }
+.clcol .clbar { height: 4px; margin: 3px 0; }
+.cleta { font-weight: 700; margin-top: 2px; }
+.clnotes { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mute); }
+.clnotes p { margin: 0; padding-left: 10px; border-left: 2px solid var(--accent); }
+.clnotes b { color: var(--fg); }
 .clublift { padding: 12px 14px; }
 .clh { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .clh > div { display: flex; flex-direction: column; }

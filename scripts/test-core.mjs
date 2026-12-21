@@ -157,6 +157,8 @@ t('1000 lb club', () => {
   assert.equal(Math.round((tg.squat + tg.deadlift) / C.KG_PER_LB), 720);
   assert.equal(Math.round(C.weeksToClub({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: lb(2), hpress: lb(1), deadlift: lb(2) })), 20);
   assert.equal(C.weeksToClub({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0, hpress: -1, deadlift: 0 }), null);
+  assert.equal(Math.round(C.weeksToClub({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: lb(2), hpress: lb(1), deadlift: lb(2) }, lb(1250))), 70);
+  assert.equal(Math.round(C.clubTargets({ squat: 0, hpress: 0, deadlift: 0 }, lb(1500)).deadlift / C.KG_PER_LB), 600);
   const pts = [0, 7, 14, 21, 28].map((d, i) => ({ date: C.addDays('2026-01-05', d), y: 100 + i * 2 }));
   assert.ok(Math.abs(C.trendPerWeek(pts, '2026-01-01') - 2) < 1e-9);
 });

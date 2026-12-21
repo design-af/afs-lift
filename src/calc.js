@@ -475,6 +475,7 @@ export const SCORE_LIFTS = {
   pull: { label: 'Pull', ref: { m: 1.35, f: 0.95 }, match: /pull-?up|chin-?up|barbell row/i, avoid: /assisted|band/i },
 };
 // ---------- 1000 lb club: squat + bench + deadlift ----------
+export const CLUBS_LB = [1000, 1250, 1500];
 export const CLUB_KG = 1000 * KG_PER_LB;
 export const CLUB_LIFTS = ['squat', 'hpress', 'deadlift'];
 // A common shape for a raw total (e.g. 350 / 250 / 400). Only a guide for spotting a lagging lift.
@@ -514,11 +515,11 @@ export function trailingBest(points, windowDays = 182) {
 }
 // How the remaining total would split across the lifts: the guide split of 1000, except a lift that's
 // already past its share keeps what it has and the rest is shared among the others.
-export function clubTargets(cur) {
+export function clubTargets(cur, goalKg = CLUB_KG) {
   const fixed = {};
   let free = CLUB_LIFTS.slice();
   for (let guard = 0; guard < 4 && free.length; guard++) {
-    const rem = CLUB_KG - Object.values(fixed).reduce((a, b) => a + b, 0);
+    const rem = goalKg - Object.values(fixed).reduce((a, b) => a + b, 0);
     const shares = free.reduce((a, k) => a + CLUB_SPLIT[k], 0);
     const over = free.filter((k) => (cur[k] || 0) >= rem * CLUB_SPLIT[k] / shares);
     if (!over.length) return { ...fixed, ...Object.fromEntries(free.map((k) => [k, rem * CLUB_SPLIT[k] / shares])) };
@@ -528,11 +529,11 @@ export function clubTargets(cur) {
   return { ...fixed, ...Object.fromEntries(free.map((k) => [k, 0])) };
 }
 // Weeks until the total reaches the club at the given weekly rates (kg/week); null if not climbing.
-export function weeksToClub(cur, rate) {
+export function weeksToClub(cur, rate, goalKg = CLUB_KG) {
   const total = CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0), 0);
-  if (total >= CLUB_KG) return 0;
+  if (total >= goalKg) return 0;
   const r = CLUB_LIFTS.reduce((a, k) => a + Math.max(0, rate[k] || 0), 0);
-  return r > 0 ? (CLUB_KG - total) / r : null;
+  return r > 0 ? (goalKg - total) / r : null;
 }
 
 export function ageFactor(age) {

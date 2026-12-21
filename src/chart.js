@@ -1,9 +1,10 @@
 // Small dependency-free SVG line chart. points: [{date:'YYYY-MM-DD', y:number}]
 import { parseIso } from './calc.js';
 
-const W = 340, H = 190, PL = 40, PR = 12, PT = 14, PB = 26;
+const W = 340, H0 = 190, PL = 40, PR = 12, PT = 14, PB = 26;
 
-export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)', extra = [] } = {}) {
+export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)', extra = [], h = H0, dots: showDots = true } = {}) {
+  const H = h;
   if (!points.length) return `<div class="chart-empty">Nothing logged in this range yet.</div>`;
   const xs = points.map((p) => parseIso(p.date).getTime());
   const ys = [...points, ...extra.flatMap((e) => e.points)].map((p) => p.y);
@@ -30,7 +31,7 @@ export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 
     const d = e.points.map((p, i) => `${i ? 'L' : 'M'}${X(parseIso(p.date).getTime()).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
     return `<path d="${d}" fill="none" stroke="${e.color || 'var(--fg)'}" stroke-width="2" ${e.dash ? 'stroke-dasharray="5 4"' : ''} opacity=".9"/>`;
   }).join('');
-  const dots = points.length <= 80
+  const dots = showDots && points.length <= 80
     ? points.map((p, i) => `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="4" class="dot" data-act="chartpt" data-tip="${p.date}|${fmt(p.y)}"/>`).join('')
     : '';
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">
