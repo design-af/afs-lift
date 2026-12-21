@@ -6,7 +6,8 @@ import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
 import './style.css';
 import { applyAccent } from './ui/theme.js';
-import { backupIfDue } from './backup.js';
+import { backupIfDue, backupNow } from './backup.js';
+import { assignMuscles } from './muscles.js';
 import { applyStartPage, scheduleWidgetUpdate } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
 import './ui/log.js';
@@ -109,6 +110,10 @@ App.addListener('appStateChange', ({ isActive }) => {
     return;
   }
   applyAccent();
+  if (S.settings.muscleModel !== 2 && (S.data.sets.length || S.data.exercises.length)) {
+    try { await backupNow('before-muscle-groups'); } catch {}
+  }
+  await assignMuscles().catch((e) => console.warn('muscles', e));
   applyStartPage();
   render();
   Timer.onTimer(renderTimer);

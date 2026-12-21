@@ -12,6 +12,7 @@ import { applyValues, fillEmpty, rowValues } from './actions-workout.js';
 import { DEFAULT_WIDGET } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
+import { assignMuscles } from '../muscles.js';
 import { expandCompact } from '../programImport.js';
 
 // ---------------------------------------------------------------- events
@@ -200,6 +201,7 @@ document.addEventListener('change', async (ev) => {
     $('#imp-out').innerHTML = '<p class="muted">Importing…</p>';
     try {
       const r = await importFile(file, st.mode || 'merge');
+      await assignMuscles(); // FitNotes categories → muscle groups
       st.result = `<div class="card ok"><b>Imported from ${esc(r.kind)}</b><p>${r.sets} sets${r.exercises ? `, ${r.exercises} new exercises` : ''}${r.routines ? `, ${r.routines} routines (now programs)` : ''}${r.body ? `, ${r.body} body entries` : ''}${r.notes ? `, ${r.notes} workout notes` : ''}.${r.skipped ? ` Skipped ${r.skipped} unreadable rows.` : ''}</p>
         ${r.cardio ? '<p class="muted small">Check one cardio entry: if distances look 1000× off, tell Claude and the importer gets adjusted.</p>' : ''}</div>`;
     } catch (e) {
@@ -213,6 +215,7 @@ document.addEventListener('change', async (ev) => {
     if (!(await confirmBox('Replace everything on this phone with this backup?', 'Restore', true))) return;
     try {
       await S.restore(JSON.parse(await file.text()));
+      await assignMuscles();
       toast('Backup restored');
       ui.stack = [];
       render();

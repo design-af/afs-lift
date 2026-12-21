@@ -140,6 +140,6 @@ export function sheetLibrary(st) {
       ${cats.map((c) => `<h2 class="cathead"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
         ${S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<button class="pickrow" data-act="editexid" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}`).join('')}
-      <button class="wide" data-act="newcat">+ New category</button>
+      <p class="muted small">Exercises are grouped by their main muscle. Edit an exercise to change its muscles.</p>
     </div>`;
 }

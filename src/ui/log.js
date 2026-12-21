@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import { MUSCLE, musclesOf } from '../muscles.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { ui } from './state.js';
 import { W, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
@@ -265,24 +266,25 @@ export function actionSheet(title, items) {
 
 // Muscle recovery on Today: each muscle group's time since its last working set.
 export function recoveryData() {
-  const r = C.recovery(S.data.sets, ex, Date.now());
-  return S.data.categories.filter((c) => r.has(c.id) && !/cardio/i.test(c.name)).map((c) => ({ c, ...r.get(c.id) }))
-    .sort((a, b) => b.hours - a.hours);
+  const r = C.recovery(S.data.sets, ex, Date.now(), musclesOf);
+  return [...r.entries()].filter(([k]) => MUSCLE[k] && k !== 'cardio')
+    .map(([k, v]) => ({ c: { name: MUSCLE[k].label, color: MUSCLE[k].color, key: k }, ...v }))
+    .sort((a, b) => b.effHours - a.effHours || MUSCLE[a.c.key].order - MUSCLE[b.c.key].order);
 }
 export function recoveryCard() {
   const rows = recoveryData();
   if (!rows.length) return '';
   const fmtH = (h) => (h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d${Math.round(h % 24) >= 12 && h < 24 * 7 ? ' ½' : ''}`);
   const label = { well: 'Well rested', rested: 'Rested', recovering: 'Recovering' };
-  const chips = rows.map(({ c, hours, state }) => `<div class="rchip ${state}" style="--cat:${c.color}">
+  const chips = rows.map(({ c, hours, effHours, light, state }) => `<div class="rchip ${state}" style="--cat:${c.color}">
       <span class="rname">${esc(c.name)}</span>
       <b>${fmtH(hours)}</b>
-      <span class="rstate">${state === 'recovering' ? `Rested in ${Math.max(1, Math.ceil(C.RESTED_H - hours))} h` : label[state]}</span>
-      <i style="width:${Math.min(100, (hours / C.WELL_RESTED_H) * 100)}%"></i></div>`).join('');
+      <span class="rstate">${state === 'recovering' ? `Rested in ${Math.max(1, Math.ceil(C.RESTED_H - effHours))} h` : label[state]}${light && state !== 'well' ? ' · light' : ''}</span>
+      <i style="width:${Math.min(100, (effHours / C.WELL_RESTED_H) * 100)}%"></i></div>`).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
     <div class="rgrid">${chips}</div>
-    <p class="muted small">Time since each muscle group's last working set. Rested after 48 hours, well rested after 72.</p></section>`;
+    <p class="muted small">Time since each muscle last worked. Rested after 48 hours, well rested after 72. Muscles an exercise only helps with (a deadlift's lower back) count as a lighter hit and recover a day sooner.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();

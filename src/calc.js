@@ -466,19 +466,26 @@ export function setTime(s) {
   // the tick time only counts if it was on the set's own day (sets logged for a past date get 6 pm)
   return s.at > day && s.at < day + 864e5 + 3 * 3600e3 ? s.at : day + 18 * 3600e3;
 }
-export function recovery(sets, exById, nowMs) {
+// musclesOf(e) → [{ key, primary }]: a secondary muscle counts as a lighter hit, recovering 24 h sooner.
+export const SECONDARY_HEADSTART_H = 24;
+export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId ? [{ key: e.categoryId, primary: true }] : [])) {
   const last = new Map();
   for (const s of sets) {
     if (!isWork(s) || !isDone(s) || !(s.reps > 0 || s.secs > 0 || s.dist > 0)) continue;
     const e = exById(s.exerciseId);
-    if (!e?.categoryId) continue;
-    const t = setTime(s);
-    if (t <= nowMs && !(last.get(e.categoryId) >= t)) last.set(e.categoryId, t);
+    if (!e) continue;
+    const t0 = setTime(s);
+    if (t0 > nowMs) continue;
+    for (const m of musclesOf(e)) {
+      const t = m.primary ? t0 : t0 - SECONDARY_HEADSTART_H * 3600e3;
+      const cur = last.get(m.key);
+      if (!cur || cur.t < t) last.set(m.key, { t, actual: t0, light: !m.primary });
+    }
   }
   const out = new Map();
-  for (const [cat, t] of last) {
-    const hours = (nowMs - t) / 3600e3;
-    out.set(cat, { lastMs: t, hours, state: hours >= WELL_RESTED_H ? 'well' : hours >= RESTED_H ? 'rested' : 'recovering' });
+  for (const [key, { t, actual, light }] of last) {
+    const eff = (nowMs - t) / 3600e3; // recovery clock (a light hit starts 24 h ahead)
+    out.set(key, { lastMs: actual, hours: (nowMs - actual) / 3600e3, effHours: eff, light, state: eff >= WELL_RESTED_H ? 'well' : eff >= RESTED_H ? 'rested' : 'recovering' });
   }
   return out;
 }

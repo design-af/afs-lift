@@ -9,7 +9,7 @@ let lib = null; // [{id, name, cat, type, eq, muscles, images, steps, tokens}]
 export async function loadLib() {
   if (lib) return lib;
   const { default: rows } = await import('./data/fedb.json');
-  lib = rows.map(([id, name, cat, type, eq, muscles, images, steps]) => ({ id, name, cat, type, eq, muscles, images, steps, tokens: tokens(name) }));
+  lib = rows.map(([id, name, cat, type, eq, muscles, images, steps, secondary]) => ({ id, name, cat, type, eq, muscles, secondary: secondary || '', images, steps, tokens: tokens(name) }));
   return lib;
 }
 export const libEntry = (id) => (lib && id ? lib.find((x) => x.id === id) : null);
@@ -70,6 +70,13 @@ export async function autofill(ex, hints = {}) {
   if (hit && !ex.fedb) ex.fedb = hit.id;
   if (!ex.formUrl && hints.formUrl) ex.formUrl = hints.formUrl;
   if (!ex.type) ex.type = hints.type || hit?.type || 'weight_reps';
+  if (!ex.muscles?.primary?.length) {
+    // the category is the main muscle (muscles.js); fall back to the hinted category's name
+    const { guessMuscles, categoryFor } = await import('./muscles.js');
+    const old = hints.category ? await ensureCategory(hints.category) : null;
+    const m = guessMuscles({ ...ex, categoryId: ex.categoryId || old?.id });
+    if (m) { ex.muscles = { primary: m.primary, secondary: m.secondary }; ex.muscleSource = m.source; ex.categoryId = (await categoryFor(m.primary[0])).id; }
+  }
   if (!ex.categoryId) ex.categoryId = (await ensureCategory(hints.category || hit?.cat || 'Uncategorised')).id;
   return ex;
 }

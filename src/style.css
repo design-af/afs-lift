@@ -619,3 +619,9 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 .rchip.well { background: color-mix(in srgb, var(--accent) 30%, var(--bg3)); }
 .rchip.well i { background: var(--accent); }
 .rchip.well .rstate { color: var(--fg); font-weight: 700; }
+
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.mchips button { padding: 8px 12px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--line); color: var(--mute); font-size: 14px; font-weight: 600; }
+.mchips button.main { background: var(--m); border-color: var(--m); color: #0d0f14; }
+.mchips button.also { border-color: var(--m); color: var(--fg); box-shadow: inset 0 0 0 1px var(--m); }
+.mchips small { font-size: 11px; opacity: .8; }

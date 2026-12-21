@@ -17,6 +17,7 @@ import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
 import * as B from '../backup.js';
 import { applyAccent } from './theme.js';
+import { assignMuscles, categoryFor } from '../muscles.js';
 
 A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
@@ -341,17 +342,14 @@ A.saveex = async () => {
   if (!name) return toast('Give it a name.');
   const dupe = S.data.exercises.find((e) => e.name.toLowerCase() === name.toLowerCase() && e.id !== st.exId);
   if (dupe) return toast('An exercise with that name already exists.');
-  let catId = $('#ee-cat').value;
-  if (catId === '__new') {
-    const n = await promptBox('New category name');
-    if (!n?.trim()) return;
-    catId = (await ensureCategory(n)).id;
-  }
+  if (!st.mus?.primary?.length) return toast('Pick its main muscle.');
+  const catId = (await categoryFor(st.mus.primary[0])).id;
   const inc = parseFloat($('#ee-inc').value);
   const rest = parseInt($('#ee-rest').value, 10);
   const base = st.exId ? ex(st.exId) : { id: S.uid() };
   const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
     formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '',
+    muscles: { primary: [...st.mus.primary], secondary: [...st.mus.secondary] }, muscleSource: 'you',
     aliases: [...new Set(($('#ee-aka')?.value || '').split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== name.toLowerCase()))] };
   const clash = obj.aliases.find((a) => S.data.exercises.some((e) => e.id !== obj.id && e.name.toLowerCase() === a.toLowerCase()));
   if (clash) return toast(`“${clash}” is already its own exercise. Merge them instead (button below).`);
@@ -369,6 +367,7 @@ A.doprogimport = async () => {
   const st = top();
   try {
     const { program, createdExercises } = await importProgram(st.doc, { map: st.map });
+    await assignMuscles();
     ui.stack.pop();
     push({ type: 'program', id: program.id });
     toast(`Imported ${program.name}${createdExercises.length ? ` · ${createdExercises.length} new exercises` : ''}`);
@@ -784,6 +783,14 @@ A.expcsv = async () => {
   try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
 };
 A.setaccent = async (d) => { await S.saveSettings({ accent: d.v }); applyAccent(); render(); };
+// muscle chips in the exercise editor: off → main → also works → off
+A.eemuscle = (d) => {
+  const st = top(); const k = d.k; const m = st.mus;
+  if (m.primary.includes(k)) { m.primary = m.primary.filter((x) => x !== k); m.secondary.push(k); }
+  else if (m.secondary.includes(k)) m.secondary = m.secondary.filter((x) => x !== k);
+  else m.primary.push(k);
+  const y = $('#layer .scroll')?.scrollTop; renderLayer(); const sc = $('#layer .scroll'); if (sc && y != null) sc.scrollTop = y;
+};
 A.bknow = async () => {
   try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }
   renderLayer();
@@ -793,6 +800,7 @@ A.bkrestore = async (d) => {
   try {
     await B.backupNow('before-restore');
     await B.restoreBackup(d.name);
+    await assignMuscles();
     toast('Backup restored');
     ui.stack = []; render();
   } catch (e) { toast(e.message || 'That backup could not be read.'); }

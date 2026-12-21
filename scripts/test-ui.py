@@ -118,6 +118,11 @@ async def run():
         await pg.click('[data-act=back]')
         await more('Exercises'); await T(2500)
         check('exercises list opens with duplicate check', not errs, '; '.join(errs))
+        heads = [h.strip().lower() for h in await pg.locator('#layer h2.cathead').all_inner_texts()]
+        check('exercises grouped by muscle (quads, chest, hamstrings…)', 'quads' in heads and 'chest' in heads and 'legs' not in heads, str(heads))
+        await pg.locator('#layer [data-act=editexid]').first.click(); await T(500)
+        check('exercise editor shows muscle chips', await pg.locator('#layer .mchips button.main').count() >= 1, '')
+        await pg.click('[data-act=back]'); await T()
         await pg.click('[data-act=back]')
         await more('Export & backup')
         await pg.click('[data-act=bknow]'); await T(800)

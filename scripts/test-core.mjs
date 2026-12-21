@@ -224,6 +224,13 @@ t('muscle recovery: 48 h rested, 72 h well rested', () => {
   assert.equal(r.get('legs').state, 'recovering'); assert.equal(Math.round(r.get('legs').hours), 18); // warm-up ignored
   assert.equal(r.get('chest').state, 'rested');
   assert.equal(r.get('back').state, 'well');
+  // muscles: a deadlift works hamstrings fully and lower back as a secondary (24 h head start)
+  const dl = { muscles: { primary: ['hamstrings'], secondary: ['lower back'] } };
+  const mo = (e) => [...e.muscles.primary.map((key) => ({ key, primary: true })), ...e.muscles.secondary.map((key) => ({ key, primary: false }))];
+  const r2 = C.recovery([{ exerciseId: 'dl', date: '2026-12-20', reps: 5, kg: 140, done: true, at: Date.parse('2026-12-20T12:00:00') }], () => dl, now, mo);
+  assert.equal(r2.get('hamstrings').state, 'recovering');
+  assert.equal(r2.get('lower back').state, 'rested'); // 24 h + 24 h head start = 48 h
+  assert.equal(Math.round(r2.get('lower back').hours), 24); assert.equal(r2.get('lower back').light, true);
 });
 
 console.log(`core checks passed (${n})`);
