@@ -178,6 +178,12 @@ async def run():
         check('clubs fit without scrolling', fit[0] <= fit[1], str(fit))
         await pg.click('[data-act=back]')
 
+        await pg.click('[data-tab=prog]'); await T(400)
+        await pg.click('[data-act=bmrange][data-v=all]'); await T(300)
+        nshaded = await pg.locator('.bodymap .bm[fill*="color-mix"]').count()
+        check('body map shades muscles worked', nshaded >= 6, str(nshaded))
+        await pg.click('[data-act=bmview][data-v=table]'); await T(300)
+        check('body map table view', await pg.locator('.bmtable button').count() >= 5, '')
         for tab in ('home', 'cal', 'programs', 'prog', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)

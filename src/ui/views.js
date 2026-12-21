@@ -1,6 +1,7 @@
 // AFS Lift UI: views. Split from main.js; see src/main.js for boot.
 import * as S from '../store.js';
 import * as C from '../calc.js';
+import { bodyMapBlock } from './bodymap.js';
 import * as P from '../programs.js';
 import { lineChart } from '../chart.js';
 import { ui } from './state.js';
@@ -154,7 +155,7 @@ export function viewProgress() {
     <div class="scroll">
       <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
       ${(() => { const w = weekSummary(C.addDays(weekStart, -7)); return w.dates.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="report"><span class="muted small">LAST WEEK</span><b>${w.dates.length} workouts · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()} · ${w.prs.length} PR${w.prs.length === 1 ? '' : 's'}</b><span class="muted small">See the weekly report</span></button>` : ''; })()}
-      ${muscleBlock()}
+      ${bodyMapBlock()}
       ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
         ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}
       <h2>PRs in the last 30 days</h2>
