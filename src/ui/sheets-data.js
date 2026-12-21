@@ -135,6 +135,7 @@ export function sheetSettings(st) {
       <label class="lab">Default rest (seconds)</label><input id="st-rest" data-setting inputmode="numeric" value="${s.rest}">
       <label class="check"><input type="checkbox" id="st-auto" data-setting ${s.autoTimer ? 'checked' : ''}> Start the rest timer when I save a set</label>
       <label class="check"><input type="checkbox" id="st-live" data-setting ${s.liveTimers !== false ? 'checked' : ''}> Show workout time and rest timer in the notification bar</label>
+      <label class="check"><input type="checkbox" id="st-fb" data-setting ${s.fbSurvey !== false ? 'checked' : ''}> Ask how it went when a workout is done <span class="muted small">&nbsp;recovery, pump, workload, joints</span></label>
       <label class="check"><input type="checkbox" id="st-gv" data-setting ${s.gvAnimations !== false ? 'checked' : ''}> Show exercise animations <span class="muted small">&nbsp;© Gym visual, load when online</span></label>
       <label class="lab">Bar weight (${s.unit})</label><input id="st-bar" data-setting inputmode="decimal" value="${C.num(C.toUnit(s.bar, s.unit), 2)}">
       <label class="lab">Plates I have (${s.unit}, comma separated)</label><input id="st-plates" data-setting value="${(s.plates[s.unit] || []).join(', ')}">

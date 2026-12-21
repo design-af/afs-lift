@@ -3,6 +3,7 @@
 // so editing or deleting a logged set always keeps the plan consistent.
 import * as S from './store.js';
 import * as C from './calc.js';
+import * as F from './feedback.js';
 
 export const key = (wk, dy) => `${wk}|${dy}`;
 
@@ -340,8 +341,17 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
     if (!start) start = fromMax(reps0, b.rpe || 8);
     source = start ? (b.legacy ? 'last' : 'e1rm') : 'none';
   }
-  const r = C.progress(blk, hist, start, step);
-  return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1 }));
+  let r = C.progress(blk, hist, start, step);
+  // last time's feedback: a rough day (too much, still sore, joint pain) holds the weight instead of adding
+  const fbv = hist.length ? F.verdict(exId, F.lastDayOf(exId, date || new Date().toISOString().slice(0, 10))) : null;
+  if (fbv?.act === 'hold') {
+    const lastSets = hist[hist.length - 1].sets.filter((x) => C.isDone(x) && x.kind !== 'warm');
+    const topKg = Math.max(0, ...lastSets.map((x) => x.kg || 0));
+    const did = Math.min(...lastSets.filter((x) => (x.kg || 0) >= topKg - 1e-6).map((x) => x.reps || 0));
+    if (r.last === 'hit' && topKg > 0 && r.kg > topKg) r = { ...r, kg: topKg, reps: Math.max(b.reps || 0, Math.min(did, b.repMax || did)), held: true };
+    else if (r.last === 'reps' && r.reps > (b.reps || 0)) r = { ...r, reps: r.reps - 1, held: true };
+  }
+  return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1, fb: fbv }));
 }
 
 export function plannedBlocks(p, item, wk, date) {

@@ -3,6 +3,8 @@ import * as C from '../calc.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as X from '../exlib.js';
+import { maybeSurvey } from './sheets-feedback.js';
+import * as F from '../feedback.js';
 import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
@@ -47,7 +49,7 @@ export async function addToWorkout(exId) {
   let prevDay = null;
   for (const s of setsFor(exId)) if (s.date < date && C.isDone(s) && (!prevDay || s.date > prevDay)) prevDay = s.date;
   const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
-  const sg = e.type === 'weight_reps' && prev.length ? C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(uOf(e))) : null;
+  const sg = e.type === 'weight_reps' && prev.length ? F.adjustFree(C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(uOf(e))), e.id, date) : null;
   const n = Math.max(1, Math.min(prev.length || 3, 6));
   const t0 = Date.now();
   const sets = Array.from({ length: n }, (_, i) => {
@@ -344,6 +346,7 @@ A.finish = async () => {
   liveWorkoutClear(); Timer.stop();
   toast('Workout finished');
   render();
+  maybeSurvey(date, true);
 };
 A.usesuggest = (d) => {
   const w = $('#in-w'), r = $('#in-r');

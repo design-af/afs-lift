@@ -1,4 +1,5 @@
 // AFS Lift UI: views. Split from main.js; see src/main.js for boot.
+import * as F from '../feedback.js';
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import { bodyMapBlock } from './bodymap.js';
@@ -156,6 +157,7 @@ export function viewProgress() {
     <div class="scroll">
       <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
       ${(() => { const w = weekSummary(C.addDays(weekStart, -7)); return w.dates.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="report"><span class="muted small">LAST WEEK</span><b>${w.dates.length} workouts · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()} · ${w.prs.length} PR${w.prs.length === 1 ? '' : 's'}</b><span class="muted small">See the weekly report</span></button>` : ''; })()}
+      ${(() => { const fb = F.allFeedback(); return fb.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="fbreport"><span class="muted small">WORKOUT FEEDBACK</span><b>${fb.length} workout${fb.length === 1 ? '' : 's'} answered · last ${shortDate(fb[fb.length - 1].date)}</b><span class="muted small">Recovery, pump, workload and joint pain over time</span></button>` : ''; })()}
       ${bodyMapBlock()}
       ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
         ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}
@@ -169,6 +171,7 @@ export function viewProgress() {
 export function viewMore() {
   const items = [
     ['report', 'Weekly report', 'Workouts, time, volume, PRs and muscles for any week'],
+    ['fbreport', 'Workout feedback', 'Recovery, pump, workload and joint pain from your post-workout answers'],
     ['maxes', 'My maxes', 'The 1RMs your programs plan from, updated as you log'],
     ['club', 'Lifting clubs', '1000 / 1250 / 1500 lb: your squat + bench + deadlift total, when you\'ll get there, what\'s holding it back'],
     ['strength', 'Strength score', 'Your main lifts against your body weight: level, maxes, balance'],

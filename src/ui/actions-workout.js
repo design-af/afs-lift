@@ -10,6 +10,7 @@ import { W, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderL
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { restFor } from './actions.js';
+import { maybeSurvey } from './sheets-feedback.js';
 
 // ---------------------------------------------------------------- workout actions
 export function rowValues(id) {
@@ -60,6 +61,7 @@ A.wcheck = async (d) => {
   }
     if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
   render();
+  maybeSurvey(s.date);
   if (grp && grp[grp.length - 1] !== s.exerciseId) {
     const next = grp[grp.indexOf(s.exerciseId) + 1];
     document.getElementById('wx-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -113,7 +115,42 @@ A.waddset = async (d) => {
   await S.put('sets', base);
   render();
 };
-A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !ui.collapsed[k]; render(); };
+A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !(ui.collapsed[k] ?? !!d.f); render(); };
+// Complete all: log every remaining set of an exercise as planned, in order (so back-offs follow the top
+// set). When they're all done the button undoes them instead.
+A.wall = async (d) => {
+  const e = ex(d.id);
+  const list = () => setsOn(ui.date).filter((s) => s.exerciseId === d.id).sort(C.setOrder);
+  const open = list().filter((s) => !C.isDone(s) && !s.skipped);
+  if (!open.length) {
+    const done = list().filter(C.isDone);
+    if (!done.length || !(await confirmBox(`Undo all ${done.length} logged set${done.length === 1 ? '' : 's'} of ${esc(e?.name || 'this exercise')}?`, 'Undo all'))) return;
+    await S.putMany('sets', done.map((s) => ({ ...s, done: false })));
+    ui.collapsed && delete ui.collapsed[ui.date + d.id];
+    return render();
+  }
+  let n = 0, missing = 0;
+  const t0 = Date.now();
+  for (const o of open) {
+    const s = S.get('sets', o.id); // re-read: logging the top set can re-aim the back-offs
+    if (!s || C.isDone(s)) continue;
+    const kg = s.kg > 0 ? s.kg : s.tkg > 0 ? s.tkg : 0;
+    const reps = s.reps > 0 ? s.reps : s.treps > 0 ? s.treps : 0;
+    const needW = e?.type === 'weight_reps', needR = needW || e?.type === 'reps';
+    if ((needR && !(reps > 0)) || (needW && !(kg > 0))) { missing++; continue; }
+    const saved = { ...s, kg, reps, done: true, skipped: undefined, at: t0 + n * 1000 };
+    await S.put('sets', saved);
+    await fillEmpty(saved);
+    await P.refreshRelative(saved);
+    n++;
+  }
+  if (n && !S.get('notes', 'w|' + ui.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + ui.date) || {}), id: 'w|' + ui.date, start: Date.now() - 60000 });
+  tap();
+  toast(missing ? `Logged ${n}; ${missing} set${missing === 1 ? ' needs' : 's need'} a weight or reps first` : `Logged ${n} set${n === 1 ? '' : 's'}`);
+  if (S.settings.wview === 'focus') (ui.focus ||= {}).advance = true;
+  render();
+  maybeSurvey(ui.date);
+};
 A.exinfo = (d) => push({ type: 'exercise', exId: d.id, date: ui.date, tab: 'form' });
 A.wswap = (d) => push({ type: 'picker', purpose: 'swap', swapFor: d.id, date: ui.date });
 A.wsetmenu = async (d) => {
@@ -228,6 +265,7 @@ A.wdaymenu = async () => {
   const k = await actionSheet('Workout', [
     { k: 'add', label: 'Add exercise', icon: 'plus' },
     { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
+    { k: 'fb', label: (S.get('notes', 'fb|' + ui.date) ? 'Edit' : 'Give') + ' workout feedback', icon: 'muscle' },
     { k: 'report', label: 'Weekly report', icon: 'prog' },
     { k: 'time', label: 'Workout time, pause, date', icon: 'timer' },
     { k: 'copy', label: 'Copy this workout to another day', icon: 'copy' },
@@ -245,6 +283,7 @@ A.wdaymenu = async () => {
   if (k === 'add') A.add();
   if (k === 'note') A.note();
   if (k === 'report') push({ type: 'report' });
+  if (k === 'fb') push({ type: 'fbsurvey', date: ui.date });
   if (k === 'discard') {
     const open = setsOn(ui.date).filter((s) => !C.isDone(s));
     if (open.length && (await confirmBox(`Remove ${open.length} unlogged set${open.length === 1 ? '' : 's'}?`, 'Remove', true))) { await S.delMany('sets', open.map((s) => s.id)); render(); }

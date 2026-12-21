@@ -5,7 +5,7 @@
   "description": "AFS Lift - personal workout log",
   "type": "module",
   "scripts": {
-    "test": "node scripts/test-core.mjs",
+    "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs",
     "test:ui": "python3 scripts/test-ui.py",
     "build": "vite build",
     "dev": "vite",
@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
+    "fake-indexeddb": "^6.2.9",
     "vite": "^8.4.4"
   }
 }

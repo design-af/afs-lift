@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import * as F from '../feedback.js';
 import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
@@ -234,6 +235,20 @@ setInterval(() => {
 }, 1000);
 
 // focus: { sel: set id, active: bool } draws the focused-set card instead of the full table.
+// The rolled-up line: what you did (heaviest first, repeats grouped), or how far along you are.
+function rollup(list, e, finished, prs) {
+  const done = list.filter((s) => C.isDone(s) && s.kind !== 'warm');
+  if (!finished) return `<p class="wsum">${list.filter(C.isDone).length}/${list.length} sets done</p>`;
+  const parts = [];
+  for (const s of done) {
+    const t = short(s, e);
+    const last = parts[parts.length - 1];
+    if (last && last.t === t) last.n++; else parts.push({ t, n: 1, pr: prs.has(s.id) });
+  }
+  const skipped = list.filter((s) => s.skipped && !C.isDone(s)).length;
+  return `<button class="wsum wroll" data-act="wcollapse" data-id="${list[0]?.exerciseId}" data-f="1">${icon('check')}<span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}${p.pr ? '<i class="wpr"></i>' : ''}`).join(' · ')}${skipped ? ` <small class="muted">· ${skipped} skipped</small>` : ''}</span></button>`;
+}
+
 export function exerciseSection(exId, list, n, focus = null) {
   const e = ex(exId);
   const W = (kg) => We(kg, e), unit = () => uOf(e); // this exercise's unit (kettlebells in kg)
@@ -244,7 +259,10 @@ export function exerciseSection(exId, list, n, focus = null) {
   const prs = prsFor(exId);
   const prevOf = previousFor(list, e, ui.date);
   const exNote = S.get('notes', `${ui.date}|${exId}`);
-  const collapsed = (ui.collapsed || {})[ui.date + exId];
+  // a finished exercise rolls up in the list (tap the arrow to open it again)
+  const open = list.filter((s) => !C.isDone(s) && !s.skipped);
+  const finished = list.length > 0 && !open.length && list.some(C.isDone);
+  const collapsed = (ui.collapsed || {})[ui.date + exId] ?? finished;
   const weighted = e?.type === 'weight_reps' || e?.type === 'reps';
   const cardio = e?.type === 'distance_time' || e?.type === 'time';
   // the plan line: what to do, intentionally placed; the how-to cue sits on its own below
@@ -262,8 +280,11 @@ export function exerciseSection(exId, list, n, focus = null) {
   let free = null;
   if (!tagged && e?.type === 'weight_reps') {
     const prevDay = (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < ui.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();
-    if (prevDay) free = C.suggestFree(setsOn(prevDay, e.id), e.increment > 0 ? e.increment : C.defaultStepKg(unit()));
+    if (prevDay) free = F.adjustFree(C.suggestFree(setsOn(prevDay, e.id), e.increment > 0 ? e.increment : C.defaultStepKg(unit())), e.id, ui.date);
   }
+  // what last time's feedback did to today's plan
+  const fbv = !finished && (tagged || free) ? F.verdict(exId, F.lastDayOf(exId, ui.date)) : null;
+  if (fbv) plan.push(['Feedback', fbv.act === 'hold' ? `Weight held: ${fbv.why}` : `${fbv.why[0].toUpperCase()}${fbv.why.slice(1)}. Room for an extra set or a bigger jump if today feels good`]);
   let wn = 0;
   let lastBlock = null;
   const model = [];
@@ -304,6 +325,8 @@ export function exerciseSection(exId, list, n, focus = null) {
     </div>`;
   }).join('');
   const cols = cardio ? `<span>${dUnit()}</span><span>Time</span>` : `<span>${e?.type === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>`;
+  // complete all: log every remaining set as planned (filled when they're all done; tap again to undo)
+  const allBtn = list.some((s) => !s.skipped) ? `<button class="icon wall ${finished ? 'on' : ''}" data-act="wall" data-id="${exId}" aria-label="${finished ? 'Undo all sets' : 'Complete all sets'}" title="${finished ? 'Undo all' : 'Complete all'}">${icon('check2')}</button>` : '';
   const maxTag = e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : '';
   if (focus) {
     const cur = model.find((m) => m.s.id === focus.sel);
@@ -335,7 +358,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button><button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
       <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
-        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}</header>
+        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}${allBtn}</header>
       ${info}
       <div class="frows">${rowsF}</div>
       ${tools}
@@ -345,10 +368,10 @@ export function exerciseSection(exId, list, n, focus = null) {
     <header class="wexh">
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
-      ${maxTag}
-      <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
+      ${maxTag}${allBtn}
+      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
-    ${collapsed ? `<p class="wsum">${list.filter(C.isDone).length}/${list.length} sets done</p>` : `
+    ${collapsed ? rollup(list, e, finished, prs) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}

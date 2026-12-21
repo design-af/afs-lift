@@ -72,6 +72,15 @@ export function prsFor(exId) {
 export const setsFor = (exId) => S.data.sets.filter((s) => s.exerciseId === exId);
 export const setsOn = (date, exId) => S.data.sets.filter((s) => s.date === date && (!exId || s.exerciseId === exId)).sort(C.setOrder);
 
+// A toast with one action button (e.g. Undo), shown a little longer.
+export function toastAction(msg, label, fn, ms = 5000) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span><button class="tact">${esc(label)}</button>`;
+  t.hidden = false;
+  t.querySelector('.tact').onclick = (ev) => { ev.stopPropagation(); t.hidden = true; clearTimeout(toast.h); fn(); };
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => (t.hidden = true), ms);
+}
 export function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -119,6 +128,7 @@ export const I = {
   trophy: '<path d="M7 4h10v4a5 5 0 01-10 0zM12 13v4M8 20h8M7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  check2: '<path d="M2 12.5l4.5 4.5L16.5 7M11.5 16l1 1L22.5 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   up: '<path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   plates: '<rect x="3" y="9" width="3" height="6" rx="1" fill="currentColor"/><rect x="18" y="9" width="3" height="6" rx="1" fill="currentColor"/><rect x="7" y="5" width="3" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="5" width="3" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 12h4" stroke="currentColor" stroke-width="2"/>',

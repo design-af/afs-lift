@@ -410,6 +410,41 @@ async def run():
         kb = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check('kettlebell set is entered and shown in kg', await kb.locator('input.win[data-wf=kg]').first.input_value() == '24', await kb.locator('input.win[data-wf=kg]').first.input_value())
         check('units without errors', len(errs) == n, '; '.join(errs[n:]))
+        # swipe a set to delete it (with undo); complete all; roll-up; feedback survey, note and analysis
+        n = len(errs)
+        kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
+        rows = kbx.locator('.wrow:not(.whead)')
+        r0 = await rows.count()
+        bb = await rows.nth(r0 - 1).bounding_box(); y = bb['y'] + bb['height'] / 2
+        await pg.mouse.move(bb['x'] + bb['width'] * 0.8, y); await pg.mouse.down()
+        for i in range(1, 11): await pg.mouse.move(bb['x'] + bb['width'] * 0.8 - i * 22, y + 1); await T(15)
+        await pg.mouse.up(); await T(500)
+        check('swipe deletes a set', await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, f'{r0} -> {await kbx.locator(".wrow:not(.whead)").count()}')
+        await pg.click('#toast .tact'); await T(400)
+        kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
+        check('undo brings the set back', await kbx.locator('.wrow:not(.whead)').count() == r0, '')
+        ins = kbx.locator('input.win[data-wf=kg]')
+        for i in range(await ins.count()): await ins.nth(i).fill('24'); await ins.nth(i).dispatch_event('change'); await T(150)
+        rs = kbx.locator('input.win[data-wf=reps]')
+        for i in range(await rs.count()): await rs.nth(i).fill('10'); await rs.nth(i).dispatch_event('change'); await T(150)
+        await kbx.locator('[data-act=wall]').click(); await T(700)
+        while await pg.locator('#layer.open [data-act=fbskip]').count():
+            await pg.click('#layer.open [data-act=fbskip]'); await T(300)
+        kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
+        check('complete all logs every set and rolls the exercise up', await kbx.locator('.wroll').count() == 1 and '24×10' in (await kbx.inner_text()), (await kbx.inner_text())[:200])
+        await pg.click('[data-act=wdaymenu]'); await T(300)
+        await pg.click('[data-k=fb]'); await T(500)
+        check('feedback survey opens', await pg.locator('#layer .fbcard').count() >= 2, '')
+        await pg.locator('#layer .fbcard').first.locator('[data-q=work][data-v="3"]').click(); await T(200)
+        await pg.click('[data-act=fbsave]'); await T(600)
+        check('feedback goes in the day note', 'workload too much' in (await pg.inner_text('.wnote')).lower() if await pg.locator('.wnote').count() else False, '')
+        await pg.click('[data-tab=prog]'); await T(400)
+        await pg.click('[data-sheet=fbreport]'); await T(500)
+        check('feedback analysis page', 'too much' in (await pg.inner_text('#layer')).lower(), (await pg.inner_text('#layer'))[:300])
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        await pg.click('[data-tab=log]'); await T(300)
+        check('swipe / complete all / feedback without errors', len(errs) == n, '; '.join(errs[n:]))
         # the animation credit: a faded © that opens to show the owner
         while await pg.locator('#layer.open [data-act=back]').count():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)

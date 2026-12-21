@@ -33,11 +33,15 @@ import { sheetBackfill, sheetCopy, sheetCopyFrom, sheetProgTag } from './ui/shee
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
 import { sheetGvPick } from './ui/gv-ui.js';
+import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
+import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
 
 // every sheet, now that all modules are loaded
 Object.assign(SHEETS, {
   gvpick: sheetGvPick,
+  fbsurvey: sheetFbSurvey,
+  fbreport: sheetFbReport,
   maxchart: sheetMaxChart,
   exnames: sheetNames,
   copy: sheetCopy,
