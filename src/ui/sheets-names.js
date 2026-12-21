@@ -8,7 +8,7 @@ import * as C from '../calc.js';
 import * as X from '../exlib.js';
 import { A, top } from './state.js';
 import { confirmBox, esc, ex, push, render, renderLayer, setsFor, sheetHead, shortDate, toast } from './core.js';
-import { mergeExercises, unmergeExercise } from './actions.js';
+import { mergeExercises, sharedSlots, unmergeExercise } from './actions.js';
 import { MUSCLE } from '../muscles.js';
 
 const TABS = [['review', 'Review'], ['pairs', 'Pairings'], ['all', 'All exercises']];
@@ -81,7 +81,9 @@ A.nmmerge = async (d) => {
   const from = members.filter((e) => e.id !== keep.id && !skip.has(e.id));
   if (!keep || !from.length) return;
   const n = from.reduce((a, e) => a + setsFor(e.id).length, 0);
-  if (!(await confirmBox(`Merge ${from.map((e) => `<b>${esc(e.name)}</b>`).join(', ')} into <b>${esc(keep.name)}</b>? ${n} logged set${n === 1 ? '' : 's'} move over; the old names become "also known as". You can undo it under Pairings.`, 'Merge', false))) return;
+  const shared = [...new Set(from.flatMap((e) => sharedSlots(e.id, keep.id)))];
+  const warn = shared.length ? `<br><br><b class="warnline">These are separate exercises in ${esc(shared.join(', '))}.</b> Merging puts those slots on one exercise. If they're different lifts, cancel and tap Different lifts.` : '';
+  if (!(await confirmBox(`Merge ${from.map((e) => `<b>${esc(e.name)}</b>`).join(', ')} into <b>${esc(keep.name)}</b>? ${n} logged set${n === 1 ? '' : 's'} move over; the old names become "also known as". You can undo it under Pairings.${warn}`, 'Merge', !!shared.length))) return;
   for (const e of from) await mergeExercises(ex(e.id), ex(keep.id), { ask: false, quiet: true });
   if (d.k === 'sel') st.sel = [];
   // anything left out of this group is a different lift from the kept one

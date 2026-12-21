@@ -184,7 +184,8 @@ export function exerciseSection(exId, list, n) {
   if (item?.technique && !/^(-|n\/a)$/i.test(item.technique)) plan.push(['Last set', item.technique]);
   const blocks = item0 ? P.blocksOf(item0).filter((b) => P.activeIn(b, tagged.wk)).map((b) => P.blockAt(b, tagged.wk)) : [];
   if (blocks.length === 1 && blocks[0].rule === 'double' && blocks[0].repMax > blocks[0].reps) plan.push(['Reps', `${blocks[0].reps}–${blocks[0].repMax}, then add weight`]);
-  const cue = item?.note || '';
+  // one exercise can fill two program slots; show each slot's note
+  const cue = [...new Set(list.filter((s) => s.prog && s.item).map((s) => { const it0 = P.findItem(S.get('programs', s.prog) || { days: [] }, s.item); return it0 ? P.itemAt(it0, s.wk).note || '' : ''; }).filter(Boolean))].join('\n') || item?.note || '';
   let free = null;
   if (!tagged && e?.type === 'weight_reps') {
     const prevDay = (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < ui.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();

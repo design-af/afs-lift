@@ -199,7 +199,7 @@ export function sheetProgEdit(st) {
         <div class="row3"><div><label class="lab">Superset</label><input data-bind="pitem" data-ii="${ii}" data-f="group" value="${esc(it.group || '')}" placeholder="—" maxlength="2"></div><div class="span2 muted small sshelp">Give exercises the same letter (A, B…) to do them back to back.</div></div>
         <label class="lab">Note for this exercise <span class="muted small">shown while you log it</span></label>
         <textarea data-bind="pitem" data-ii="${ii}" data-f="note" rows="2" placeholder="e.g. 2-second pause, belt on last set">${esc(it.note || '')}</textarea>
-        <div class="btns"><button data-act="pgmove" data-ii="${ii}" data-d="-1">${icon('up')}</button><button data-act="pgmove" data-ii="${ii}" data-d="1">${icon('down')}</button><button class="danger" data-act="pgdelitem" data-ii="${ii}">Remove</button></div>
+        <div class="btns"><button data-act="pgmove" data-ii="${ii}" data-d="-1">${icon('up')}</button><button data-act="pgmove" data-ii="${ii}" data-d="1">${icon('down')}</button><button data-act="pgchangeex" data-ii="${ii}">Change exercise</button><button class="danger" data-act="pgdelitem" data-ii="${ii}">Remove</button></div>
       </div>` : ''}
     </section>`;
   };

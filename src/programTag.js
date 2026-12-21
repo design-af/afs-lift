@@ -7,7 +7,8 @@ import * as P from './programs.js';
 const TAG = ['prog', 'run', 'wk', 'dy', 'item', 'block', 'extra'];
 export const untagged = (s) => { const o = { ...s }; for (const k of TAG) delete o[k]; return o; };
 const onDate = (date) => S.data.sets.filter((s) => s.date === date).sort(C.setOrder);
-const dayNotes = (date) => S.data.notes.filter((n) => n.id === date || n.id.endsWith('|' + date));
+const dayNotes = (date) => S.data.notes.filter((n) => n.id === date || n.id.startsWith(date + '|') || n.id.endsWith('|' + date));
+const renote = (id, from, to) => (id === from ? to : id.startsWith(from + '|') ? to + id.slice(from.length) : id.slice(0, -from.length) + to);
 
 // ---------- copy / move ----------
 // Copy sets from one day to another (only the chosen exercises, all if none given). Copies to today or a
@@ -39,14 +40,14 @@ export async function moveDay(from, to, exIds = null) {
   const whole = src.length === all.length;
   if (whole) {
     for (const n of dayNotes(from)) {
-      const id = n.id === from ? to : n.id.slice(0, -from.length) + to;
+      const id = renote(n.id, from, to);
       if (!S.get('notes', id)) await S.put('notes', { ...n, id });
       await S.del('notes', n.id);
     }
   } else {
-    // per-exercise notes ("exId|date") follow their exercise
-    for (const n of dayNotes(from).filter((n) => exIds.some((id) => n.id === `${id}|${from}`))) {
-      const id = n.id.slice(0, -from.length) + to;
+    // per-exercise notes ("date|exId") follow their exercise
+    for (const n of dayNotes(from).filter((n) => exIds.some((id) => n.id === `${from}|${id}`))) {
+      const id = renote(n.id, from, to);
       if (!S.get('notes', id)) await S.put('notes', { ...n, id });
       await S.del('notes', n.id);
     }

@@ -61,6 +61,18 @@ export async function addToWorkout(exId) {
 }
 A.pick = (d) => {
   const st = top();
+  if (st.purpose === 'pgchange') {
+    ui.stack.pop();
+    const ed = top();
+    const item = ed.draft.days[ed.di].items[st.ii];
+    const old = item.exerciseId;
+    item.exerciseId = d.id;
+    for (const w of Object.values(item.byWeek || {})) if (w.exerciseId === old) delete w.exerciseId;
+    if (ed.draft.run?.swaps?.[item.id]) delete ed.draft.run.swaps[item.id];
+    toast(`Changed to ${ex(d.id)?.name}. Save the program to keep it.`);
+    renderLayer();
+    return;
+  }
   if (st.purpose === 'program') {
     ui.stack.pop();
     const ed = top();
@@ -418,13 +430,37 @@ A.adjapply = async () => {
 };
 // Merge one exercise into another: history, programs and names move over; the old name becomes an AKA.
 // The merge is recorded on the kept exercise so it can be undone later (exercise names page → Pairings).
+// Every place in a value where `val` appears: [[key, key…], …].
+function pathsOf(o, val, path = [], out = []) {
+  if (o === val) out.push(path);
+  else if (o && typeof o === 'object') for (const k of Object.keys(o)) pathsOf(o[k], val, [...path, k], out);
+  return out;
+}
+const setAt = (o, path, v) => { const last = path[path.length - 1]; let x = o; for (const k of path.slice(0, -1)) { x = x?.[k]; if (!x) return false; } if (!x || !(last in x)) return false; x[last] = v; return true; };
+const getAt = (o, path) => path.reduce((x, k) => x?.[k], o);
+// Program days where both exercises are separate slots: ["Program · Day", …]
+export function sharedSlots(aId, bId) {
+  const out = [];
+  for (const p of S.data.programs) for (const d of p.days || []) {
+    const ids = d.items.map((it) => [it.exerciseId, (p.run?.swaps || {})[it.id]]).flat();
+    if (ids.includes(aId) && ids.includes(bId)) out.push(`${p.name} · ${d.name || 'a day'}`);
+  }
+  return out;
+}
 export async function mergeExercises(from, into, { ask = true, quiet = false } = {}) {
-  if (ask && !(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it. You can undo this later under Exercise names → Pairings.`, 'Merge', true))) return false;
+  const shared = sharedSlots(from.id, into.id);
+  const warn = shared.length ? `<br><br><b class="warnline">They're separate exercises in ${esc(shared.join(', '))}.</b> Merging puts both slots on ${esc(into.name)}.` : '';
+  if (ask && !(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it. You can undo this later under Exercise names → Pairings.${warn}`, 'Merge', true))) return false;
   const moved = setsFor(from.id);
   await S.putMany('sets', moved.map((x) => ({ ...x, exerciseId: into.id })));
+  const progPaths = [];
   for (const p of S.data.programs) {
-    const json = JSON.stringify(p);
-    if (json.includes(from.id)) await S.put('programs', JSON.parse(json.split(`"${from.id}"`).join(`"${into.id}"`)));
+    const paths = pathsOf(p, from.id);
+    if (!paths.length) continue;
+    const q = structuredClone(p);
+    for (const path of paths) setAt(q, path, into.id);
+    await S.put('programs', q);
+    progPaths.push({ prog: p.id, paths });
   }
   const cur = S.get('exercises', into.id) || into;
   const had = new Set((cur.aliases || []).map((a) => a.toLowerCase()));
@@ -433,15 +469,15 @@ export async function mergeExercises(from, into, { ask = true, quiet = false } =
   await S.put('exercises', {
     ...cur, max1rm: Math.max(cur.max1rm || 0, from.max1rm || 0), aliases: [...(cur.aliases || []), ...added],
     formUrl: cur.formUrl || from.formUrl || '', fedb: cur.fedb || from.fedb || '', notes: [cur.notes, from.notes].filter(Boolean).join('\n'),
-    merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, at: Date.now() }],
+    merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, programs: progPaths, at: Date.now() }],
   });
   await S.del('exercises', from.id);
   ui.stack = ui.stack.filter((x) => x.exId !== from.id);
   if (!quiet) { toast(`Merged into ${into.name}`); render(); }
   return true;
 }
-// Undo a merge: the old exercise comes back with the sets that came from it (sets logged since stay).
-// Programs keep using the kept exercise.
+// Undo a merge: the old exercise comes back with the sets that came from it, the program slots it was in
+// point back to it, and sets logged since for those slots go back to it. Other sets logged since stay.
 export async function unmergeExercise(intoId, at) {
   const into = S.get('exercises', intoId);
   const rec = (into?.merged || []).find((m) => m.at === at);
@@ -449,7 +485,24 @@ export async function unmergeExercise(intoId, at) {
   const back = new Set(rec.sets);
   const ex0 = S.get('exercises', rec.ex.id) ? { ...rec.ex, id: S.uid() } : rec.ex;
   await S.put('exercises', ex0);
-  await S.putMany('sets', S.data.sets.filter((x) => back.has(x.id) && x.exerciseId === intoId).map((x) => ({ ...x, exerciseId: ex0.id })));
+  // program slots back to the old exercise (only where they still point at the kept one)
+  const items = new Set();
+  for (const { prog, paths } of rec.programs || []) {
+    const p = S.get('programs', prog);
+    if (!p) continue;
+    const q = structuredClone(p);
+    let n = 0;
+    for (const path of paths) {
+      if (getAt(q, path) !== intoId) continue;
+      if (setAt(q, path, ex0.id)) n++;
+      // the slot this path belongs to: an item (…items.N.exerciseId / byWeek) or a swap (run.swaps.<itemId>)
+      if (path[0] === 'run' && path[1] === 'swaps') items.add(path[2]);
+      const ii = path.indexOf('items');
+      if (ii >= 0) { const it = getAt(q, path.slice(0, ii + 2)); if (it?.id) items.add(it.id); }
+    }
+    if (n) await S.put('programs', q);
+  }
+  await S.putMany('sets', S.data.sets.filter((x) => x.exerciseId === intoId && (back.has(x.id) || (x.item && items.has(x.item)))).map((x) => ({ ...x, exerciseId: ex0.id })));
   const drop = new Set(rec.aliases.map((a) => a.toLowerCase()));
   const notSame = [...new Set([...(into.notSame || []), ex0.id])];
   await S.put('exercises', { ...into, aliases: (into.aliases || []).filter((a) => !drop.has(a.toLowerCase())), merged: into.merged.filter((m) => m !== rec), max1rm: rec.maxBefore ?? into.max1rm, notSame });
@@ -531,6 +584,7 @@ A.pgdelday = async () => {
   renderLayer();
 };
 A.pgaddex = () => push({ type: 'picker', purpose: 'program' });
+A.pgchangeex = (d) => push({ type: 'picker', purpose: 'pgchange', ii: Number(d.ii) });
 A.pgaddblock = (d) => {
   const it = top().draft.days[top().di].items[Number(d.ii)];
   if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));
