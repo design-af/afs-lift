@@ -138,11 +138,11 @@ export async function startSession(p, wk, dy, date) {
       const bar = S.settings.bar || 20;
       let ramp = C.warmupSets(heaviest, bar, stepKg(item));
       if (item.warmupSets > 0 && ramp.length > item.warmupSets) ramp = ramp.slice(-item.warmupSets);
-      for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
+      for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
     plans.forEach((pl, bi) => {
       for (let i = 0; i < (pl.block.sets || 1); i++) {
-        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
       }
     });
     const g = (item.group || '').trim().toUpperCase();
@@ -329,7 +329,7 @@ export async function refreshRelative(set) {
     const refId = b.ref || item.blocks.find((x) => x.id !== b.id)?.id;
     if (refId !== (set.block || set.item)) continue;
     const pl = plannedBlock(p, item, b, set.wk, set.date);
-    for (const s of S.data.sets) if (s.date === set.date && s.item === item.id && s.block === b.id && !C.isDone(s) && Math.abs((s.kg || 0) - pl.kg) > 1e-6) changed.push({ ...s, kg: pl.kg });
+    for (const s of S.data.sets) if (s.date === set.date && s.item === item.id && s.block === b.id && !C.isDone(s) && Math.abs((s.tkg ?? s.kg ?? 0) - pl.kg) > 1e-6) changed.push({ ...s, kg: s.edited ? s.kg : pl.kg, tkg: pl.kg });
   }
   if (changed.length) await S.putMany('sets', changed);
   return changed.length;
@@ -391,7 +391,7 @@ export async function refreshSession(p, wk, dy, date) {
     plannedBlocks(p, item0, wk, date).forEach((pl, bi) => {
       const have = existing.filter((s) => s.item === item.id && (s.block || s.item) === pl.block.id && (C.isDone(s) || s.skipped) && !s.extra).length;
       for (let i = have; i < (pl.block.sets || 1); i++) {
-        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + bi * 10 + i, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + bi * 10 + i, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
       }
     });
   });
