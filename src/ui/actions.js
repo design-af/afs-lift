@@ -9,7 +9,7 @@ import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
-import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit } from './core.js';
+import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
 import { dayGroups, dayOrder, lastWorkoutBefore } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
@@ -47,7 +47,7 @@ export async function addToWorkout(exId) {
   let prevDay = null;
   for (const s of setsFor(exId)) if (s.date < date && C.isDone(s) && (!prevDay || s.date > prevDay)) prevDay = s.date;
   const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
-  const sg = e.type === 'weight_reps' && prev.length ? C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(unit())) : null;
+  const sg = e.type === 'weight_reps' && prev.length ? C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(uOf(e))) : null;
   const n = Math.max(1, Math.min(prev.length || 3, 6));
   const t0 = Date.now();
   const sets = Array.from({ length: n }, (_, i) => {
@@ -188,7 +188,7 @@ A.effort = (d, el) => {
 export function readEntry(e) {
   const v = (id) => parseFloat($('#' + id)?.value) || 0;
   const vals = { kg: 0, reps: 0, dist: 0, secs: 0, note: ($('#in-note')?.value || '').trim(), rpe: top().effort || 0, kind: top().kind || undefined };
-  if ($('#in-w')) vals.kg = C.fromUnit(v('in-w'), unit());
+  if ($('#in-w')) vals.kg = C.fromUnit(v('in-w'), uOf(e));
   if ($('#in-r')) vals.reps = Math.round(v('in-r'));
   if ($('#in-d')) vals.dist = C.toMetres(v('in-d'), dUnit());
   if ($('#in-m')) vals.secs = Math.round(v('in-h') * 3600 + v('in-m') * 60 + v('in-s'));
@@ -309,7 +309,7 @@ A.addwarm = async () => {
   const st = top();
   const e = ex(st.exId);
   const work = parseFloat($('#in-w')?.value) || 0;
-  const workKg = work ? C.fromUnit(work, unit()) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
+  const workKg = work ? C.fromUnit(work, uOf(e)) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
   const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
   const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), S.settings.bar || 20, step);
   if (!ramp.length) return toast('Enter a working weight well above the bar first.');
@@ -375,7 +375,9 @@ A.saveex = async () => {
   const inc = parseFloat($('#ee-inc').value);
   const rest = parseInt($('#ee-rest').value, 10);
   const base = st.exId ? ex(st.exId) : { id: S.uid() };
-  const obj = { ...base, name, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, unit()) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
+  const exUnit = $('#ee-unit')?.value || '';
+  const stepU = uOf({ ...base, name, unit: exUnit });
+  const obj = { ...base, name, unit: exUnit, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, stepU) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
     formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '',
     muscles: { primary: [...st.mus.primary], secondary: [...st.mus.secondary] }, muscleSource: 'you',
     aliases: [...new Set(($('#ee-aka')?.value || '').split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== name.toLowerCase()))] };
@@ -530,25 +532,26 @@ A.dupmerge = async (d) => { const into = ex(d.into), from = ex(d.from); if (into
 A.dupnot = async (d) => { const a = ex(d.a), b = ex(d.b); if (!a || !b) return; await S.put('exercises', { ...a, notSame: [...new Set([...(a.notSame || []), b.id])] }); renderLayer(); };
 A.mergeex = () => push({ type: 'picker', purpose: 'merge', mergeFrom: top().exId });
 // A max typed as a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts. Returns kg (0 = none).
-export function parseMaxInput(v) {
+export function parseMaxInput(v, u = unit()) {
   const t = String(v || '').trim().toLowerCase();
   const mm = t.match(/^([\d.]+)\s*[x×*]\s*(\d+)(?:\s*@\s*([\d.]+))?/);
-  if (mm) return C.e1rmAt(C.fromUnit(parseFloat(mm[1]), unit()), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
-  return parseFloat(t) > 0 ? C.fromUnit(parseFloat(t), unit()) : 0;
+  if (mm) return C.e1rmAt(C.fromUnit(parseFloat(mm[1]), u), parseInt(mm[2], 10), mm[3] ? parseFloat(mm[3]) : 10);
+  return parseFloat(t) > 0 ? C.fromUnit(parseFloat(t), u) : 0;
 }
 // Set a max: a 1RM, or a set like "185x8" / "185 x 8 @ 9" that the app converts.
 A.setmax = async (d) => {
   const e = ex(d.id);
   const m = P.maxInfo(d.id);
-  const v = await promptBox(`${esc(e.name)}: ${m.value ? `now ${W(m.value)} ${unit()} (${esc(maxSource(m))}). ` : ''}Enter your 1RM in ${unit()}, or a recent set like 185x8 (add @9 for RPE)`, m.manual ? W(m.manual) : '');
+  const u = uOf(e);
+  const v = await promptBox(`${esc(e.name)}: ${m.value ? `now ${We(m.value, e)} ${u} (${esc(maxSource(m))}). ` : ''}Enter your 1RM in ${u}, or a recent set like ${u === 'kg' ? '24x10' : '185x8'} (add @9 for RPE)`, m.manual ? We(m.manual, e) : '');
   if (v === null) return;
-  const kg = parseMaxInput(v);
+  const kg = parseMaxInput(v, u);
   await S.put('exercises', { ...e, max1rm: kg > 0 ? kg : 0, maxDate: kg > 0 ? today() : '' });
   // re-aim any unfinished program workout that uses this lift
   const act = P.active();
   if (act) { const nx = P.status(act).next; if (nx?.pending) await P.refreshSession(act, nx.wk, nx.dy, nx.pending.date); }
   await P.replanPending(e.id);
-  toast(kg > 0 ? `${e.name}: 1RM ${W(kg)} ${unit()}` : 'Cleared');
+  toast(kg > 0 ? `${e.name}: 1RM ${We(kg, e)} ${u}` : 'Cleared');
   if (top()?.type === 'maxes') renderLayer(); else render();
 };
 A.eraseall = async () => {
@@ -702,8 +705,9 @@ A.startprog = async (d) => {
 A.needmaxsave = async () => {
   const st = top();
   for (const el of document.querySelectorAll('#layer [data-nm]')) {
-    const kg = parseMaxInput(el.value);
-    if (kg > 0) { const e = ex(el.dataset.nm); await S.put('exercises', { ...e, max1rm: kg, maxDate: today() }); }
+    const e = ex(el.dataset.nm);
+    const kg = parseMaxInput(el.value, uOf(e));
+    if (kg > 0) { await S.put('exercises', { ...e, max1rm: kg, maxDate: today() }); }
   }
   await finishNeedMax(st);
 };
@@ -866,7 +870,7 @@ A.delrec = async (d) => { await S.del('records', d.id); renderLayer(); };
 A.addmeasure = async () => {
   const name = await promptBox('Measurement name (e.g. Waist)');
   if (!name?.trim()) return;
-  const u = await promptBox('Unit (e.g. cm, in)', 'cm');
+  const u = await promptBox('Unit (e.g. in, cm)', 'in');
   if (u === null) return;
   const m = { id: S.uid(), name: name.trim(), unit: u.trim(), order: S.data.measures.length };
   await S.put('measures', m);
@@ -899,7 +903,11 @@ A.eemuscle = (d) => {
   if (m.primary.includes(k)) { m.primary = m.primary.filter((x) => x !== k); m.secondary.push(k); }
   else if (m.secondary.includes(k)) m.secondary = m.secondary.filter((x) => x !== k);
   else m.primary.push(k);
-  const y = $('#layer .scroll')?.scrollTop; renderLayer(); const sc = $('#layer .scroll'); if (sc && y != null) sc.scrollTop = y;
+  // keep whatever was typed in the form (name, notes, step…) across the redraw
+  const keep = [...document.querySelectorAll('#layer [id^="ee-"]')].filter((el) => 'value' in el).map((el) => [el.id, el.value]);
+  const y = $('#layer .scroll')?.scrollTop; renderLayer();
+  for (const [id, v] of keep) { const el = document.getElementById(id); if (el && 'value' in el) el.value = v; }
+  const sc = $('#layer .scroll'); if (sc && y != null) sc.scrollTop = y;
 };
 A.bknow = async () => {
   try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }

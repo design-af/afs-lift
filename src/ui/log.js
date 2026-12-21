@@ -9,7 +9,7 @@ import { MUSCLE, musclesOf } from '../muscles.js';
 import { workoutRec, elapsedMs } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
-import { W, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
+import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { programWarmupCount } from './actions-workout.js';
 
@@ -67,6 +67,7 @@ export function previousFor(list, e, date) {
 
 export const short = (s, e) => {
   if (!s) return '';
+  const W = (kg) => We(kg, e);
   if (e?.type === 'distance_time' || e?.type === 'time') return [s.dist > 0 ? `${C.num(C.fromMetres(s.dist, dUnit()), 2)}${dUnit()}` : '', s.secs > 0 ? C.fmtDuration(s.secs) : ''].filter(Boolean).join(' ');
   if (e?.type === 'reps') return s.kg > 0 ? `+${W(s.kg)}×${s.reps}` : `BW×${s.reps}`;
   return `${W(s.kg)}×${s.reps}`;
@@ -191,8 +192,8 @@ A.fstep = (d) => {
   const s = S.get('sets', d.id);
   const e = s && ex(s.exerciseId);
   const cur = parseFloat(inp.value || inp.placeholder) || 0;
-  const stepKg = e?.increment > 0 ? e.increment : C.defaultStepKg(unit());
-  const st = d.f === 'kg' ? C.toUnit(stepKg, unit()) : 1;
+  const stepKg = e?.increment > 0 ? e.increment : C.defaultStepKg(uOf(e));
+  const st = d.f === 'kg' ? C.toUnit(stepKg, uOf(e)) : 1;
   const v = Math.max(0, Math.round((cur + Number(d.d) * st) * 100) / 100);
   inp.value = d.f === 'kg' ? C.num(v, v % 1 ? 2 : 0) : String(Math.round(v));
   inp.dispatchEvent(new Event('change', { bubbles: true }));
@@ -235,6 +236,7 @@ setInterval(() => {
 // focus: { sel: set id, active: bool } draws the focused-set card instead of the full table.
 export function exerciseSection(exId, list, n, focus = null) {
   const e = ex(exId);
+  const W = (kg) => We(kg, e), unit = () => uOf(e); // this exercise's unit (kettlebells in kg)
   const tagged = list.find((s) => s.prog && s.item);
   const p = tagged && S.get('programs', tagged.prog);
   const item0 = p && P.findItem(p, tagged.item);
@@ -251,7 +253,10 @@ export function exerciseSection(exId, list, n, focus = null) {
   if (item?.warmupSets) { const pc = programWarmupCount(list); plan.push(['Warm-up', `${pc?.label || item.warmupSets} set${item.warmupSets === 1 ? '' : 's'}`]); }
   if (item?.technique && !/^(-|n\/a)$/i.test(item.technique)) plan.push(['Last set', item.technique]);
   const blocks = item0 ? P.blocksOf(item0).filter((b) => P.activeIn(b, tagged.wk)).map((b) => P.blockAt(b, tagged.wk)) : [];
-  if (blocks.length === 1 && blocks[0].rule === 'double' && blocks[0].repMax > blocks[0].reps) plan.push(['Reps', `${blocks[0].reps}–${blocks[0].repMax}, then add weight`]);
+  // the programmed sets: every group with its sets and rep range (e.g. Working 2×4–6 · Back-off 1×20)
+  const reps = (b) => (b.amrap ? 'AMRAP' : b.repMax > b.reps ? `${b.reps}–${b.repMax}` : b.reps ? String(b.reps) : '');
+  const groupsTxt = blocks.filter((b) => b.kind !== 'warm' && (b.sets || reps(b))).map((b, i) => `${blocks.length > 1 ? `${b.name || (i ? `Group ${i + 1}` : 'Working')} ` : ''}${b.sets || 1}×${reps(b) || '?'}`);
+  if (groupsTxt.length) plan.push([blocks.length > 1 ? 'Sets' : 'Working', groupsTxt.join(' · ') + (blocks.length === 1 && blocks[0].rule === 'double' && blocks[0].repMax > blocks[0].reps ? ', then add weight' : '')]);
   // one exercise can fill two program slots; show each slot's note
   const cue = [...new Set(list.filter((s) => s.prog && s.item).map((s) => { const it0 = P.findItem(S.get('programs', s.prog) || { days: [] }, s.item); return it0 ? P.itemAt(it0, s.wk).note || '' : ''; }).filter(Boolean))].join('\n') || item?.note || '';
   let free = null;

@@ -9,11 +9,11 @@ export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
 
 export const DEFAULT_SETTINGS = {
-  unit: 'kg',
-  distUnit: 'km',
+  unit: 'lb',
+  distUnit: 'mi',
   rest: 90,
   autoTimer: true,
-  bar: 20,
+  bar: 20.4117, // 45 lb
   plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] },
   weekStart: 0,
   effort: 'rpe', // 'rpe' | 'rir' | 'off'

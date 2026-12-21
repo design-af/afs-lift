@@ -6,7 +6,7 @@ import * as P from '../programs.js';
 import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
-import { W, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit } from './core.js';
+import { W, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf } from './core.js';
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { restFor } from './actions.js';
@@ -22,7 +22,7 @@ export function applyValues(s, v, e) {
     if (v.dist !== '') o.dist = C.toMetres(parseFloat(v.dist) || 0, dUnit());
     if (v.time !== '') o.secs = C.parseDuration(v.time);
   } else {
-    if (v.kg !== '') o.kg = C.fromUnit(parseFloat(v.kg) || 0, unit());
+    if (v.kg !== '') o.kg = C.fromUnit(parseFloat(v.kg) || 0, uOf(e));
     if (v.reps !== '') o.reps = parseInt(v.reps, 10) || 0;
   }
   return o;
@@ -176,9 +176,9 @@ A.wmenu = async (d) => {
     if (v !== null && C.parseDuration(v) > 0) { await S.put('exercises', { ...e, rest: C.parseDuration(v) }); toast('Rest saved for this exercise'); }
   }
   if (k === 'step') {
-    const v = await promptBox(`Weight step for ${e.name} (${unit()})`, W(step), 'text');
+    const v = await promptBox(`Weight step for ${e.name} (${uOf(e)})`, We(step, e), 'text');
     if (v !== null && parseFloat(v) > 0) {
-      const kg = C.fromUnit(parseFloat(v), unit());
+      const kg = C.fromUnit(parseFloat(v), uOf(e));
       if (tagged && item?.id) { const pp = structuredClone(p); P.findItem(pp, tagged.item).inc = kg; await S.put('programs', pp); }
       else await S.put('exercises', { ...e, increment: kg });
       toast('Saved');

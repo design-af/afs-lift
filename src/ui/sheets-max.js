@@ -5,7 +5,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { A, top, ui } from './state.js';
-import { W, confirmBox, esc, ex, push, render, renderLayer, setsFor, sheetHead, shortDate, toast, today, unit } from './core.js';
+import { W, We, uOf, confirmBox, esc, ex, push, render, renderLayer, setsFor, sheetHead, shortDate, toast, today, unit } from './core.js';
 import { maxSource } from './sheets-program.js';
 
 // The workout day with this exercise's unlogged program sets: the one open, else today.
@@ -25,7 +25,7 @@ function dailyBest(exId) {
 }
 const fmtDay = (d) => C.parseIso(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-function chart(pts, sel, from) {
+function chart(pts, sel, from, unit) {
   const Wd = 340, H = 220, PL = 40, PR = 14, PT = 12, PB = 26;
   if (!pts.length) return '<div class="chart-empty">Nothing logged in this range.</div>';
   const xs = pts.map((p) => C.parseIso(p.date).getTime());
@@ -70,6 +70,7 @@ function chart(pts, sel, from) {
 
 export function sheetMaxChart(st) {
   const e = ex(st.id);
+  const W = (kg) => We(kg, e), unit = () => uOf(e);
   st.range ||= 'all';
   const all = dailyBest(e.id);
   const days = RANGES.find((r) => r[0] === st.range)[1];
@@ -91,7 +92,7 @@ export function sheetMaxChart(st) {
     <div class="scroll form">
       <div class="mxnow"><span class="muted small">1RM used for weights</span><b>${m.value ? `${W(m.value)} ${u}` : '—'}</b><span class="muted small">${esc(maxSource(m))}${from ? ` · counting from ${esc(shortDate(from))}` : ''}</span></div>
       ${ranges}
-      <div class="card chartcard">${chart(pts, st.sel, from)}${readout}</div>
+      <div class="card chartcard">${chart(pts, st.sel, from, unit)}${readout}</div>
       <p class="muted small">Estimated 1RM from your best set each day. Dashed: trend of the days that count.${from ? ' Grey: before the day you count from.' : ''}</p>
       ${preview ? `<button class="wide primary" data-act="mxfrom" data-date="${sp.date}">Count 1RM from ${esc(shortDate(sp.date))}<span class="small block">1RM would be ${W(preview.value)} ${u}${preview.set && preview.source !== 'entered' ? ` (${W(preview.set.kg)}×${preview.set.reps}, ${esc(shortDate(preview.set.date))})` : ''}</span></button>` : ''}
       ${manualWins ? `<p class="small warnline">Your entered 1RM (${W(m.manual)} ${u}) is higher, so it would still be used. Clear it below to go by your sets.</p>` : ''}

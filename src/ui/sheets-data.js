@@ -178,6 +178,10 @@ export function sheetAbout(st) {
       <button class="wide" data-act="checkupdate">Check for updates</button>
       <div id="ab-upd"></div>
       <p class="muted small">Updates also arrive through Obtainium. An independent app, not affiliated with FitNotes.</p>
+      <h3 class="lab">Credits</h3>
+      <p class="muted small credits">Exercise animations © Gym visual — <button class="link" data-act="openurl" data-url="https://gymvisual.com/">gymvisual.com</button>, used at 180×180 and loaded online, never stored in the app.<br>
+        Exercise photos and steps: free-exercise-db (public domain).<br>
+        Body figure: react-native-body-highlighter (MIT).</p>
     </div>`;
 }
 export function appGlyph() {

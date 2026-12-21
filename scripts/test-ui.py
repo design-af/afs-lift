@@ -126,11 +126,14 @@ async def run():
         # swap to another lift for today, then back: the program's exercise is offered, and the swap is remembered
         alt = pg.locator('#pick-list [data-act=pick]').first
         alt_name = (await alt.inner_text()).split('\n')[0].strip()
-        sq_targets = [t for t in (await pg.locator('.wex:has-text("Barbell Squat")').first.inner_text()).split('\n') if '×' in t]
+        sets_only = lambda txt: [t for t in txt.split('\n') if '×' in t and not t.upper().startswith(('SETS', 'WORKING'))]
+        sq_txt = await pg.locator('.wex:has-text("Barbell Squat")').first.inner_text()
+        sq_targets = sets_only(sq_txt)
+        check('plan line lists every set group with reps', 'top set 1×4 · back-off 3×6' in sq_txt.lower(), sq_txt[:200])
         await alt.click(); await T(400)
         if await pg.locator('[data-m=once]').count(): await pg.click('[data-m=once]'); await T(700)
         altsec = pg.locator(f'.wex:has-text("{alt_name}")').first
-        alt_targets = [t for t in (await altsec.inner_text()).split('\n') if '×' in t]
+        alt_targets = sets_only(await altsec.inner_text())
         sq_work = [t for t in sq_targets if not t.startswith(('130', '190', '245'))]
         check('swapped exercise keeps the programmed sets', sum(1 for t in alt_targets if t.endswith('×6')) == 3, f'{sq_targets} -> {alt_targets}')
         check("swapped exercise doesn't reuse the old exercise's weights", not any(t in sq_targets for t in alt_targets), f'{alt_targets}')
@@ -139,7 +142,7 @@ async def run():
             await altsec.locator('.maxtag').click(); await T(300)
             await pg.locator('#modal input, .modal input').first.fill('100x5'); await pg.click('[data-m=ok]'); await T(700)
             altsec = pg.locator(f'.wex:has-text("{alt_name}")').first
-            filled = [t for t in (await altsec.inner_text()).split('\n') if '×' in t]
+            filled = sets_only(await altsec.inner_text())
             check("a new 1RM re-plans today's swapped sets", not any(t.startswith('?') for t in filled) and sum(1 for t in filled if t.endswith('×6')) >= 3, f'{filled}')
         await altsec.locator('[data-act=wswap]').click(); await T(1500)
         sw2 = await pg.inner_text('#layer')
@@ -239,7 +242,7 @@ async def run():
         before = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id')
         check('focus view lists every set of the exercise', await pg.locator('.fex.active .frow').count() + 1 == await pg.locator('.wfocus .fex.active .frows > *:not(.fgroup)').count(), '')
         await T(1200)
-        check('focus view shows the exercise animation with its credit', await pg.locator('.wfocus .gvfig').count() == 1 and 'gym visual' in (await pg.inner_text('.wfocus .gvfig')).lower(), '')
+        check('focus view shows the exercise animation with its credit', await pg.locator('.wfocus .gvfig').count() == 1 and await pg.locator('.wfocus .gvfig .gvc').count() == 1 and 'gym visual' in ((await pg.locator('.wfocus .gvfig .gvcredit').text_content()) or '').lower(), '')
         check('focus view keeps the list tools (add set, swap, menu)', await pg.locator('.ftools [data-act=waddset]').count() == 1 and await pg.locator('.ftools [data-act=wswap]').count() == 1, '')
         await pg.locator('.fcard [data-act=fstep][data-f=reps][data-d="1"]').click(); await T(300)
         await pg.click('[data-act=flog]'); await T(600)
@@ -377,6 +380,46 @@ async def run():
         check('Exercises list search', 0 < vis < tot and await pg.input_value('.sheet input.search') == 'squat', f'{vis}/{tot}')
         await pg.fill('.sheet input.search', 'quads'); await pg.locator('.sheet input.search').dispatch_event('input'); await T(300)
         check('Exercises search by muscle group', await pg.locator('.librow:visible').count() >= 1, '')
+
+        # units: imperial by default; a kettlebell exercise is in kg, and each exercise can be switched
+        n = len(errs)
+        await pg.fill('.sheet input.search', ''); await pg.locator('.sheet input.search').dispatch_event('input'); await T(200)
+        await pg.click('.sheet [data-act=newex]'); await T(300)
+        await pg.fill('#ee-name', 'Kettlebell Swing'); await T(100)
+        ktxt = (await pg.inner_text('#layer')).lower()
+        check('new installs default to lb', 'automatic (lb' in ktxt, ktxt[:300])
+        await pg.click('[data-act=eemuscle][data-k=glutes]'); await T(200)
+        check('typed name survives tapping a muscle', await pg.input_value('#ee-name') == 'Kettlebell Swing', await pg.input_value('#ee-name'))
+        await pg.click('[data-act=saveex]'); 
+        await pg.wait_for_selector('#ee-name', state='detached', timeout=20000); await T(300)
+        await pg.click('.sheet input.search'); await pg.fill('.sheet input.search', 'kettlebell swing'); await pg.locator('.sheet input.search').dispatch_event('input'); await T(300)
+        await pg.locator('.librow:visible').first.click(); await T(400)
+        check('kettlebell exercise steps in kg', 'weight step (kg)' in (await pg.inner_text('#layer')).lower(), '')
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        await pg.click('[data-tab=log]'); await T(300)
+        await pg.locator('[data-act=add]').first.click(); await T(400)
+        await pg.click('#pick-q'); await pg.keyboard.type('kettlebell swing', delay=20); await T(500)
+        await pg.locator('#pick-list [data-act=pick]:has-text("Kettlebell Swing")').first.click(); await T(500)
+        if await pg.locator('[data-act=wview]').count() and await pg.locator('.wfocus').count():
+            await pg.locator('[data-act=wview]').first.click(); await T(300)
+        kb = pg.locator('.wex:has-text("Kettlebell Swing")').first
+        win = kb.locator('input.win[data-wf=kg]').first
+        check('kettlebell weight box is in kg', await win.get_attribute('placeholder') == 'kg', str(await win.get_attribute('placeholder')))
+        await win.fill('24'); await win.dispatch_event('change'); await T(500)
+        kb = pg.locator('.wex:has-text("Kettlebell Swing")').first
+        check('kettlebell set is entered and shown in kg', await kb.locator('input.win[data-wf=kg]').first.input_value() == '24', await kb.locator('input.win[data-wf=kg]').first.input_value())
+        check('units without errors', len(errs) == n, '; '.join(errs[n:]))
+        # the animation credit: a faded © that opens to show the owner
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        if await pg.locator('.gvcap').count():
+            cap = pg.locator('.gvcap').first
+            hidden = not await cap.locator('.gvcredit').is_visible()
+            await cap.locator('.gvc').click(); await T(200)
+            check('© opens to show Gym visual', hidden and await cap.locator('.gvcredit').is_visible(), '')
+        await more('About'); await T(400)
+        check('About credits Gym visual', 'gym visual' in (await pg.inner_text('#layer')).lower(), '')
 
         check('no page errors overall', not errs, '; '.join(errs))
         await b.close()

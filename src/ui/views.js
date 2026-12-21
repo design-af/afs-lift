@@ -5,7 +5,7 @@ import { bodyMapBlock } from './bodymap.js';
 import * as P from '../programs.js';
 import { lineChart } from '../chart.js';
 import { ui } from './state.js';
-import { cat, dUnit, esc, ex, fmtSet, icon, prsFor, setsFor, shortDate, today, unit } from './core.js';
+import { cat, dUnit, esc, ex, fmtSet, icon, prsFor, setsFor, shortDate, today, unit, uOf } from './core.js';
 import { weekSummary } from './sheets-insights.js';
 
 // ---------------------------------------------------------------- Calendar
@@ -89,6 +89,7 @@ export function defaultProgressExercise() {
 }
 
 export function graphBlock(e, st) {
+  const unit = () => uOf(e);
   const metrics = C.METRICS_BY_TYPE[e.type] || C.METRICS_BY_TYPE.weight_reps;
   if (!metrics.includes(st.metric)) st.metric = metrics[0];
   const ranges = { '1m': 30, '3m': 91, '6m': 182, '1y': 365, all: 0 };

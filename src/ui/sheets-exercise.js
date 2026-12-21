@@ -5,7 +5,7 @@ import * as C from '../calc.js';
 import * as X from '../exlib.js';
 import { MUSCLES, guessMuscles } from '../muscles.js';
 import { top, ui } from './state.js';
-import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted, prsFor, renderLayer, setsFor, setsOn, sheetHead, shortDate, today, unit } from './core.js';
+import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted, prsFor, renderLayer, setsFor, setsOn, sheetHead, shortDate, today, unit, We, uOf } from './core.js';
 import { graphBlock } from './views.js';
 import { gvControls, gvFigure } from './gv-ui.js';
 import * as G from '../gvlib.js';
@@ -263,6 +263,7 @@ export function suggestionChip(st, e, list, prev) {
 }
 
 export function historyTab(st, e) {
+  const W = (kg) => We(kg, e), unit = () => uOf(e);
   const by = new Map();
   for (const s of setsFor(e.id).filter(C.isDone).sort((a, b) => C.setOrder(b, a))) {
     if (!by.has(s.date)) by.set(s.date, []);
@@ -282,6 +283,7 @@ export function historyTab(st, e) {
 }
 
 export function recordsTab(e) {
+  const W = (kg) => We(kg, e), unit = () => uOf(e);
   const sets = setsFor(e.id).filter(C.isDone);
   if (!sets.length) return '<p class="muted pad">No records yet.</p>';
   if (e.type === 'weight_reps') {
@@ -306,6 +308,7 @@ export function recordsTab(e) {
 
 export function sheetExercise(st) {
   const e = ex(st.exId);
+  const W = (kg) => We(kg, e), unit = () => uOf(e);
   if (!e) return sheetHead('Exercise') + '<p class="pad">This exercise was deleted.</p>';
   st.tab ||= 'form';
   st.graph ||= { metric: null, range: '6m' };
@@ -348,7 +351,8 @@ export function sheetExEdit(st) {
         return `<div class="mchips" role="group" aria-label="Muscles">${MUSCLES.map(([k, l, color]) => { const s = st.mus.primary.includes(k) ? 'main' : st.mus.secondary.includes(k) ? 'also' : ''; return `<button class="${s}" style="--m:${color}" data-act="eemuscle" data-k="${k}" aria-pressed="${!!s}">${l}${s === 'also' ? ' <small>also</small>' : ''}</button>`; }).join('')}</div>`;
       })()}
       <label class="lab">Tracks</label><select id="ee-type">${types.map(([k, l]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="lab">Weight step (${unit()}) <span class="muted small">blank = default</span></label><input id="ee-inc" inputmode="decimal" value="${e.increment ? W(e.increment) : ''}">
+      <label class="lab" for="ee-unit">Weight unit</label><select id="ee-unit">${[['', `Automatic (${S.settings.unit}; kettlebells in kg)`], ['kg', 'kg (e.g. kettlebells)'], ['lb', 'lb']].map(([v, l]) => `<option value="${v}" ${(e.unit || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="lab">Weight step (${uOf(e)}) <span class="muted small">blank = default</span></label><input id="ee-inc" inputmode="decimal" value="${e.increment ? We(e.increment, e) : ''}">
       <label class="lab">Rest timer (seconds) <span class="muted small">blank = ${S.settings.rest}s default</span></label><input id="ee-rest" inputmode="numeric" value="${e.rest || ''}">
       <label class="lab">Form link <span class="muted small">YouTube or any page</span></label><input id="ee-form" inputmode="url" value="${esc(e.formUrl || '')}" placeholder="https://…">
       <label class="lab">Form photos</label>

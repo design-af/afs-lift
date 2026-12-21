@@ -19,7 +19,7 @@ export function gvFigure(e, { cls = '', act = '', id = '' } = {}) {
   const tap = act ? ` data-act="${act}" data-id="${esc(id)}"` : '';
   return `<figure class="gvfig ${cls}"><img src="${G.gvUrl(g)}" alt="${esc(g.name)}"${tap} loading="lazy" onerror="this.closest('figure').classList.add('gvoff')">
     <span class="gvoffmsg">Animation loads when you're online</span>
-    <figcaption><button class="gvcredit" data-act="openurl" data-url="${G.CREDIT_URL}">${G.CREDIT}</button></figcaption></figure>`;
+    <figcaption class="gvcap"><button class="gvc" data-act="gvcred" aria-label="Animation credit" aria-expanded="false">©</button><button class="gvcredit" data-act="openurl" data-url="${G.CREDIT_URL}" tabindex="-1">${G.CREDIT}</button></figcaption></figure>`;
 }
 
 // Under the figure on the exercise screen: which animation it is, and a way to change it.
@@ -52,6 +52,14 @@ export function gvResults(q, curId) {
   return list.length ? list.map((r) => `<button class="gvopt ${r.id === curId ? 'on' : ''}" data-act="gvset" data-v="${r.id}"><img src="${G.gvUrl(r)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(r.name)}</span></button>`).join('') : '<p class="muted small">Nothing by that name. Try fewer words.</p>';
 }
 A.gvpick = (d) => push({ type: 'gvpick', id: d.id });
+// the faded © opens to show who owns the animation (tap the name to visit them); no redraw
+A.gvcred = (d, el) => {
+  const cap = (el || document.activeElement)?.closest?.('.gvcap');
+  if (!cap) return;
+  const open = cap.classList.toggle('open');
+  cap.querySelector('.gvc')?.setAttribute('aria-expanded', String(open));
+  cap.querySelector('.gvcredit')?.setAttribute('tabindex', open ? '0' : '-1');
+};
 A.gvset = async (d) => {
   const st = top();
   const e = ex(st.id);

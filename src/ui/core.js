@@ -15,6 +15,9 @@ export const today = () => C.isoDate(new Date());
 export const unit = () => S.settings.unit;
 export const dUnit = () => S.settings.distUnit;
 export const W = (kg) => C.fmtW(kg, unit());
+// An exercise's own weight unit: the one set on it, kg for kettlebells (sold in kg), else your default.
+export const uOf = (e) => (e?.unit === 'kg' || e?.unit === 'lb' ? e.unit : e && /kettle ?bell|\bkb\b/i.test(e.name || '') ? 'kg' : unit());
+export const We = (kg, e) => C.fmtW(kg, uOf(e));
 export const ex = (id) => S.get('exercises', id);
 export const cat = (e) => (e && S.get('categories', e.categoryId)) || { name: 'Uncategorised', color: '#777' };
 export const isWeighted = (e) => e?.type === 'weight_reps';
@@ -34,6 +37,7 @@ export function shortDate(iso) {
 }
 
 export function fmtSet(s, e) {
+  const W = (kg) => We(kg, e), unit = () => uOf(e);
   const parts = [];
   if (e?.type === 'distance_time' || e?.type === 'time') {
     if (s.dist > 0) parts.push(`${C.num(C.fromMetres(s.dist, dUnit()), 2)} ${dUnit()}`);
