@@ -11,7 +11,7 @@ import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit } from './core.js';
 import { dayGroups, dayOrder, lastWorkoutBefore } from './log.js';
-import { fillLibPicker } from './sheets-exercise.js';
+import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
@@ -61,6 +61,14 @@ export async function addToWorkout(exId) {
 }
 A.pick = (d) => {
   const st = top();
+  if (st.purpose === 'pgaddsub') {
+    ui.stack.pop();
+    const ed = top();
+    const it = ed.draft.days[ed.di].items[st.ii];
+    if (d.id !== it.exerciseId) it.mySubs = [...new Set([...(it.mySubs || []), d.id])];
+    renderLayer();
+    return;
+  }
   if (st.purpose === 'pgchange') {
     ui.stack.pop();
     const ed = top();
@@ -542,6 +550,15 @@ A.eraseall = async () => {
 };
 A.libpick = (d) => { top().fedb = d.id; fillLibPicker(top()); };
 A.openurl = (d) => installUpdate(d.url);
+A.forgetsub = async (d) => {
+  const p = structuredClone(S.get('programs', d.prog));
+  const item = p && P.findItem(p, d.item);
+  if (!item) return;
+  item.mySubs = (item.mySubs || []).filter((id) => id !== d.id);
+  await S.put('programs', p);
+  toast(`Forgot ${ex(d.id)?.name} as a swap`);
+  const el = document.getElementById('pick-list'); if (el) el.innerHTML = pickerList(top());
+};
 A.picknew = async (d) => {
   const { ex: e } = await X.findOrCreate(d.name);
   A.pick({ id: e.id });
@@ -585,6 +602,8 @@ A.pgdelday = async () => {
 };
 A.pgaddex = () => push({ type: 'picker', purpose: 'program' });
 A.pgchangeex = (d) => push({ type: 'picker', purpose: 'pgchange', ii: Number(d.ii) });
+A.pgaddsub = (d) => push({ type: 'picker', purpose: 'pgaddsub', ii: Number(d.ii) });
+A.pgdelsub = (d) => { const st = top(); const it = st.draft.days[st.di].items[Number(d.ii)]; it[d.k] = (it[d.k] || []).filter((_, i) => i !== Number(d.si)); renderLayer(); };
 A.pgaddblock = (d) => {
   const it = top().draft.days[top().di].items[Number(d.ii)];
   if (!it.blocks?.length) it.blocks = P.blocksOf(it).map((x) => ({ ...x }));

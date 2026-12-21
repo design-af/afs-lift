@@ -743,3 +743,7 @@ input.search { width: 100%; margin-bottom: 10px; }
 .mbtns button { font-family: inherit; text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 700; padding: 11px 14px; min-height: 0; }
 
 .libcat[hidden], .librow[hidden] { display: none; }
+
+.pickrow2 { display: flex; align-items: center; gap: 4px; }
+.pickrow2 .pickrow { flex: 1; }
+.aka.mine { background: color-mix(in srgb, var(--accent) 22%, var(--bg3)); }

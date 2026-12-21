@@ -9,19 +9,45 @@ import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted
 import { graphBlock } from './views.js';
 
 // ---- exercise picker
+// A program slot's swaps: its own exercise, the program's alternates (by name, matched to yours by name or
+// other name), and the ones you've swapped to before.
+export function slotSwaps(p, item, wk) {
+  const own = ex(P.itemAt(item, wk).exerciseId);
+  const program = (item.subs || []).map((name) => ({ name, e: X.findByName(name) }));
+  const mine = (item.mySubs || []).map(ex).filter(Boolean);
+  return { own, program, mine };
+}
 export function pickerList(st) {
   const q = (st.q || '').trim().toLowerCase();
   const row = (e) => `<button class="pickrow" data-act="pick" data-id="${e.id}" style="--cat:${cat(e).color}"><span>${esc(e.name)}</span>${e.fav ? `<span class="fav">${icon('star')}</span>` : ''}</button>`;
   let subsHtml = '';
   if (st.purpose === 'swap' && !q) {
-    const xs = ui.stack[ui.stack.length - 2];
+    // the exercise being swapped: from the workout screen (st.date/st.swapFor) or an exercise sheet below
+    const below = ui.stack[ui.stack.length - 2];
+    const xs = st.swapFor ? { date: st.date || ui.date, exId: st.swapFor } : below;
     const tagged = xs && setsOn(xs.date, xs.exId).find((s) => s.prog && s.item);
     const p = tagged && S.get('programs', tagged.prog);
     const item = p && P.findItem(p, tagged.item);
-    if (item?.subs?.length) subsHtml = `<h2>Program's suggested swaps</h2>${item.subs.map((n) => { const e = S.data.exercises.find((x) => x.name.toLowerCase() === n.toLowerCase()); return e ? row(e) : `<button class="pickrow" data-act="picknew" data-name="${esc(n)}"><span>${esc(n)}</span><span class="muted small">new</span></button>`; }).join('')}`;
-    const sg = st.libReady ? X.swapSuggestions(st.swapFor) : { mine: [], more: [] };
-    const taken = new Set((item?.subs || []).map((n) => n.toLowerCase()));
-    const mine = sg.mine.filter((x) => !taken.has(x.e.name.toLowerCase()));
+    const cur = xs?.exId;
+    const sg = st.libReady ? X.swapSuggestions(cur) : { mine: [], more: [] };
+    const taken = new Set([cur]);
+    const slot = item ? slotSwaps(p, item, tagged.wk) : null;
+    if (slot) {
+      const rows = [];
+      if (slot.own && slot.own.id !== cur) { rows.push(`<button class="pickrow" data-act="pick" data-id="${slot.own.id}" style="--cat:${cat(slot.own).color}"><span>${esc(slot.own.name)}</span><span class="muted small">program's exercise</span></button>`); taken.add(slot.own.id); }
+      for (const x of slot.program) {
+        if (x.e && taken.has(x.e.id)) continue;
+        if (x.e) { taken.add(x.e.id); rows.push(`<button class="pickrow" data-act="pick" data-id="${x.e.id}" style="--cat:${cat(x.e).color}"><span>${esc(x.e.name)}</span><span class="muted small">program</span></button>`); }
+        else rows.push(`<button class="pickrow" data-act="picknew" data-name="${esc(x.name)}"><span>${esc(x.name)}</span><span class="muted small">program · new</span></button>`);
+      }
+      for (const e of slot.mine) {
+        if (taken.has(e.id)) continue;
+        taken.add(e.id);
+        rows.push(`<div class="pickrow2"><button class="pickrow" data-act="pick" data-id="${e.id}" style="--cat:${cat(e).color}"><span>${esc(e.name)}</span><span class="muted small">your swap</span></button><button class="icon sm" data-act="forgetsub" data-prog="${p.id}" data-item="${item.id}" data-id="${e.id}" aria-label="Forget ${esc(e.name)} as a swap">${icon('x')}</button></div>`);
+      }
+      if (rows.length) subsHtml = `<h2>Swaps for this slot</h2>${rows.join('')}`;
+    }
+    const mine = sg.mine.filter((x) => !taken.has(x.e.id));
     if (mine.length || sg.more.length) {
       subsHtml += `<h2>${sg.muscle ? `Also works your ${esc(sg.muscle)}` : 'Similar lifts'}</h2>`
         + mine.map((x) => `<button class="pickrow" data-act="pick" data-id="${x.e.id}" style="--cat:${cat(x.e).color}"><span>${esc(x.e.name)}</span><span class="muted small">${esc(x.eq)}</span></button>`).join('')

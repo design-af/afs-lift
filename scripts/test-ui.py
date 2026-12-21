@@ -109,7 +109,23 @@ async def run():
         await squat.locator('[data-act=wswap]').click(); await T(4000)
         sw = await pg.inner_text('#layer')
         check('swap suggests lifts for the same muscle', 'also works your' in sw.lower() or 'similar lifts' in sw.lower(), sw[:160])
+        # swap to another lift for today, then back: the program's exercise is offered, and the swap is remembered
+        alt = pg.locator('#pick-list [data-act=pick]').first
+        alt_name = (await alt.inner_text()).split('\n')[0].strip()
+        await alt.click(); await T(400)
+        if await pg.locator('[data-m=once]').count(): await pg.click('[data-m=once]'); await T(500)
+        altsec = pg.locator(f'.wex:has-text("{alt_name}")').first
+        await altsec.locator('[data-act=wswap]').click(); await T(1500)
+        sw2 = await pg.inner_text('#layer')
+        check("swap offers the program's own exercise back", "program's exercise" in sw2.lower() and 'Barbell Squat' in sw2, sw2[:200])
+        await pg.locator('#pick-list .pickrow:has-text("program\'s exercise")').first.click(); await T(400)
+        if await pg.locator('[data-m=once]').count(): await pg.click('[data-m=once]'); await T(500)
+        squat = pg.locator('.wex:has-text("Barbell Squat")')
+        await squat.locator('[data-act=wswap]').click(); await T(1500)
+        sw3 = await pg.inner_text('#layer')
+        check('a swap you made is remembered for the slot', 'your swap' in sw3.lower() and alt_name in sw3, sw3[:240])
         await pg.click('[data-act=back]'); await T()
+        squat = pg.locator('.wex:has-text("Barbell Squat")')
 
         # workout time sheet: pause, then resume
         await pg.click('[data-act=wtime]'); await T(400)

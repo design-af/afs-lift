@@ -221,6 +221,13 @@ export function findGroups() {
   }
   return out;
 }
+// Your exercise with this name or "also known as" name (same words count: "DB Bench Press" = "Dumbbell Bench Press").
+export function findByName(name) {
+  const l = String(name || '').trim().toLowerCase(), n = norm(name);
+  const L = S.data.exercises;
+  return L.find((e) => e.name.toLowerCase() === l) || L.find((e) => (e.aliases || []).some((a) => a.toLowerCase() === l))
+    || L.find((e) => norm(e.name) === n || (e.aliases || []).some((a) => norm(a) === n)) || null;
+}
 // Exercises that look like the same lift under two names (needs backfillLinks() for library matches).
 export function findDuplicates() {
   const L = S.data.exercises, pairs = [];

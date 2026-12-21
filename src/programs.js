@@ -186,9 +186,18 @@ export async function swapExercise(date, fromExId, toExId, scope) {
   await S.putMany('sets', sets.map((s) => ({ ...s, exerciseId: toExId, swappedFrom: fromExId })));
   const groups = supersets(date).map((g) => g.map((id) => (id === fromExId ? toExId : id)));
   await setSupersets(date, groups);
-  if (scope === 'rest' && tagged) {
-    const p = S.get('programs', tagged.prog);
-    if (p?.run?.id === tagged.run) await S.put('programs', { ...p, run: { ...p.run, swaps: { ...(p.run.swaps || {}), [tagged.item]: toExId } } });
+  if (tagged) {
+    const p = structuredClone(S.get('programs', tagged.prog));
+    const item = p && findItem(p, tagged.item);
+    if (item) {
+      const own = itemAt(item, tagged.wk).exerciseId;
+      if (scope === 'rest' && p.run?.id === tagged.run) {
+        p.run.swaps ||= {};
+        if (toExId === own) delete p.run.swaps[tagged.item]; else p.run.swaps[tagged.item] = toExId;
+      }
+      rememberSwap(item, toExId, own);
+      await S.put('programs', p);
+    }
   }
   return sets.length;
 }
@@ -388,10 +397,17 @@ export function patchBlock(p, itemId, blockId, patch, wk, scope) {
 }
 
 // Replace an item's exercise in the program. carry = keep this slot's progression (close variant).
+// A slot's own alternates: the program's (names, from the import) plus ones you've swapped to (ids).
+export function rememberSwap(item, exId, own) {
+  if (!exId || exId === own) return;
+  item.mySubs = [...new Set([...(item.mySubs || []), exId])];
+}
 export function replaceInProgram(p, itemId, toExId, wk, carry) {
   const item = findItem(p, itemId);
   if (!item) return;
   const from = itemAt(item, wk).exerciseId;
+  rememberSwap(item, from, toExId);
+  if (item.mySubs) item.mySubs = item.mySubs.filter((id) => id !== toExId);
   item.exerciseId = toExId;
   if (item.byWeek) for (const k of Object.keys(item.byWeek)) if (Number(k) >= (wk || 1)) delete item.byWeek[k].exerciseId;
   if (carry) item.carry = [...new Set([...(item.carry || []), from])];
