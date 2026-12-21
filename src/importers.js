@@ -60,7 +60,7 @@ export async function importWorkoutCSV(text, mode) {
     seen.set(key, n);
     const id = 'csv' + hashStr(key + '#' + n);
     if (S.get('sets', id)) return; // already imported
-    sets.push({ id, date: r.date, exerciseId: exIds.get(r.exercise), kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, rpe: r.rpe || 0, t: i, done: true });
+    sets.push({ id, date: r.date, exerciseId: exIds.get(r.exercise), kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, rpe: r.rpe || 0, t: i, done: true, imported: true });
   });
   await S.putMany('sets', sets);
   return { kind: 'workout CSV', sets: sets.length, exercises: newExercises, skipped };
@@ -127,7 +127,7 @@ export async function importFitNotesBackup(buffer, mode) {
     if (!exerciseId || !date) continue;
     const id = 'fn' + l._id;
     if (S.get('sets', id)) continue;
-    sets.push({ id, date, exerciseId, kg: Number(l.metric_weight) || 0, reps: Number(l.reps) || 0, dist: (Number(l.distance) || 0) * distScale, secs: Number(l.duration_seconds) || 0, note: '', t: l._id, done: true });
+    sets.push({ id, date, exerciseId, kg: Number(l.metric_weight) || 0, reps: Number(l.reps) || 0, dist: (Number(l.distance) || 0) * distScale, secs: Number(l.duration_seconds) || 0, note: '', t: l._id, done: true, imported: true });
   }
   await S.putMany('sets', sets);
 

@@ -183,23 +183,25 @@ function previousFor(list, e, date) {
   let bySlot = false;
   if (tagged) {
     const ls = P.lastSlotSession(tagged.prog, tagged.item, date);
-    if (ls) { prev = ls.sets; bySlot = true; }
+    if (ls) { prev = ls.sets.filter((x) => !C.isImported(x)); bySlot = prev.length > 0; }
   }
+  // Only sets logged in AFS Lift: imported history can't tell warm-ups from working sets.
   if (!prev.length) {
     let d = null;
-    for (const s of setsFor(e.id)) if (s.date < date && C.isDone(s) && (!d || s.date > d)) d = s.date;
-    if (d) prev = setsOn(d, e.id).filter(C.isDone);
+    for (const s of setsFor(e.id)) if (s.date < date && C.isDone(s) && !C.isImported(s) && (!d || s.date > d)) d = s.date;
+    if (d) prev = setsOn(d, e.id).filter((x) => C.isDone(x) && !C.isImported(x));
   }
   const key = (s) => `${s.kind === 'warm' ? 'w' : 'k'}|${s.block || s.item || ''}`;
   const buckets = new Map();
-  for (const s of prev.filter((x) => !x.extra)) {
-    const k = bySlot ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
+  for (const s of prev.filter((x) => !x.extra && x.kind !== 'warm')) {
+    const k = bySlot ? key(s) : 'k|';
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push(s);
   }
   const seen = new Map();
   return (s) => {
-    const k = bySlot ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
+    if (s.kind === 'warm') return null; // warm-ups never show a previous set
+    const k = bySlot ? key(s) : 'k|';
     const i = seen.get(k) || 0;
     seen.set(k, i + 1);
     return (buckets.get(k) || [])[i] || null;

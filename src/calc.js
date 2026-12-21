@@ -427,6 +427,9 @@ export function warmupSets(workKg, barKg, stepKg) {
   return out;
 }
 
+// Sets brought in from FitNotes (CSV ids start "csv", backup ids "fn").
+export const isImported = (s) => !!s.imported || /^(csv|fn)/.test(s.id || '');
+
 // Warm-up template: [[% of the heaviest working set (0 = empty bar), reps], ...]
 export const DEFAULT_WARMUPS = {
   1: [[60, 5]],
