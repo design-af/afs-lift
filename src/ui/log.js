@@ -326,7 +326,8 @@ export function exerciseSection(exId, list, n, focus = null) {
   }).join('');
   const cols = cardio ? `<span>${dUnit()}</span><span>Time</span>` : `<span>${e?.type === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>`;
   // complete all: log every remaining set as planned (filled when they're all done; tap again to undo)
-  const allBtn = list.some((s) => !s.skipped) ? `<button class="icon wall ${finished ? 'on' : ''}" data-act="wall" data-id="${exId}" aria-label="${finished ? 'Undo all sets' : 'Complete all sets'}" title="${finished ? 'Undo all' : 'Complete all'}">${icon('check2')}</button>` : '';
+  // (list view: in the table header above the set checks; focus view: with the tools under the sets)
+  const allBtn = list.some((s) => !s.skipped) ? `<button class="wall ${finished ? 'on' : ''}" data-act="wall" data-id="${exId}" aria-label="${finished ? 'Undo all sets' : 'Complete all sets'}" title="${finished ? 'Undo all' : 'Complete all'}">${icon('check2')}</button>` : '';
   const maxTag = e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : '';
   if (focus) {
     const cur = model.find((m) => m.s.id === focus.sel);
@@ -355,10 +356,10 @@ export function exerciseSection(exId, list, n, focus = null) {
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
     const planLine = plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '';
     const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
-    const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button><button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
+    const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
       <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
-        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}${allBtn}</header>
+        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}</header>
       ${info}
       <div class="frows">${rowsF}</div>
       ${tools}
@@ -368,7 +369,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     <header class="wexh">
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
-      ${maxTag}${allBtn}
+      ${maxTag}
       <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
     ${collapsed ? rollup(list, e, finished, prs) : `
@@ -376,7 +377,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}
     <div class="wtable">
-      <div class="wrow whead"><span>Set</span><span>Previous</span><span>Target</span>${cols}<span></span></div>
+      <div class="wrow whead"><span>Set</span><span>Previous</span><span>Target</span>${cols}<span class="wallcell">${allBtn}</span></div>
       ${rows}
     </div>
     <footer class="wfoot">
