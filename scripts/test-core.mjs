@@ -174,14 +174,19 @@ t('plate loading', () => {
   assert.equal(r.ok, false); assert.equal(r.under.logged, 310); assert.equal(r.over.logged, 315);
 });
 
-t('progress rate ignores plateaus', () => {
-  // +2/week for 4 weeks, flat 10 weeks, +2/week for 3 weeks
-  const ys = [100, 102, 104, 106, 108, ...Array(10).fill(108), 110, 112, 114];
+t('compound progress gated to progressing time', () => {
+  // +1%/week for 4 weeks, flat 10 weeks, +1%/week for 3 weeks
+  const ys = [100]; for (let i = 0; i < 4; i++) ys.push(ys[ys.length - 1] * 1.01);
+  for (let i = 0; i < 10; i++) ys.push(ys[ys.length - 1]);
+  for (let i = 0; i < 3; i++) ys.push(ys[ys.length - 1] * 1.01);
   const pts = ys.map((y, i) => ({ date: C.addDays('2026-01-05', i * 7), y }));
   const r = C.progressRate(pts, '2026-01-01', pts[pts.length - 1].date);
-  assert.ok(r.rate > 1.4 && r.rate <= 2.01, r.rate); // the 10 flat weeks only count as 3
-  const flat = C.progressRate(pts.slice(0, 15), '2026-01-01', pts[14].date);
-  assert.equal(Math.round(flat.sinceBest), 10);
+  assert.ok(r.pct > 0.0075 && r.pct <= 0.0101, r.pct); // the 10 flat weeks only count as 3
+  assert.equal(Math.round(C.progressRate(pts.slice(0, 15), '2026-01-01', pts[14].date).sinceBest), 10);
+  assert.equal(Math.round(C.weeksAt(100, 110, 0.01)), 10);
+  const lb = (x) => x * C.KG_PER_LB;
+  const w = C.weeksToClubCompound({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0.01, hpress: 0.01, deadlift: 0.01 });
+  assert.equal(Math.round(w), 11); // 900 * 1.01^t = 1000
 });
 
 console.log(`core checks passed (${n})`);

@@ -549,26 +549,47 @@ export function trendPerWeek(points, sinceIso, minPts = 4, minDays = 28) {
   pts.forEach((p, i) => { num += (xs[i] - mx) * (p.y - my); den += (xs[i] - mx) ** 2; });
   return den > 0 ? num / den : null;
 }
-// Pace while progressing: gain between new bests divided by the time between them, where any gap
-// longer than `capWeeks` (a plateau or a break) only counts as capWeeks. Flat stretches after the
-// last new best aren't counted at all. Returns { rate (kg/week) | null, sinceBest (weeks), bests }.
+// Pace while progressing, compounded: the % gained per week of training, counting only the time between
+// new bests. A gap between new bests (a plateau, or a break from the exercise) counts as capWeeks at
+// most, and a plateau you're in now isn't counted. Gated to continued training of this exercise over the
+// window (normally a year). Returns { pct (fraction per week) | null, rate (kg/week now) | null,
+// activeWeeks, sinceBest (weeks), bests }.
 export function progressRate(points, sinceIso, todayIso, capWeeks = 3) {
   const pts = points.filter((p) => p.date >= sinceIso);
   const wk = (a, b) => (parseIso(b) - parseIso(a)) / (7 * 864e5);
-  if (!pts.length) return { rate: null, sinceBest: null, bests: 0 };
-  let best = pts[0].y, bestDate = pts[0].date, gain = 0, active = 0, bests = 0;
+  if (!pts.length) return { pct: null, rate: null, activeWeeks: 0, sinceBest: null, bests: 0 };
+  const first = pts[0].y;
+  let best = first, bestDate = pts[0].date, active = 0, bests = 0;
   for (const p of pts.slice(1)) {
     if (p.y > best * 1.002) {
-      gain += p.y - best;
       active += Math.min(capWeeks, Math.max(1, wk(bestDate, p.date)));
       best = p.y; bestDate = p.date; bests++;
     }
   }
   const sinceBest = Math.max(0, wk(bestDate, todayIso || pts[pts.length - 1].date));
   const span = wk(pts[0].date, pts[pts.length - 1].date);
-  if (pts.length < 4 || span < 4) return { rate: null, sinceBest, bests };
-  return { rate: bests >= 2 ? gain / active : bests ? null : 0, sinceBest, bests };
+  if (pts.length < 4 || span < 4) return { pct: null, rate: null, activeWeeks: active, sinceBest, bests };
+  if (!bests) return { pct: 0, rate: 0, activeWeeks: 0, sinceBest, bests };
+  if (bests < 2) return { pct: null, rate: null, activeWeeks: active, sinceBest, bests };
+  const pct = Math.pow(best / first, 1 / active) - 1;
+  return { pct, rate: best * pct, activeWeeks: active, sinceBest, bests };
 }
+// Weeks of progress for a lift to go from cur to target at a compounding weekly rate.
+export function weeksAt(cur, target, pct) {
+  if (!(cur > 0)) return null;
+  if (cur >= target) return 0;
+  return pct > 0 ? Math.log(target / cur) / Math.log(1 + pct) : null;
+}
+// Weeks of progress until the total reaches goalKg, each lift compounding at its own rate.
+export function weeksToClubCompound(cur, pct, goalKg = CLUB_KG) {
+  const tot = (t) => CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0) * Math.pow(1 + Math.max(0, pct[k] || 0), t), 0);
+  if (tot(0) >= goalKg) return 0;
+  if (tot(520) < goalKg) return CLUB_LIFTS.some((k) => pct[k] > 0) ? Infinity : null;
+  let lo = 0, hi = 520;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (tot(m) >= goalKg) hi = m; else lo = m; }
+  return hi;
+}
+export const projectTotal = (cur, pct, t) => CLUB_LIFTS.reduce((a, k) => a + (cur[k] || 0) * Math.pow(1 + Math.max(0, pct[k] || 0), t), 0);
 
 // Best weekly value within a trailing window, week by week (so a lay-off shows up after `windowDays`).
 export function trailingBest(points, windowDays = 182) {
