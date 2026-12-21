@@ -238,6 +238,8 @@ async def run():
         check('focus view shows one set card', await pg.locator('.wfocus .fcard').count() == 1, '')
         before = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id')
         check('focus view lists every set of the exercise', await pg.locator('.fex.active .frow').count() + 1 == await pg.locator('.wfocus .fex.active .frows > *:not(.fgroup)').count(), '')
+        await T(1200)
+        check('focus view shows the exercise animation with its credit', await pg.locator('.wfocus .gvfig').count() == 1 and 'gym visual' in (await pg.inner_text('.wfocus .gvfig')).lower(), '')
         check('focus view keeps the list tools (add set, swap, menu)', await pg.locator('.ftools [data-act=waddset]').count() == 1 and await pg.locator('.ftools [data-act=wswap]').count() == 1, '')
         await pg.locator('.fcard [data-act=fstep][data-f=reps][data-d="1"]').click(); await T(300)
         await pg.click('[data-act=flog]'); await T(600)
@@ -247,6 +249,13 @@ async def run():
         check('focus view steps to the next exercise', 'exercise 2' in (await pg.inner_text('.fnav')).lower(), await pg.inner_text('.fnav'))
         await pg.click('[data-act=wview]'); await T(300)
         check('toggle back to the full list', await pg.locator('.wex').count() >= 2 and await pg.locator('.wfocus').count() == 0, '')
+        await pg.click('[data-tab=log]'); await T(200)
+        await pg.locator('.wex [data-act=exinfo]').first.click(); await T(600)
+        if await pg.locator('[data-act=gvpick]').count():
+            await pg.locator('[data-act=gvpick]').first.click(); await T(1000)
+            check('animation picker lists matches', await pg.locator('.gvopt').count() >= 5, str(await pg.locator('.gvopt').count()))
+        while await pg.locator('#layer.open [data-act=back]').count():
+            await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         check('focus view without errors', len(errs) == n, '; '.join(errs[n:]))
         # 1RM chart from the exercise's 1RM tag: count from a later day, recalculate today's sets
         n = len(errs)

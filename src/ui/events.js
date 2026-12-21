@@ -3,6 +3,7 @@ import * as C from '../calc.js';
 import * as P from '../programs.js';
 import * as S from '../store.js';
 import { importFile, previewFile } from '../importers.js';
+import { gvResults } from './gv-ui.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
@@ -35,6 +36,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.filter) { applyFilter(el); if (top()) top().q = el.value; return; }
+  if (el.id === 'gv-q') { const st = top(); st.q = el.value; const l = document.getElementById('gv-list'); if (l) l.innerHTML = gvResults(el.value, null); return; }
   if (el.classList.contains('win')) { el.classList.remove('pre'); return; }
   const st = top();
   if (el.id === 'pick-q' && st?.type === 'picker') {
@@ -260,6 +262,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-rest') patch.rest = Math.max(5, parseInt(el.value, 10) || 90);
     if (el.id === 'st-auto') patch.autoTimer = el.checked;
     if (el.id === 'st-live') patch.liveTimers = el.checked;
+    if (el.id === 'st-gv') patch.gvAnimations = el.checked;
     if (el.id === 'st-start') patch.startPage = el.value;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);

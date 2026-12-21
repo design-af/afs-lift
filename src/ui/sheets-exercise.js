@@ -7,6 +7,8 @@ import { MUSCLES, guessMuscles } from '../muscles.js';
 import { top, ui } from './state.js';
 import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted, prsFor, renderLayer, setsFor, setsOn, sheetHead, shortDate, today, unit } from './core.js';
 import { graphBlock } from './views.js';
+import { gvControls, gvFigure } from './gv-ui.js';
+import * as G from '../gvlib.js';
 
 // ---- exercise picker
 // A program slot's swaps: its own exercise, the program's alternates (by name, matched to yours by name or
@@ -172,10 +174,11 @@ export function howToTab(e) {
   const L = X.libEntry(e.fedb);
   if (e.fedb && !L) X.loadLib().then(() => { if (top()?.exId === e.id) renderLayer(); });
   return `<div class="howto">
+    ${gvFigure(e, { cls: 'big' })}${gvControls(e)}
     <label class="lab">Your notes on doing this exercise</label>
     <textarea id="ex-howto" rows="3" placeholder="Setup, cues, machine settings — shown here, not in every workout">${esc(e.notes || '')}</textarea>
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${icon('link')} ${/youtu/.test(e.formUrl) ? 'Watch the demo' : 'Open demo link'}</button>` : `<button class="wide ghostbtn" data-act="editex">Add a demo link or photos</button>`}
-    ${L?.images?.length ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
+    ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
     ${L?.steps?.length ? `<ol class="steps small">${L.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted small">Photos and steps: free-exercise-db (public domain).</p>` : ''}
   </div>`;
 }
@@ -184,10 +187,12 @@ export function howToTab(e) {
 export function formBlock(e) {
   const L = X.libEntry(e.fedb);
   if (e.fedb && !L) X.loadLib().then(() => { if (top()?.exId === e.id) renderLayer(); });
-  if (!e.formUrl && !L) return `<details class="form-card"><summary>Form</summary><p class="muted small">No form link or photos yet.</p><button class="chip ghost sm" data-act="editex">Add a link or find photos</button></details>`;
+  const anim = gvFigure(e, { cls: 'big' });
+  if (!e.formUrl && !L && !anim) return `<details class="form-card"><summary>Form</summary>${gvControls(e)}<p class="muted small">No form link or photos yet.</p><button class="chip ghost sm" data-act="editex">Add a link or find photos</button></details>`;
   return `<details class="form-card" ${S.settings.formOpen ? 'open' : ''}><summary>Form${L ? ` · <span class="muted small">${esc(L.name)}</span>` : ''}</summary>
+    ${anim}${gvControls(e)}
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${/youtu/.test(e.formUrl) ? 'Watch the demo video' : 'Open form link'}</button>` : ''}
-    ${L?.images?.length ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
+    ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
     ${L?.steps?.length ? `<ol class="steps small">${L.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted small">Photos and steps: free-exercise-db (public domain).</p>` : ''}
   </details>`;
 }

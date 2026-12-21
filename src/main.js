@@ -32,10 +32,12 @@ import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/s
 import { sheetBackfill, sheetCopy, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
+import { sheetGvPick } from './ui/gv-ui.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
 
 // every sheet, now that all modules are loaded
 Object.assign(SHEETS, {
+  gvpick: sheetGvPick,
   maxchart: sheetMaxChart,
   exnames: sheetNames,
   copy: sheetCopy,
