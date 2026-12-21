@@ -511,3 +511,27 @@ button.icon.sm { padding: 4px; }
 .clubnotes { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .clubnotes > div { display: flex; flex-direction: column; gap: 2px; }
 .clubnotes > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
+
+.plsheet { display: flex; flex-direction: column; gap: 10px; }
+.plfor { margin: 0; }
+.pltarget { display: flex; align-items: center; gap: 8px; }
+.pltarget input { flex: 1; text-align: center; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pltarget .icon { width: 48px; height: 48px; font-size: 26px; border: 1px solid var(--line); border-radius: 10px; }
+.plline { font-variant-numeric: tabular-nums; margin: 0; }
+.plalt { display: flex; flex-direction: column; gap: 6px; align-items: center; margin-top: 8px; }
+.plalt p { margin: 0; }
+.plsetup { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
+.plrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.plrow.col { flex-direction: column; align-items: stretch; }
+.plrow input { width: 90px; text-align: right; }
+.plrow em { font-style: normal; color: var(--mute); }
+.plseg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.plseg button { background: none; border: 0; color: var(--mute); padding: 7px 10px; font-size: 13px; font-weight: 600; }
+.plseg button.on { background: var(--accent); color: #000; }
+.pllimits { display: flex; flex-wrap: wrap; gap: 6px; }
+.pllimits button { display: flex; flex-direction: column; align-items: center; min-width: 50px; padding: 6px 8px; background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); }
+.pllimits button span { font-size: 11px; color: var(--mute); }
+.pllimits button.set { border-color: var(--accent); }
+.pllimits button.set span { color: var(--accent); font-weight: 700; }
+.pllimits button.off { opacity: .45; }
+.linkbtn { background: none; border: 0; color: var(--accent); padding: 0; align-self: flex-start; font-size: 13px; }

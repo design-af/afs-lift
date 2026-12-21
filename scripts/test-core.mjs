@@ -163,4 +163,25 @@ t('1000 lb club', () => {
   assert.ok(Math.abs(C.trendPerWeek(pts, '2026-01-01') - 2) < 1e-9);
 });
 
+t('plate loading', () => {
+  const lb = [45, 35, 25, 10, 5, 2.5];
+  assert.deepEqual(C.loadPlan(310, { base: 50, plates: lb }).side, [45, 45, 35, 5]);
+  assert.deepEqual(C.loadPlan(310, { base: 50, plates: [45, 25, 10, 5, 2.5] }).side, [45, 45, 25, 10, 5]);
+  assert.deepEqual(C.loadPlan(310, { base: 50, plates: lb, limits: { 45: 1, 35: 0 } }).side, [45, 25, 25, 25, 10]);
+  assert.deepEqual(C.loadPlan(135, { base: 45, sides: 1, plates: lb }).side, [45, 45]); // landmine: all on one side
+  assert.deepEqual(C.loadPlan(100, { base: 10, ratio: 2, plates: lb }).side, [45, 45]); // 2:1 pulley: log half
+  const r = C.loadPlan(312, { base: 45, plates: lb });
+  assert.equal(r.ok, false); assert.equal(r.under.logged, 310); assert.equal(r.over.logged, 315);
+});
+
+t('progress rate ignores plateaus', () => {
+  // +2/week for 4 weeks, flat 10 weeks, +2/week for 3 weeks
+  const ys = [100, 102, 104, 106, 108, ...Array(10).fill(108), 110, 112, 114];
+  const pts = ys.map((y, i) => ({ date: C.addDays('2026-01-05', i * 7), y }));
+  const r = C.progressRate(pts, '2026-01-01', pts[pts.length - 1].date);
+  assert.ok(r.rate > 1.4 && r.rate <= 2.01, r.rate); // the 10 flat weeks only count as 3
+  const flat = C.progressRate(pts.slice(0, 15), '2026-01-01', pts[14].date);
+  assert.equal(Math.round(flat.sinceBest), 10);
+});
+
 console.log(`core checks passed (${n})`);

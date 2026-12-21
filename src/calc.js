@@ -102,6 +102,51 @@ export function platesPerSide(target, bar, plates) {
   return { plates: out, remainder: round(side * 2, 3), ok: Math.abs(side) < 1e-6 };
 }
 
+// Loading a bar or machine. base = its empty weight as you log it; sides = 2 (both) or 1 (landmine,
+// T-bar, one-sided lever); ratio = 2 when you log half of what's loaded (2:1 pulley), else 1.
+// limits = most of each plate per loaded side ({45: 1} = one 45). Finds the exact load with the fewest
+// plates within the limits; otherwise the closest under and over.
+export function loadPlan(target, { base = 0, sides = 2, ratio = 1, plates = [], limits = {} } = {}) {
+  if (!(target > 0)) return null;
+  const sizes = [...new Set(plates.filter((p) => p > 0))].sort((a, b) => b - a);
+  const logged = (sum) => base + (sum * sides) / ratio;
+  const need = ((target - base) * ratio) / sides;
+  if (need < -1e-6) return { need, side: [], sum: 0, ok: false, light: true, logged: base };
+  const g = sizes.reduce((a, p) => gcd(a, Math.round(p * 1000)), 0) || 1000;
+  const U = (x) => Math.round(x * 1000) / g;
+  const top = Math.floor(U(need) + 1e-6) + (sizes.length ? U(sizes[0]) : 0);
+  const us = sizes.map(U);
+  const lims = sizes.map((p, i) => { const l = limits[p] ?? limits[String(p)]; return l == null || l < 0 ? Math.floor(top / us[i]) : l; });
+  // reach[i][a]: amount a can be made from sizes i.. within their limits
+  const reach = Array.from({ length: sizes.length + 1 }, () => new Uint8Array(top + 1));
+  reach[sizes.length][0] = 1;
+  for (let i = sizes.length - 1; i >= 0; i--) {
+    for (let a = 0; a <= top; a++) {
+      if (!reach[i + 1][a]) continue;
+      for (let k = 0; k <= lims[i] && a + k * us[i] <= top; k++) reach[i][a + k * us[i]] = 1;
+    }
+  }
+  // heaviest plates first: take as many of each size as still leaves the rest makeable
+  const build = (a) => {
+    const side = [];
+    for (let i = 0; i < sizes.length; i++) {
+      for (let k = Math.min(lims[i], Math.floor(a / us[i])); k >= 0; k--) {
+        if (reach[i + 1][a - k * us[i]]) { for (let j = 0; j < k; j++) side.push(sizes[i]); a -= k * us[i]; break; }
+      }
+    }
+    const sum = side.reduce((x, y) => x + y, 0);
+    return { side, sum, logged: logged(sum) };
+  };
+  const want = U(need);
+  const exact = Math.round(want);
+  if (Math.abs(want - exact) < 1e-6 && reach[0][exact]) return { need, ok: true, ...build(exact) };
+  let lo = null, hi = null;
+  for (let a = Math.floor(want + 1e-6); a >= 0; a--) if (reach[0][a]) { lo = build(a); break; }
+  for (let a = Math.floor(want + 1e-6) + 1; a <= top; a++) if (reach[0][a]) { hi = build(a); break; }
+  return { need, ok: false, side: lo?.side || [], sum: lo?.sum || 0, logged: lo?.logged ?? base, under: lo, over: hi };
+}
+function gcd(a, b) { while (b) [a, b] = [b, a % b]; return a; }
+
 export function isDone(s) {
   return s.done !== false;
 }
@@ -504,6 +549,27 @@ export function trendPerWeek(points, sinceIso, minPts = 4, minDays = 28) {
   pts.forEach((p, i) => { num += (xs[i] - mx) * (p.y - my); den += (xs[i] - mx) ** 2; });
   return den > 0 ? num / den : null;
 }
+// Pace while progressing: gain between new bests divided by the time between them, where any gap
+// longer than `capWeeks` (a plateau or a break) only counts as capWeeks. Flat stretches after the
+// last new best aren't counted at all. Returns { rate (kg/week) | null, sinceBest (weeks), bests }.
+export function progressRate(points, sinceIso, todayIso, capWeeks = 3) {
+  const pts = points.filter((p) => p.date >= sinceIso);
+  const wk = (a, b) => (parseIso(b) - parseIso(a)) / (7 * 864e5);
+  if (!pts.length) return { rate: null, sinceBest: null, bests: 0 };
+  let best = pts[0].y, bestDate = pts[0].date, gain = 0, active = 0, bests = 0;
+  for (const p of pts.slice(1)) {
+    if (p.y > best * 1.002) {
+      gain += p.y - best;
+      active += Math.min(capWeeks, Math.max(1, wk(bestDate, p.date)));
+      best = p.y; bestDate = p.date; bests++;
+    }
+  }
+  const sinceBest = Math.max(0, wk(bestDate, todayIso || pts[pts.length - 1].date));
+  const span = wk(pts[0].date, pts[pts.length - 1].date);
+  if (pts.length < 4 || span < 4) return { rate: null, sinceBest, bests };
+  return { rate: bests >= 2 ? gain / active : bests ? null : 0, sinceBest, bests };
+}
+
 // Best weekly value within a trailing window, week by week (so a lay-off shows up after `windowDays`).
 export function trailingBest(points, windowDays = 182) {
   return points.map((p, i) => {

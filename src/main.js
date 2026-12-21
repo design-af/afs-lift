@@ -262,7 +262,7 @@ function viewLog() {
     </div>
     <div class="wtools">
       <button data-act="wtimer">${icon('timer')}<span>Rest</span></button>
-      <button data-act="open" data-sheet="plates">${icon('plates')}<span>Plates</span></button>
+      <button data-act="wplates">${icon('plates')}<span>Plates</span></button>
       <button data-act="wmuscles">${icon('muscle')}<span>Muscles</span></button>
       <button data-act="note">${icon('note')}<span>Note</span></button>
       <button data-act="wdaymenu" aria-label="Workout options">${icon('more')}</button>
@@ -1214,30 +1214,72 @@ function sheetBody(st) {
 }
 
 // ---- plate calculator
+// Each exercise keeps its own loading: base weight, one or both sides, 2:1 pulley, and plate limits.
+function defaultLoading(e) {
+  const n = e?.name || '';
+  const oneSide = /landmine|t-?bar|meadows/i.test(n);
+  const machine = /machine|hack|leg press|sled|smith|lever|plate.?loaded|pendulum|belt squat|cable|pulley/i.test(n);
+  return { base: oneSide || machine ? 0 : S.settings.bar || 20, sides: oneSide ? 1 : 2, ratio: 1, limits: {} };
+}
+function loadingFor(exId) {
+  const e = exId && ex(exId);
+  const saved = e ? e.loading : S.settings.loading;
+  return { ...defaultLoading(e), ...(saved || {}), limits: { ...((saved || {}).limits || {}) } };
+}
+async function saveLoading(exId, lo) {
+  if (exId && ex(exId)) await S.put('exercises', { ...ex(exId), loading: lo });
+  else await S.saveSettings({ loading: lo });
+}
+function plateViz(side, plates, sides) {
+  const max = Math.max(...plates, 1);
+  const bar = `<div class="sleeve"></div>`;
+  const pl = side.map((p) => `<div class="plate" style="height:${34 + (p / max) * 86}px;background:${PALETTE[plates.indexOf(p) % PALETTE.length]}">${C.num(p, 2)}</div>`).join('');
+  return `<div class="barviz">${bar}${pl || '<span class="muted small">empty</span>'}</div>`;
+}
 function sheetPlates(st) {
   const u = unit();
   const plates = S.settings.plates[u] || [];
-  st.bar ??= C.num(C.toUnit(S.settings.bar, u), 2);
+  const e = st.exId && ex(st.exId);
+  st.lo ||= loadingFor(st.exId);
+  const lo = st.lo;
+  const lim = lo.limits[u] || {};
   st.target ??= '';
   const t = parseFloat(st.target);
-  let result = '';
-  if (t > 0) {
-    const r = C.platesPerSide(t, parseFloat(st.bar) || 0, plates);
-    const max = Math.max(...plates, 1);
-    const colors = PALETTE;
-    result = r.plates.length || r.ok
-      ? `<div class="barviz"><div class="sleeve"></div>${r.plates.map((p) => `<div class="plate" style="height:${40 + (p / max) * 90}px;background:${colors[plates.indexOf(p) % colors.length]}">${C.num(p, 2)}</div>`).join('')}</div>
-        <p class="center"><b>Each side:</b> ${r.plates.length ? r.plates.map((p) => C.num(p, 2)).join(' + ') : 'nothing — just the bar'}</p>
-        ${r.ok ? '' : `<p class="center warn">${C.num(Math.abs(r.remainder), 2)} ${u} short of the target with these plates.</p>`}`
-      : `<p class="center warn">That's lighter than the bar.</p>`;
+  const base = C.toUnit(lo.base || 0, u);
+  const r = t > 0 ? C.loadPlan(t, { base, sides: lo.sides, ratio: lo.ratio, plates, limits: lim }) : null;
+  const where = lo.sides === 1 ? 'on the loaded side' : 'each side';
+  const line = (o) => `${C.num(base, 2)} base + ${C.num(o.sum, 2)} ${where}${lo.ratio === 2 ? ' (÷2)' : ''}: ${o.side.length ? o.side.map((p) => C.num(p, 2)).join(', ') : 'no plates'}`;
+  let out = '';
+  if (r?.light) out = `<p class="center warn">That's lighter than the empty ${e ? 'machine' : 'bar'} (${C.num(base, 2)} ${u}).</p>`;
+  else if (r) {
+    out = `${plateViz(r.side, plates, lo.sides)}
+      <p class="center plline">${line(r)}</p>
+      ${r.ok ? '' : `<div class="plalt">
+        <p class="center warn">Can't make exactly ${C.num(t, 2)} ${u} with ${Object.keys(lim).length ? 'these limits' : 'these plates'}.</p>
+        ${[['under', r.under], ['over', r.over]].filter(([, o]) => o).map(([k, o]) => `<button class="chip" data-act="pluse" data-v="${o.logged}"><b>${C.num(o.logged, 2)}</b> ${u}<span class="muted small"> · ${o.side.map((p) => C.num(p, 2)).join(', ') || 'no plates'}</span></button>`).join('')}
+      </div>`}`;
   }
-  return `${sheetHead('Plate calculator')}
-    <div class="scroll form">
-      <label class="lab">Target weight (${u})</label><input id="pl-t" data-bind="pl" data-f="target" inputmode="decimal" value="${esc(st.target)}" placeholder="e.g. ${u === 'kg' ? 100 : 225}">
-      <label class="lab">Bar (${u})</label><input id="pl-b" data-bind="pl" data-f="bar" inputmode="decimal" value="${esc(st.bar)}">
-      <div id="pl-out">${result}</div>
-      <p class="muted small">Plates available: ${plates.map((p) => C.num(p, 2)).join(', ')} ${u}. Change them in Settings.</p>
+  const seg = (f, opts) => `<div class="plseg">${opts.map(([v, l]) => `<button class="${lo[f] === v ? 'on' : ''}" data-act="plset" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const limLabel = (p) => { const L = lim[p]; return L == null ? '∞' : `×${L}`; };
+  return `${sheetHead(e ? 'Plates' : 'Plate calculator')}
+    <div class="scroll form plsheet">
+      ${e ? `<p class="muted small plfor">Saved for <b>${esc(e.name)}</b></p>` : `<p class="muted small plfor">Default for exercises without their own setup</p>`}
+      <div class="pltarget"><button class="icon" data-act="plstep" data-v="-1">−</button><input id="pl-t" data-bind="pl" data-f="target" inputmode="decimal" value="${esc(st.target)}" placeholder="Weight (${u})"><button class="icon" data-act="plstep" data-v="1">+</button></div>
+      <div id="pl-out">${out}</div>
+      <div class="card plsetup">
+        <div class="plrow"><span>Empty weight</span><input id="pl-b" data-bind="pl" data-f="base" inputmode="decimal" value="${C.num(base, 2)}"><em>${u}</em></div>
+        <div class="plrow"><span>Loaded</span>${seg('sides', [[2, 'Both sides'], [1, 'One side']])}</div>
+        <div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>
+        <div class="plrow col"><span>Most of each plate ${lo.sides === 1 ? 'on the loaded side' : 'per side'} <em class="muted">(tap to change)</em></span>
+          <div class="pllimits">${plates.map((p) => `<button class="${lim[p] === 0 ? 'off' : lim[p] != null ? 'set' : ''}" data-act="pllimit" data-v="${p}"><b>${C.num(p, 2)}</b><span>${limLabel(p)}</span></button>`).join('')}</div>
+          ${Object.keys(lim).length ? `<button class="linkbtn" data-act="plreset">Clear limits</button>` : ''}
+        </div>
+      </div>
+      <p class="muted small">Empty weight is what you'd log with nothing loaded (bar, sled or handle). One side: landmines, T-bars, single-arm levers. 2:1 pulley: you log half of what's loaded. Plate sizes you own are in Settings; limits here are for this exercise only.</p>
     </div>`;
+}
+function openPlates(exId, kg, setId) {
+  push({ type: 'plates', exId, setId, target: kg > 0 ? String(C.num(C.toUnit(kg, unit()), 2)) : '' });
 }
 
 // ---- 1RM calculator
@@ -1621,8 +1663,7 @@ function clubData() {
       e, weekly, lastDate, tested,
       cur: P.maxFor(e.id),
       manualOnly: !info.logged && info.manual > 0,
-      rate: C.trendPerWeek(weekly, C.addDays(now, -182)),
-      recent: C.trendPerWeek(weekly, C.addDays(now, -56), 3, 21),
+      ...(() => { const pr = C.progressRate(weekly, C.addDays(now, -182), now); return { rate: pr.rate, sinceBest: pr.sinceBest }; })(),
     };
   }
   return out;
@@ -1661,7 +1702,7 @@ function sheetClub(st) {
         ${L.map((k) => `<div class="maprow"><span>${lab(k)}</span><select data-scoremap="${k}"><option value="">Auto${d[k].e && !S.settings.scoreMap?.[k] ? ` (${esc(d[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
         <p class="muted small">Shared with the Strength score.</p>
         <h2>How it's worked out</h2>
-        <p class="muted small">Maxes are the ones your programs plan from (My maxes): the higher of a max you entered and the best estimate from your logged sets. Each lift's share of a club splits it about 35 / 25 / 40 (squat / bench / deadlift), a common shape for a raw total; a lift already past its share keeps it and the rest is split between the other two. Trends come from your weekly best sets (1–10 reps) over 6 months, and dates assume that pace holds. The slower date assumes your gains halve.</p>
+        <p class="muted small">Maxes are the ones your programs plan from (My maxes): the higher of a max you entered and the best estimate from your logged sets. Each lift's share of a club splits it about 35 / 25 / 40 (squat / bench / deadlift), a common shape for a raw total; a lift already past its share keeps it and the rest is split between the other two. Pace comes from your weekly best sets (1–10 reps) over 6 months, counting only the time you were setting new bests: a stretch with no new best (a plateau or a break) counts as 3 weeks at most, and a plateau you're in now isn't counted. Dates assume that pace holds. The slower date assumes your gains halve.</p>
       </div>`;
   }
 
@@ -1672,7 +1713,7 @@ function sheetClub(st) {
   let when;
   if (have.length < 3) when = 'Log all three lifts or set their maxes to get a date.';
   else if (total >= goal) when = `You're in on estimated maxes.`;
-  else if (wk == null) when = 'No lift is trending up over 6 months, so no date yet.';
+  else if (wk == null) when = 'No new bests in 6 months, so no date yet.';
   else when = `<b>${fmtWhen(wk)}</b> at your pace (${perMonth(climb)}) · <b>${fmtWhen(wk * 2)}</b> if gains slow`;
 
   // what's holding it back (most important first, at most three)
@@ -1685,12 +1726,12 @@ function sheetClub(st) {
     else if (r.lastDate && r.lastDate < C.addDays(today(), -56)) notes.push(`<b>${lab(k)}</b> not trained since ${shortDate(r.lastDate)}; the max may be stale.`);
   }
   if (have.length === 3 && total < goal) {
-    for (const k of L) { const r = d[k]; if (r.rate != null && r.rate <= 0.05) notes.push(`<b>${lab(k)}</b> has stalled: ${r.rate < -0.05 ? `down ${lbOrKg(Math.abs(r.rate) * 26)} in 6 months` : 'flat for 6 months'}.`); }
+    for (const k of L) { const r = d[k]; if (r.rate === 0) notes.push(`<b>${lab(k)}</b> hasn't set a new best in 6 months, so it adds nothing to the pace.`); }
     const lag = L.map((k) => [k, total * C.CLUB_SPLIT[k] - cur[k]]).sort((a, b) => b[1] - a[1])[0];
     if (lag[1] > total * 0.03) notes.push(`<b>${lab(lag[0])}</b> is light for your other two: about ${lbOrKg(total * C.CLUB_SPLIT[lag[0]])} would match them.`);
     const big = L.map((k) => [k, Math.max(0, tg[k] - cur[k])]).sort((a, b) => b[1] - a[1])[0];
     if (big[1] > 0) notes.push(`<b>${lab(big[0])}</b> carries the most of the ${lbOrKg(togo)} left (+${lbOrKg(big[1])}).`);
-    for (const k of L) { const r = d[k]; if (r.rate > 0.05 && r.recent != null && r.recent < r.rate * 0.5) notes.push(`<b>${lab(k)}</b> is slowing: ${perMonth(r.recent)} the last 8 weeks vs ${perMonth(r.rate)}.`); }
+    for (const k of L) { const r = d[k]; if (r.rate > 0 && r.sinceBest >= 6) notes.push(`<b>${lab(k)}</b>: no new best in ${Math.round(r.sinceBest)} weeks. The plateau is left out of its pace, so its date assumes it starts moving again.`); }
   }
   const tested = L.reduce((a, k) => a + (d[k].tested || 0), 0);
   if (total >= goal && tested < goal) notes.push(`<b>On paper only</b>: your heaviest singles this year total ${tested ? lbOrKg(tested) : 'nothing yet'}. Test them to make it official.`);
@@ -1714,7 +1755,7 @@ function sheetClub(st) {
   const cols = L.map((k) => {
     const r = d[k];
     const gap = Math.max(0, tg[k] - cur[k]);
-    const eta = !r.cur ? '—' : gap <= 0 ? 'There' : r.rate > 0.05 ? fmtWhen(gap / r.rate) : 'Stalled';
+    const eta = !r.cur ? '—' : gap <= 0 ? 'There' : r.rate > 0 ? fmtWhen(gap / r.rate) : r.rate === 0 ? 'Stalled' : 'Need more data';
     return `<div class="clcol">
       <span class="muted small">${lab(k)}</span>
       ${r.e ? `<button class="clmax ${r.cur ? '' : 'none'}" data-act="setmax" data-id="${r.e.id}">${r.cur ? Wr(r.cur) : 'Set'}</button>` : '<b class="clmax none">—</b>'}
@@ -2556,6 +2597,38 @@ A.hcconnect = async () => {
 };
 A.repweek = (d) => { const st = top(); const cur = C.weekStartOf(today(), S.settings.weekStart); const n = C.addDays(st.ws, Number(d.d)); if (n <= cur) { st.ws = n; renderLayer(); } };
 A.scoreview = (d) => { top().view = d.v; renderLayer(); };
+A.wplates = () => {
+  const order = dayOrder(ui.date, dayGroups(ui.date));
+  const sets = order.flatMap((id) => setsOn(ui.date, id).filter((x) => x.kind !== 'warm'));
+  const next = sets.find((x) => !C.isDone(x)) || sets[sets.length - 1];
+  const e = next && ex(next.exerciseId);
+  if (!e || e.type !== 'weight_reps') return push({ type: 'plates' });
+  openPlates(e.id, next.kg || next.tkg, next.id);
+};
+A.plset = async (d) => { const st = top(); st.lo[d.f] = Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
+A.pllimit = async (d) => {
+  const st = top(); const u = unit(); const p = Number(d.v);
+  const lim = (st.lo.limits[u] ||= {});
+  const cycle = [undefined, 0, 1, 2, 3, 4, 5, 6];
+  const i = cycle.indexOf(lim[p]);
+  const nx = cycle[(i + 1) % cycle.length];
+  if (nx === undefined) delete lim[p]; else lim[p] = nx;
+  await saveLoading(st.exId, st.lo); renderLayer();
+};
+A.plreset = async () => { const st = top(); st.lo.limits[unit()] = {}; await saveLoading(st.exId, st.lo); renderLayer(); };
+A.plstep = (d) => {
+  const st = top(); const u = unit();
+  const smallest = Math.min(...(S.settings.plates[u] || [2.5]));
+  const step = (smallest * st.lo.sides) / st.lo.ratio;
+  const cur = parseFloat(st.target) || 0;
+  st.target = String(C.num(Math.max(0, Math.round(cur / step) * step + Number(d.v) * step), 2));
+  renderLayer();
+};
+A.pluse = async (d) => {
+  const st = top(); st.target = String(C.num(Number(d.v), 2));
+  if (st.setId && S.get('sets', st.setId)) { const s = S.get('sets', st.setId); await S.put('sets', { ...s, kg: C.fromUnit(Number(d.v), unit()) }); toast('Set weight updated'); }
+  renderLayer();
+};
 A.clubpick = (d) => { top().club = Number(d.v); renderLayer(); };
 A.clubedit = () => { const st = top(); st.edit = !st.edit; renderLayer(); };
 A.geneq = (d, el) => { const f = top().f; const i = f.equipment.indexOf(d.v); if (i >= 0) f.equipment.splice(i, 1); else f.equipment.push(d.v); el.classList.toggle('on'); };
@@ -2730,6 +2803,7 @@ A.wsetmenu = async (d) => {
     { k: 'kind:warm', label: 'Warm-up set', icon: s.kind === 'warm' ? 'check' : null },
     { k: 'kind:drop', label: 'Drop set', icon: s.kind === 'drop' ? 'check' : null },
     effortRow,
+    ...(e.type === 'weight_reps' ? [{ k: 'plates', label: `Plates for ${W(s.kg || s.tkg || 0)} ${unit()}`, icon: 'plates' }] : []),
     { k: 'note', label: s.note ? `Note: ${s.note}` : 'Add a note to this set', icon: 'note' },
     ...(s.prog && !C.isDone(s) ? [{ k: s.skipped ? 'unskip' : 'skip', label: s.skipped ? 'Un-skip' : "Skip this set (won't count as a miss)", icon: 'x' }] : []),
     { k: 'delete', label: 'Delete set', icon: 'trash', danger: true },
@@ -2740,6 +2814,7 @@ A.wsetmenu = async (d) => {
   if (k.startsWith('kind:')) await S.put('sets', { ...cur, kind: k.slice(5) || undefined });
   else if (k.startsWith('rpe:')) { const v = Number(k.slice(4)); await S.put('sets', { ...cur, rpe: cur.rpe === v ? 0 : v }); }
   else if (k === 'note') { const t = await promptBox('Note for this set', cur.note || ''); if (t !== null) await S.put('sets', { ...cur, note: t.trim() }); }
+  else if (k === 'plates') return openPlates(cur.exerciseId, cur.kg || cur.tkg, cur.id);
   else if (k === 'skip') await S.put('sets', { ...cur, skipped: true });
   else if (k === 'unskip') { const { skipped, ...rest } = cur; void skipped; await S.put('sets', rest); }
   else if (k === 'delete') await S.del('sets', d.id);
@@ -2758,6 +2833,7 @@ A.wmenu = async (d) => {
   const k = await actionSheet(e.name, [
     { k: 'warm', label: 'Warm-up sets… (choose how many)', icon: 'plus' },
     { k: 'note', label: S.get('notes', `${ui.date}|${d.id}`) ? 'Edit today’s note' : 'Add a note for today', icon: 'note' },
+    ...(e.type === 'weight_reps' ? [{ k: 'plates', label: 'Plate calculator', icon: 'plates' }] : []),
     { k: 'rest', label: 'Rest timer', value: C.fmtDuration(rest) + (tagged && item?.rest ? ' (program)' : e.rest ? '' : ' (default)'), icon: 'timer' },
     { k: 'step', label: 'Weight step', value: `${W(step)} ${unit()}`, icon: 'up' },
     ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
@@ -2768,6 +2844,7 @@ A.wmenu = async (d) => {
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
   if (!k) return;
+  if (k === 'plates') { const work = list.filter((x) => x.kind !== 'warm'); return openPlates(d.id, Math.max(0, ...work.map((x) => x.kg || x.tkg || 0))); }
   if (k === 'warm') await A.waddwarm({ id: d.id }, null, true);
   if (k === 'note') A.wexnote({ id: d.id });
   if (k === 'rest') {
@@ -2948,7 +3025,10 @@ document.addEventListener('input', (ev) => {
       if (f === 'mode') { it.mode = v; renderLayer(); }
       if (f === 'rule') { it.rule = v; if (v === 'double' && !(it.repMax > it.reps)) { it.reps = it.reps || 8; it.repMax = Math.max(it.reps + 4, 12); } renderLayer(); }
     } else if (b === 'pl') {
-      st[el.dataset.f] = el.value;
+      if (el.dataset.f === 'base') {
+        const v = parseFloat(el.value);
+        if (v >= 0) { st.lo.base = C.fromUnit(v, unit()); saveLoading(st.exId, st.lo); }
+      } else st[el.dataset.f] = el.value;
       const tmp = document.createElement('div');
       tmp.innerHTML = sheetPlates(st);
       $('#pl-out').innerHTML = $('#pl-out', tmp).innerHTML;
