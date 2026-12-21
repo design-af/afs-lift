@@ -549,60 +549,55 @@ export function trendPerWeek(points, sinceIso, minPts = 4, minDays = 28) {
   pts.forEach((p, i) => { num += (xs[i] - mx) * (p.y - my); den += (xs[i] - mx) ** 2; });
   return den > 0 ? num / den : null;
 }
-// Pace while progressing, compounded: the % gained per week of training, counting only the time between
-// new bests. A gap between new bests (a plateau, or a break from the exercise) counts as capWeeks at
-// most, and a plateau you're in now isn't counted. Gated to continued training of this exercise over the
-// window (normally a year). Returns { pct (fraction per week) | null, rate (kg/week now) | null,
-// activeWeeks, sinceBest (weeks), bests }.
-export function progressRate(points, sinceIso, todayIso, capWeeks = 3) {
-  const pts = points.filter((p) => p.date >= sinceIso);
-  const wk = (a, b) => (parseIso(b) - parseIso(a)) / (7 * 864e5);
-  if (!pts.length) return { pct: null, rate: null, activeWeeks: 0, sinceBest: null, bests: 0 };
-  const first = pts[0].y;
-  let best = first, bestDate = pts[0].date, active = 0, bests = 0;
-  for (const p of pts.slice(1)) {
-    if (p.y > best * 1.002) {
-      active += Math.min(capWeeks, Math.max(1, wk(bestDate, p.date)));
-      best = p.y; bestDate = p.date; bests++;
-    }
+// Progress curve for one lift, gated to training and with plateaus left out.
+// Time runs in "progressing weeks": a week counts only if you trained the lift that week, and within a
+// plateau (no new best) only the first `plateauWeeks` training weeks count. Breaks don't count at all.
+// Each new best is a point (t, max). Strength gains slow with training time (most early, far less later),
+// so the curve fitted to those points is   max = a + b·ln(t)   — the gain per week is b / t and keeps
+// shrinking. Fit to the new bests from your last `windowWeeks` training weeks (falls back to all of them).
+export function progressCurve(weekly, { plateauWeeks = 3, windowWeeks = 52 } = {}) {
+  let best = 0, t = 0, run = 0, lastBestDate = null;
+  const bests = [];
+  const trained = [];
+  for (const p of weekly) {
+    trained.push(p.date);
+    if (p.y > best * 1.002) { t += 1; run = 0; best = p.y; lastBestDate = p.date; bests.push({ t, y: p.y, date: p.date }); }
+    else { run += 1; if (run <= plateauWeeks) t += 1; }
   }
-  const sinceBest = Math.max(0, wk(bestDate, todayIso || pts[pts.length - 1].date));
-  const span = wk(pts[0].date, pts[pts.length - 1].date);
-  if (pts.length < 4 || span < 4) return { pct: null, rate: null, activeWeeks: active, sinceBest, bests };
-  if (!bests) return { pct: 0, rate: 0, activeWeeks: 0, sinceBest, bests };
-  if (bests < 2) return { pct: null, rate: null, activeWeeks: active, sinceBest, bests };
-  const pct = Math.pow(best / first, 1 / active) - 1;
-  return { pct, rate: best * pct, activeWeeks: active, sinceBest, bests };
+  const tNow = t;
+  const since = trained.length > windowWeeks ? trained[trained.length - windowWeeks] : trained[0];
+  let pts = bests.filter((p) => p.date >= since);
+  let from = 'year';
+  if (pts.length < 3) { pts = bests; from = 'all'; }
+  const out = { tNow, best, bests: bests.length, lastBestDate, from, b: null };
+  if (pts.length < 3 || pts[pts.length - 1].t - pts[0].t < 3) return out;
+  const xs = pts.map((p) => Math.log(p.t));
+  const mx = xs.reduce((a, x) => a + x, 0) / xs.length;
+  const my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  let num = 0, den = 0;
+  pts.forEach((p, i) => { num += (xs[i] - mx) * (p.y - my); den += (xs[i] - mx) ** 2; });
+  out.b = den > 0 ? Math.max(0, num / den) : 0;
+  return out;
 }
-// Diminishing returns. Long-term lifter data shows strength gains shrink with training age (most in the
-// first year, much less after), so the weekly rate falls as 1 / training age:
-//   rate(t) = pct * T0 / (T0 + t)   →   max(t) = cur * (1 + t / T0) ^ (pct * T0)
-// pct = your current progressing rate, T0 = weeks you've trained this lift (at least 12), t = further weeks.
-const ageOf = (age) => Math.max(12, age || 0);
-export function projectLift(cur, pct, ageWeeks, t) {
-  if (!(cur > 0) || !(pct > 0) || !(t > 0)) return cur || 0;
-  const T0 = ageOf(ageWeeks);
-  return cur * Math.pow(1 + t / T0, pct * T0);
-}
-export const rateAfter = (pct, ageWeeks, t) => (pct > 0 ? (pct * ageOf(ageWeeks)) / (ageOf(ageWeeks) + t) : 0);
-export function weeksAt(cur, target, pct, ageWeeks) {
+// x more progressing weeks from now on that curve, starting from your current max.
+export const projectLift = (cur, b, tNow, x) => (cur > 0 && b > 0 && x > 0 ? cur + b * Math.log(1 + x / Math.max(1, tNow)) : cur || 0);
+export const rateAt = (b, tNow, x = 0) => (b > 0 ? b / (Math.max(1, tNow) + x) : 0); // kg per progressing week
+export function weeksAt(cur, target, b, tNow) {
   if (!(cur > 0)) return null;
   if (cur >= target) return 0;
-  if (!(pct > 0)) return null;
-  const T0 = ageOf(ageWeeks);
-  const t = T0 * (Math.pow(target / cur, 1 / (pct * T0)) - 1);
-  return Number.isFinite(t) ? t : Infinity;
+  if (!(b > 0)) return null;
+  const x = Math.max(1, tNow) * (Math.exp((target - cur) / b) - 1);
+  return Number.isFinite(x) ? x : Infinity;
 }
-// Weeks of training until the total reaches goalKg, each lift slowing down on its own curve.
-export function projectTotal(cur, pct, age, t) {
-  return CLUB_LIFTS.reduce((a, k) => a + projectLift(cur[k] || 0, pct[k] || 0, age[k], t), 0);
+export function projectTotal(cur, curve, x) {
+  return CLUB_LIFTS.reduce((a, k) => a + projectLift(cur[k] || 0, curve[k]?.b, curve[k]?.tNow, x), 0);
 }
-export function weeksToClubCompound(cur, pct, goalKg = CLUB_KG, age = {}) {
-  if (projectTotal(cur, pct, age, 0) >= goalKg) return 0;
-  if (!CLUB_LIFTS.some((k) => pct[k] > 0)) return null;
-  if (projectTotal(cur, pct, age, 520) < goalKg) return Infinity;
+export function weeksToClubCurve(cur, curve, goalKg = CLUB_KG) {
+  if (projectTotal(cur, curve, 0) >= goalKg) return 0;
+  if (!CLUB_LIFTS.some((k) => curve[k]?.b > 0)) return null;
+  if (projectTotal(cur, curve, 520) < goalKg) return Infinity;
   let lo = 0, hi = 520;
-  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (projectTotal(cur, pct, age, m) >= goalKg) hi = m; else lo = m; }
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (projectTotal(cur, curve, m) >= goalKg) hi = m; else lo = m; }
   return hi;
 }
 

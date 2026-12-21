@@ -174,25 +174,28 @@ t('plate loading', () => {
   assert.equal(r.ok, false); assert.equal(r.under.logged, 310); assert.equal(r.over.logged, 315);
 });
 
-t('compound progress gated to progressing time', () => {
-  // +1%/week for 4 weeks, flat 10 weeks, +1%/week for 3 weeks
-  const ys = [100]; for (let i = 0; i < 4; i++) ys.push(ys[ys.length - 1] * 1.01);
+t('progress curve: training-gated, plateaus out, slowing', () => {
+  // weekly bests following 100 + 10·ln(t), then a 10-week plateau, then a 6-week break, then more progress
+  const ys = [];
+  for (let t = 1; t <= 20; t++) ys.push(100 + 10 * Math.log(t));
   for (let i = 0; i < 10; i++) ys.push(ys[ys.length - 1]);
-  for (let i = 0; i < 3; i++) ys.push(ys[ys.length - 1] * 1.01);
-  const pts = ys.map((y, i) => ({ date: C.addDays('2026-01-05', i * 7), y }));
-  const r = C.progressRate(pts, '2026-01-01', pts[pts.length - 1].date);
-  assert.ok(r.pct > 0.0075 && r.pct <= 0.0101, r.pct); // the 10 flat weeks only count as 3
-  assert.equal(Math.round(C.progressRate(pts.slice(0, 15), '2026-01-01', pts[14].date).sinceBest), 10);
-  // diminishing returns: 1%/week now, trained 52 weeks → rate halves after another 52 weeks
-  assert.ok(Math.abs(C.rateAfter(0.01, 52, 52) - 0.005) < 1e-12);
-  const t10 = C.weeksAt(100, 110, 0.01, 52);
-  assert.ok(t10 > 10 && t10 < 13, t10); // slower than 10 straight weeks at 1%
-  assert.ok(Math.abs(C.projectLift(100, 0.01, 52, t10) - 110) < 1e-6);
-  const g1 = C.projectLift(100, 0.01, 52, 52) - 100, g2 = C.projectLift(100, 0.01, 52, 104) - C.projectLift(100, 0.01, 52, 52);
-  assert.ok(g2 < g1 * 0.8, [g1, g2]); // the second year gains less than the first
-  const lb = (x) => x * C.KG_PER_LB;
-  const w = C.weeksToClubCompound({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, { squat: 0.01, hpress: 0.01, deadlift: 0.01 }, C.CLUB_KG, { squat: 52, hpress: 52, deadlift: 52 });
-  assert.ok(w > 10.6 && w < 14, w);
+  const pts = ys.map((y, i) => ({ date: C.addDays('2025-01-06', i * 7), y }));
+  for (let t = 21; t <= 26; t++) pts.push({ date: C.addDays('2025-01-06', (t + 10 + 6) * 7), y: 100 + 10 * Math.log(t) });
+  const c = C.progressCurve(pts);
+  assert.equal(c.tNow, 20 + 3 + 6); // 10 plateau weeks count as 3; the break counts as 0
+  assert.ok(Math.abs(c.b - 10) < 1.5, c.b);
+  // a light first week doesn't inflate anything
+  const light = [{ date: '2024-12-30', y: 60 }, ...pts];
+  assert.ok(C.progressCurve(light).b < 25);
+  // gains slow down: the second 52 weeks add much less than the first
+  const g1 = C.projectLift(200, 10, 30, 52) - 200, g2 = C.projectLift(200, 10, 30, 104) - C.projectLift(200, 10, 30, 52);
+  assert.ok(g2 < g1 * 0.7, [g1, g2]);
+  const x = C.weeksAt(200, 210, 10, 30);
+  assert.ok(Math.abs(C.projectLift(200, 10, 30, x) - 210) < 1e-6);
+  const lb = (v) => v * C.KG_PER_LB;
+  const cv = { squat: { b: 15, tNow: 40 }, hpress: { b: 10, tNow: 40 }, deadlift: { b: 18, tNow: 40 } };
+  const w = C.weeksToClubCurve({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, cv);
+  assert.ok(Math.abs(C.projectTotal({ squat: lb(300), hpress: lb(200), deadlift: lb(400) }, cv, w) - C.CLUB_KG) < 1e-3);
 });
 
 console.log(`core checks passed (${n})`);

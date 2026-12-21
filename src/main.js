@@ -1663,15 +1663,18 @@ function clubData() {
     out[k] = {
       e, weekly, lastDate, tested,
       ageWeeks: firstDate ? (C.parseIso(now) - C.parseIso(firstDate)) / (7 * 864e5) : 0,
-      cur: P.maxFor(e.id),
+      // Club max: best estimate from a 1–10 rep set in the last 12 months (or all time if none), or your entered max if higher.
+      cur: Math.max(info.manual || 0, (C.trailingBest(weekly, 365).filter((p) => p.date >= C.addDays(now, -365)).pop()?.y) || weekly.reduce((a, p) => Math.max(a, p.y), 0)),
       manualOnly: !info.logged && info.manual > 0,
-      ...(() => { const pr = C.progressRate(weekly, C.addDays(now, -365), now); return { pct: pr.pct, rate: pr.rate, activeWeeks: pr.activeWeeks, sinceBest: pr.sinceBest }; })(),
+      curve: C.progressCurve(weekly),
+      sinceBest: (() => { const lb = C.progressCurve(weekly).lastBestDate; return lb ? (C.parseIso(now) - C.parseIso(lb)) / (7 * 864e5) : null; })(),
     };
   }
   return out;
 }
 const Wr = (kg) => C.num(C.toUnit(kg, unit()), unit() === 'lb' ? 0 : 1);
 const lbOrKg = (kg) => `${Wr(kg)} ${unit()}`;
+const perWk = (kg) => { const v = C.toUnit(kg, unit()); return v < 0.05 ? 'flat' : `+${C.num(v, v < 1 ? 2 : 1)} ${unit()}/wk`; };
 const pctWk = (p) => (p > 0 ? `+${C.num(p * 100, p < 0.001 ? 2 : 1)}%/wk` : 'flat');
 const fmtWeeks = (w) => (w == null ? null : w === Infinity || w > 520 ? '10+ years' : w < 1 ? '<1 week' : `${Math.ceil(w)} wk`);
 const perMonth = (kgPerWeek) => { const m = C.toUnit(Math.abs(kgPerWeek) * 4.345, unit()); return m < 0.5 ? 'flat' : `${kgPerWeek >= 0 ? '+' : '−'}${C.num(m, unit() === 'lb' ? 0 : 1)} ${unit()}/mo`; };
@@ -1687,8 +1690,7 @@ function sheetClub(st) {
   const L = C.CLUB_LIFTS;
   const lab = (k) => (k === 'hpress' ? 'Bench' : C.SCORE_LIFTS[k].label);
   const cur = Object.fromEntries(L.map((k) => [k, d[k].cur]));
-  const pct = Object.fromEntries(L.map((k) => [k, d[k].pct || 0]));
-  const age = Object.fromEntries(L.map((k) => [k, d[k].ageWeeks || 0]));
+  const curve = Object.fromEntries(L.map((k) => [k, d[k].curve || {}]));
   const total = L.reduce((a, k) => a + cur[k], 0);
   const have = L.filter((k) => d[k].cur > 0);
   const clubKg = (lb) => lb * C.KG_PER_LB;
@@ -1696,10 +1698,9 @@ function sheetClub(st) {
   const goal = clubKg(st.club);
   const togo = Math.max(0, goal - total);
   const tg = C.clubTargets(cur, goal);
-  const wk = C.weeksToClubCompound(cur, pct, goal, age);
-  const half = Object.fromEntries(L.map((k) => [k, pct[k] / 2]));
-  const wkSlow = C.weeksToClubCompound(cur, half, goal, age);
-  const totPct = total > 0 ? L.reduce((a, k) => a + cur[k] * Math.max(0, pct[k]), 0) / total : 0;
+  const wk = C.weeksToClubCurve(cur, curve, goal);
+  const rateNow = L.reduce((a, k) => a + C.rateAt(curve[k].b, curve[k].tNow), 0);
+  const rateYear = L.reduce((a, k) => a + C.rateAt(curve[k].b, curve[k].tNow, 52), 0);
   const bw = bodyweightKg();
 
   if (st.edit) {
@@ -1709,7 +1710,7 @@ function sheetClub(st) {
         ${L.map((k) => `<div class="maprow"><span>${lab(k)}</span><select data-scoremap="${k}"><option value="">Auto${d[k].e && !S.settings.scoreMap?.[k] ? ` (${esc(d[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
         <p class="muted small">Shared with the Strength score.</p>
         <h2>How it's worked out</h2>
-        <p class="muted small">Maxes are the ones your programs plan from (My maxes): the higher of a max you entered and the best estimate from your logged sets. Each lift's share of a club splits it about 35 / 25 / 40 (squat / bench / deadlift), a common shape for a raw total; a lift already past its share keeps it and the rest is split between the other two. Your current rate is the % your estimated max grew per week of training on that exercise over the last year, counting only the time you were setting new bests: a stretch with no new best (a plateau, or time away from the lift) counts as 3 weeks at most, and a plateau you're in now isn't counted. From there the rate slows the way long-term lifter data shows: gains shrink as training age grows (the most in the first year, much less after), so each lift's weekly rate falls in proportion to how long you've trained it. For example, if you've trained a lift for a year, its rate halves over the next year. "More training" is how many weeks of continued training on that curve gets you there; the calendar date assumes they start now and run back to back, and the slower one starts from half your current rate.</p>
+        <p class="muted small">Maxes are the ones your programs plan from (My maxes): the higher of a max you entered and the best estimate from your logged sets. Each lift's share of a club splits it about 35 / 25 / 40 (squat / bench / deadlift), a common shape for a raw total; a lift already past its share keeps it and the rest is split between the other two. Your club max for each lift is your best estimated 1RM from a set of 1–10 reps in the last 12 months, or a max you entered if that's higher; the chart uses the same rule week by week. The projection fits a curve to your own new bests on each lift. Time on that curve only counts weeks you actually trained the lift, and a plateau only counts its first 3 weeks, so breaks and long stalls aren't held against you. The curve is logarithmic, the usual shape of long-term strength gains: your gain per week is roughly your curve's size divided by how many progressing weeks you've put in, so it keeps shrinking. It's fitted to your new bests from your last 52 training weeks on the lift (all of them if there are fewer than 3). "More of progressing training" is how many more such weeks each lift needs; the date assumes they start now and run back to back.</p>
       </div>`;
   }
 
@@ -1720,11 +1721,8 @@ function sheetClub(st) {
   let when;
   if (have.length < 3) when = 'Log all three lifts or set their maxes to get a date.';
   else if (total >= goal) when = `You're in on estimated maxes.`;
-  else if (wk == null) when = 'No progress in the last year to project from yet.';
-  else {
-    const totLater = total > 0 ? L.reduce((a, k) => a + cur[k] * C.rateAfter(pct[k], age[k], 52), 0) / total : 0;
-    when = `<b>${fmtWeeks(wk)}</b> more training gets you there (${fmtWhen(wk === Infinity ? 999 : wk)}) · <b>${fmtWeeks(wkSlow)}</b> if gains halve<span class="block small">Now ${pctWk(totPct)}, slowing to ${pctWk(totLater)} a year from now</span>`;
-  }
+  else if (wk == null) when = 'Not enough new bests yet to draw your progress curve.';
+  else when = `<b>${fmtWeeks(wk)}</b> more of progressing training gets you there${wk === Infinity ? '' : ` (${fmtWhen(wk)} if it starts now)`}<span class="block small">Total gaining ${perWk(rateNow)} now, slowing to ${perWk(rateYear)} after another year of progress</span>`;
 
   // what's holding it back (most important first, at most three)
   const notes = [];
@@ -1736,29 +1734,30 @@ function sheetClub(st) {
     else if (r.lastDate && r.lastDate < C.addDays(today(), -56)) notes.push(`<b>${lab(k)}</b> not trained since ${shortDate(r.lastDate)}; the max may be stale.`);
   }
   if (have.length === 3 && total < goal) {
-    for (const k of L) { const r = d[k]; if (r.pct === 0) notes.push(`<b>${lab(k)}</b> hasn't set a new best in a year, so it adds nothing to the projection.`); }
+    for (const k of L) { const r = d[k]; if (r.curve && r.curve.b === 0) notes.push(`<b>${lab(k)}</b>'s new bests aren't climbing, so it adds nothing to the projection.`); }
     const lag = L.map((k) => [k, total * C.CLUB_SPLIT[k] - cur[k]]).sort((a, b) => b[1] - a[1])[0];
     if (lag[1] > total * 0.03) notes.push(`<b>${lab(lag[0])}</b> is light for your other two: about ${lbOrKg(total * C.CLUB_SPLIT[lag[0]])} would match them.`);
     const big = L.map((k) => [k, Math.max(0, tg[k] - cur[k])]).sort((a, b) => b[1] - a[1])[0];
     if (big[1] > 0) notes.push(`<b>${lab(big[0])}</b> carries the most of the ${lbOrKg(togo)} left (+${lbOrKg(big[1])}).`);
-    for (const k of L) { const r = d[k]; if (r.pct > 0 && r.sinceBest >= 6) notes.push(`<b>${lab(k)}</b>: no new best in ${Math.round(r.sinceBest)} weeks. The plateau is left out, so its weeks count from when it moves again.`); }
+    for (const k of L) { const r = d[k]; if (r.curve?.b > 0 && r.sinceBest >= 6 && !(r.lastDate && r.lastDate < C.addDays(today(), -56))) notes.push(`<b>${lab(k)}</b>: no new best in ${Math.round(r.sinceBest)} weeks. The plateau is left out, so its weeks count from when it moves again.`); }
   }
   const tested = L.reduce((a, k) => a + (d[k].tested || 0), 0);
   if (total >= goal && tested < goal) notes.push(`<b>On paper only</b>: your heaviest singles this year total ${tested ? lbOrKg(tested) : 'nothing yet'}. Test them to make it official.`);
 
   // chart: total over time + pace + the club line
-  const tb = Object.fromEntries(L.map((k) => [k, C.trailingBest(d[k].weekly || [])]));
+  const tb = Object.fromEntries(L.map((k) => [k, C.trailingBest(d[k].weekly || [], 365)]));
   const weeks = [...new Set(L.flatMap((k) => tb[k].map((p) => p.date)))].sort();
-  const at = (k, date) => { let y = 0; for (const p of tb[k]) { if (p.date > date) break; y = p.date >= C.addDays(date, -182) ? p.y : 0; } return y; };
+  const at = (k, date) => { let y = 0; for (const p of tb[k]) { if (p.date > date) break; y = p.date >= C.addDays(date, -365) ? p.y : 0; } return y; };
   const pts = weeks.filter((date) => L.every((k) => at(k, date) > 0)).map((date) => ({ date, y: C.toUnit(L.reduce((a, k) => a + at(k, date), 0), unit()) }));
+  if (pts.length && total > 0) pts.push({ date: today(), y: C.toUnit(total, unit()) }); // today = the header total (includes entered maxes)
   const extra = [];
   if (pts.length > 1) {
     let end = today();
     if (wk != null && wk > 0) {
-      const w = Math.min(wk, 104);
+      const w = Math.min(Math.max(wk, 26), 104);
       end = C.addDays(today(), Math.round(w * 7));
-      const n = 8;
-      extra.push({ points: Array.from({ length: n + 1 }, (_, i) => { const t = (w * i) / n; return { date: C.addDays(today(), Math.round(t * 7)), y: C.toUnit(C.projectTotal(cur, pct, age, t), unit()) }; }), color: 'var(--accent)', dash: true });
+      const n = 16;
+      extra.push({ points: Array.from({ length: n + 1 }, (_, i) => { const t = (w * i) / n; return { date: C.addDays(today(), Math.round(t * 7)), y: C.toUnit(C.projectTotal(cur, curve, t), unit()) }; }), color: 'var(--accent)', dash: true });
     }
     extra.push({ points: [{ date: pts[0].date, y: C.toUnit(goal, unit()) }, { date: end, y: C.toUnit(goal, unit()) }], color: '#8a8f98', dash: true });
   }
@@ -1766,13 +1765,13 @@ function sheetClub(st) {
   const cols = L.map((k) => {
     const r = d[k];
     const gap = Math.max(0, tg[k] - cur[k]);
-    const eta = !r.cur ? '—' : gap <= 0 ? 'There' : r.pct > 0 ? `${fmtWeeks(C.weeksAt(cur[k], tg[k], r.pct, r.ageWeeks))} more` : r.pct === 0 ? 'Stalled' : 'Need more data';
+    const eta = !r.cur ? '—' : gap <= 0 ? 'There' : r.curve?.b > 0 ? `${fmtWeeks(C.weeksAt(cur[k], tg[k], r.curve.b, r.curve.tNow))} more` : r.curve?.b === 0 ? 'Stalled' : 'Need more data';
     return `<div class="clcol">
       <span class="muted small">${lab(k)}</span>
       ${r.e ? `<button class="clmax ${r.cur ? '' : 'none'}" data-act="setmax" data-id="${r.e.id}">${r.cur ? Wr(r.cur) : 'Set'}</button>` : '<b class="clmax none">—</b>'}
       <div class="clbar"><i style="width:${tg[k] > 0 ? Math.min(100, (cur[k] / tg[k]) * 100) : 0}%"></i></div>
       <span>${r.cur ? (gap > 0 ? `+${Wr(gap)} to ${Wr(tg[k])}` : `Past ${Wr(goal * C.CLUB_SPLIT[k])}`) : '—'}</span>
-      <span class="muted">${r.pct != null ? pctWk(r.pct) : 'No trend yet'}</span>
+      <span class="muted">${r.curve?.b != null ? perWk(C.rateAt(r.curve.b, r.curve.tNow)) : 'No trend yet'}</span>
       <span class="cleta">${eta}</span>
     </div>`;
   }).join('');
