@@ -136,7 +136,7 @@ export async function importProgram(doc) {
           item = {
             id: S.uid(), slot: it.slot, exerciseId, weeks: [], byWeek: {},
             sets: 0, reps: 0, repMax: 0, rule: 'none', inc: 0, failLimit: 0, deloadPct: 0.1, startKg: 0, mode: 'weight', pct: 75, rpe: 0,
-            group: (it.superset || '').replace(/\d+$/, '').toUpperCase(), warmup: hi(it.warmup_sets) > 0, warmupSets: hi(it.warmup_sets),
+            group: (it.superset || '').replace(/\d+$/, '').toUpperCase(), warmup: false, warmupSets: hi(it.warmup_sets), // warm-ups are added by hand in the workout
             rest: restSeconds(it.rest), technique: it.technique || '', note: it.notes || '', subs, blocks: [],
           };
           itemBySlot.set(it.slot, item);

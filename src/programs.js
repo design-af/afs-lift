@@ -265,7 +265,8 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
     if (isDeload) kg = C.roundToStep(kg * (1 - (p.deloadPct ?? 0.2)), step);
     return { ...r, kg, reps, deload: !!isDeload, phase };
   };
-  const e1 = b.mode === 'pct' ? recentE1rm(exId) : recentE1rm(exId, undefined, 120, reps0);
+  // recent sets first; if there are none (e.g. history imported from another app), any time you've done it
+  const e1 = b.mode === 'pct' ? recentE1rm(exId) || recentE1rm(exId, undefined, 36500) : recentE1rm(exId, undefined, 120, reps0) || recentE1rm(exId, undefined, 36500, reps0);
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
   if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
 

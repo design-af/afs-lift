@@ -180,9 +180,10 @@ function dayGroups(date) {
 function previousFor(list, e, date) {
   const tagged = list.find((s) => s.prog && s.item);
   let prev = [];
+  let bySlot = false;
   if (tagged) {
     const ls = P.lastSlotSession(tagged.prog, tagged.item, date);
-    if (ls) prev = ls.sets;
+    if (ls) { prev = ls.sets; bySlot = true; }
   }
   if (!prev.length) {
     let d = null;
@@ -192,13 +193,13 @@ function previousFor(list, e, date) {
   const key = (s) => `${s.kind === 'warm' ? 'w' : 'k'}|${s.block || s.item || ''}`;
   const buckets = new Map();
   for (const s of prev.filter((x) => !x.extra)) {
-    const k = tagged ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
+    const k = bySlot ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push(s);
   }
   const seen = new Map();
   return (s) => {
-    const k = tagged ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
+    const k = bySlot ? key(s) : s.kind === 'warm' ? 'w|' : 'k|';
     const i = seen.get(k) || 0;
     seen.set(k, i + 1);
     return (buckets.get(k) || [])[i] || null;
@@ -233,6 +234,7 @@ function viewLog() {
   }
   const order = dayOrder(ui.date, groups);
   const all = setsOn(ui.date);
+  retargetEmpty(all);
   const tagged = all.find((s) => s.prog);
   const prog = tagged && S.get('programs', tagged.prog);
   const fin = S.get('notes', 'w|' + ui.date);
@@ -268,6 +270,18 @@ function viewLog() {
       ${blocks.join('')}
       <button class="waddex" data-act="add">+ Add exercise</button>
     </div>`;
+}
+
+// Planned program sets still without a load (made before history existed): aim them now.
+const retargeted = new Set();
+function retargetEmpty(all) {
+  const t = all.find((s) => s.prog && s.run && s.kind !== 'warm' && !C.isDone(s) && !s.edited && !(s.tkg > 0) && !(s.kg > 0));
+  if (!t) return;
+  const key = t.date + t.run + t.wk + t.dy;
+  if (retargeted.has(key)) return;
+  retargeted.add(key);
+  const p = S.get('programs', t.prog);
+  if (p?.run?.id === t.run) P.refreshSession(p, t.wk, t.dy, t.date).then((n) => { if (n) render(); });
 }
 
 function workoutElapsed(date) {
@@ -319,7 +333,8 @@ function exerciseSection(exId, list, n) {
     const prev = prevOf(s);
     const tk = s.tkg ?? (done ? 0 : s.kg), tr = s.treps ?? (done ? 0 : s.reps);
     let target = '';
-    if (s.kind !== 'warm' || tk) {
+    if (s.kind === 'warm' && tk) target = `${W(tk)}×${tr}`;
+    else if (s.kind !== 'warm' || tk) {
       if (tagged && (tk || tr)) target = e?.type === 'reps' ? `${tk > 0 ? '+' + W(tk) : 'BW'}×${s.amrap ? 'AMRAP' : tr || '?'}` : `${tk > 0 ? W(tk) : '?'}×${s.amrap ? 'AMRAP' : tr || '?'}`;
       else if (!tagged && free && s.kind !== 'warm' && !done) target = `${W(free.kg)}×${free.reps}`;
     }
@@ -333,7 +348,7 @@ function exerciseSection(exId, list, n) {
          <input class="win" data-wf="time" data-id="${s.id}" inputmode="text" value="${s.secs > 0 ? C.fmtDuration(s.secs) : ''}" placeholder="m:ss">`
       : `<input class="win ${fresh && valKg ? 'pre' : ''}" data-wf="kg" data-id="${s.id}" inputmode="decimal" value="${valKg}" placeholder="${e?.type === 'reps' ? '+' + unit() : unit()}">
          <input class="win ${fresh && valReps ? 'pre' : ''}" data-wf="reps" data-id="${s.id}" inputmode="numeric" value="${valReps}" placeholder="${s.amrap ? 'max' : 'reps'}">`;
-    return `${head}<div class="wrow ${done ? 'done' : ''} ${s.skipped && !done ? 'skipped' : ''}">
+    return `${head}<div class="wrow ${s.kind === 'warm' ? 'warm' : ''} ${done ? 'done' : ''} ${s.skipped && !done ? 'skipped' : ''}">
       <button class="wset ${s.kind || ''}" data-act="wsetmenu" data-id="${s.id}">${label}${prs.has(s.id) ? '<i class="wpr"></i>' : ''}</button>
       <span class="wprev">${prev ? short(prev, e) : '—'}</span>
       <span class="wtgt">${target ? `<b class="${up ? 'up' : ''}">${target}</b>` : '<b class="muted">—</b>'}${tgtRpe ? `<small>${tgtRpe}</small>` : s.rpe && done ? `<small>${C.effortLabel(s.rpe, S.settings.effort)}</small>` : ''}</span>
@@ -358,6 +373,7 @@ function exerciseSection(exId, list, n) {
     </div>
     <footer class="wfoot">
       <button data-act="waddset" data-id="${exId}">+ Add set</button>
+      ${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}
       <button data-act="wswap" data-id="${exId}">Swap</button>
       <button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button>
     </footer>`}
@@ -2420,6 +2436,26 @@ A.wcheck = async (d) => {
     document.getElementById('wx-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 };
+// Warm-up ramp to the heaviest working target, placed before the working sets.
+A.waddwarm = async (d) => {
+  const e = ex(d.id);
+  const list = setsOn(ui.date, d.id);
+  const work = list.filter((s) => s.kind !== 'warm');
+  const wkKg = Math.max(0, ...work.map((s) => s.tkg || s.kg || 0));
+  if (!(wkKg > 0)) return toast('Enter a working weight first.');
+  const tagged = list.find((s) => s.prog && s.item);
+  const p = tagged && S.get('programs', tagged.prog);
+  const item = p && P.findItem(p, tagged.item);
+  const want = item ? P.itemAt(item, tagged.wk).warmupSets : 0;
+  let ramp = C.warmupSets(wkKg, S.settings.bar || 20, e.increment > 0 ? e.increment : C.defaultStepKg(unit()));
+  if (want > 0 && ramp.length > want) ramp = ramp.slice(-want);
+  if (!ramp.length) return toast('That weight is close to the bar, no ramp needed.');
+  await S.delMany('sets', list.filter((s) => s.kind === 'warm' && !C.isDone(s)).map((s) => s.id));
+  const t0 = Math.min(...list.map((s) => s.t || Date.now())) - ramp.length - 1;
+  const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
+  await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: ui.date, exerciseId: d.id, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
+  render();
+};
 A.waddset = async (d) => {
   const list = setsOn(ui.date, d.id);
   const last = [...list].reverse().find((s) => s.kind !== 'warm') || list[list.length - 1];
@@ -2480,7 +2516,7 @@ A.wmenu = async (d) => {
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
   if (!k) return;
-  if (k === 'warm') { ui.stack.push({ type: 'exercise', exId: d.id, date: ui.date, hidden: true }); await A.addwarm(); ui.stack.pop(); render(); }
+  if (k === 'warm') await A.waddwarm({ id: d.id });
   if (k === 'note') A.wexnote({ id: d.id });
   if (k === 'rest') {
     const v = await promptBox(`Rest for ${e.name} (seconds or m:ss)${tagged && item?.rest ? ' — sets the exercise default; the program’s rest still applies in this program' : ''}`, C.fmtDuration(rest));

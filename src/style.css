@@ -456,3 +456,12 @@ button.icon.sm { padding: 4px; }
 .asrow.col { flex-direction: column; align-items: stretch; gap: 8px; }
 .howto { padding-top: 8px; }
 .ghostbtn { background: none; border: 1px dashed var(--line); color: var(--mute); }
+
+/* warm-up rows: their own look so they never read as work sets */
+.wrow.warm { background: rgba(232, 197, 71, .07); border-top-color: rgba(232, 197, 71, .18); }
+.wrow.warm .wset { color: #1a1503; background: #e8c547; border-radius: 6px; width: 26px; height: 26px; padding: 0; font-size: 13px; justify-self: start; }
+.wrow.warm .wtgt b, .wrow.warm .win { color: #e8c547; font-weight: 600; }
+.wrow.warm .win { background: rgba(232, 197, 71, .08); }
+.wrow.warm .wcheck { width: 28px; height: 28px; border-color: rgba(232, 197, 71, .5); }
+.wrow.warm.done { background: rgba(232, 197, 71, .12); }
+.wrow.warm .wcheck.on { background: #e8c547; border-color: #e8c547; color: #1a1503; }
