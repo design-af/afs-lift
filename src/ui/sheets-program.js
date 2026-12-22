@@ -255,7 +255,7 @@ export function sheetProgEdit(st) {
         ${d.days.length > 1 ? `<button class="chip ghost" data-act="pgdelday">Remove this day</button>` : ''}
       </div>
       ${day.items.map((it, ii) => (st.ew && !P.activeIn(it, st.ew) ? `<p class="muted small">${esc(ex(it.exerciseId)?.name || '')} · not in week ${st.ew}</p>` : itemRow(it, ii))).join('')}
-      <button class="wide" data-act="pgaddex">+ Add exercise to ${esc(day.name || 'this day')}</button>
+      <div class="row2"><button data-act="pgaddex">+ Add exercise</button>${day.items.length > 1 ? `<button data-act="pgreorder">${icon('updown')} Reorder · supersets</button>` : '<span></span>'}</div>
       <div class="btns"><button class="primary" data-act="saveprog">Save program</button></div>
     </div>`;
 }

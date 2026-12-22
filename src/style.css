@@ -1096,3 +1096,18 @@ details.moresteps[open] > summary { display: none; }
 .expbtns .listbtn { margin: 0; }
 .copyrow { gap: 8px; margin-top: 8px; }
 .copyrow button { padding: 13px 8px; }
+
+/* reorder: names only, drag handle, superset links between rows */
+.rolist { list-style: none; margin: 8px 0; padding: 0; }
+.rorow { display: grid; grid-template-columns: 34px 24px 1fr 40px 40px; align-items: center; gap: 4px; padding: 6px 6px 6px 0; background: var(--bg2); border-radius: 12px; border-left: 4px solid var(--cat); position: relative; touch-action: none; }
+.rorow.linked { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.rorow.linkedabove { border-top-left-radius: 0; border-top-right-radius: 0; }
+.rorow.dragging { z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.5); background: var(--bg3); }
+.rohandle { display: grid; place-items: center; height: 40px; color: var(--mute); cursor: grab; touch-action: none; }
+.ron { font-family: var(--display); font-size: 18px; color: var(--mute); text-align: center; }
+.roname { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rolink { display: flex; justify-content: center; height: 26px; align-items: center; }
+.rolink button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: none; border: 1px dashed #4a505a; color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.rolink button .ic { width: 13px; height: 13px; }
+.rolink button.on { border: 0; background: var(--accent); color: var(--accent-fg); }
+.rorow.linked + .rolink { background: var(--bg2); margin: 0; border-left: 4px solid transparent; }

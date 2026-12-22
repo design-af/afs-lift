@@ -179,6 +179,24 @@ export async function setSupersets(date, groups, merge = false) {
   else if (S.get('notes', 'ss|' + date)) await S.del('notes', 'ss|' + date);
 }
 
+// When an exercise's sets on a day move to another exercise (a swap, merge or unmerge), the day's saved order
+// and supersets follow: the new exercise takes the old one's place, or sits right after it if the old one
+// still has sets that day.
+export async function renameInDays(fromId, toId, dates) {
+  for (const date of new Set(dates)) {
+    const stays = S.data.sets.some((s) => s.date === date && s.exerciseId === fromId);
+    const swap = (list) => {
+      if (!list.includes(fromId)) return list;
+      const out = stays ? list.flatMap((x) => (x === fromId ? [x, toId] : [x])) : list.map((x) => (x === fromId ? toId : x));
+      return [...new Set(out)];
+    };
+    const ord = S.get('notes', 'ord|' + date);
+    if (ord?.order?.includes(fromId)) await S.put('notes', { ...ord, order: swap(ord.order) });
+    const ss = supersets(date);
+    if (ss.some((g) => g.includes(fromId))) await setSupersets(date, ss.map(swap));
+  }
+}
+
 // ---------- swaps ----------
 // scope 'once': only this workout's sets. 'rest': also future workouts in this run (program itself unchanged).
 export async function swapExercise(date, fromExId, toExId, scope) {
@@ -187,10 +205,7 @@ export async function swapExercise(date, fromExId, toExId, scope) {
   // the program slot: from the unlogged sets, or (all logged) from the logged ones
   const tagged = sets.find((s) => s.prog && s.run) || all.find((s) => s.prog && s.run && s.item);
   await S.putMany('sets', sets.map((s) => ({ ...s, exerciseId: toExId, swappedFrom: fromExId })));
-  if (sets.length && sets.length === all.length) {
-    const groups = supersets(date).map((g) => g.map((id) => (id === fromExId ? toExId : id)));
-    await setSupersets(date, groups);
-  }
+  if (sets.length) await renameInDays(fromExId, toExId, [date]); // keeps its place in the day and its superset
   if (tagged) {
     const p = structuredClone(S.get('programs', tagged.prog));
     const item = p && findItem(p, tagged.item);

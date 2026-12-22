@@ -259,8 +259,7 @@ A.wmenu = async (d) => {
     { k: 'setup', label: 'Machine settings', value: e.setup || 'seat, pins, handles…', icon: 'edit' },
     ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
     { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
-    ...(i > 0 ? [{ k: 'up', label: 'Move up', icon: 'up' }] : []),
-    ...(i < order.length - 1 ? [{ k: 'down', label: 'Move down', icon: 'down' }] : []),
+    ...(order.length > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
     { k: 'info', label: 'How to, history and graphs', icon: 'info' },
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
@@ -284,11 +283,7 @@ A.wmenu = async (d) => {
   }
   if (k === 'adjust') { ui.stack.push({ type: 'exercise', exId: d.id, date: ui.date, hidden: true }); A.adjust(); ui.stack.splice(ui.stack.length - 2, 1); renderLayer(); }
   if (k === 'ss') push({ type: 'picker', purpose: 'superset', ssFor: d.id, date: ui.date });
-  if (k === 'up' || k === 'down') {
-    const j = k === 'up' ? i - 1 : i + 1;
-    [order[i], order[j]] = [order[j], order[i]];
-    await S.put('notes', { id: 'ord|' + ui.date, order });
-  }
+  if (k === 'reorder') return A.wreorder();
   if (k === 'info') A.exinfo({ id: d.id });
   if (k === 'remove') {
     if (list.some(C.isDone) && !(await confirmBox(`Remove ${esc(e.name)} and its logged sets from this workout?`, 'Remove', true))) return;
@@ -321,6 +316,7 @@ A.wdaymenu = async () => {
   const groups = dayGroups(ui.date);
   const k = await actionSheet('Workout', [
     { k: 'add', label: 'Add exercise', icon: 'plus' },
+    ...(groups.size > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
     { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
     { k: 'fb', label: (S.get('notes', 'fb|' + ui.date) ? 'Edit' : 'Give') + ' workout feedback', icon: 'muscle' },
     { k: 'report', label: 'Weekly report', icon: 'prog' },
@@ -333,6 +329,7 @@ A.wdaymenu = async () => {
     { k: 'clearday', label: 'Clear this whole day', icon: 'trash', danger: true },
   ]);
   if (k === 'time') return A.wtime();
+  if (k === 'reorder') return A.wreorder();
   if (k === 'clearday') return clearDay(ui.date);
   if (k === 'copy' || k === 'move') return A.copyout({ m: k });
   if (k === 'copyfrom') return A.copyfrom();

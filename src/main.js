@@ -38,6 +38,7 @@ import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
 import { sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
+import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
 
@@ -51,6 +52,7 @@ Object.assign(SHEETS, {
   prs: sheetPRs,
   graphs: sheetGraphs,
   bodymap: sheetBodyMap,
+  reorder: sheetReorder,
   maxchart: sheetMaxChart,
   exnames: sheetNames,
   copy: sheetCopy,

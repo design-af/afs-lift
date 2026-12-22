@@ -475,6 +475,7 @@ export async function mergeExercises(from, into, { ask = true, quiet = false } =
   if (ask && !(await confirmBox(`Merge <b>${esc(from.name)}</b> into <b>${esc(into.name)}</b>? Its ${setsFor(from.id).length} logged sets move over and “${esc(from.name)}” becomes another name for it. You can undo this later under Exercise names → Pairings.${warn}`, 'Merge', true))) return false;
   const moved = setsFor(from.id);
   await S.putMany('sets', moved.map((x) => ({ ...x, exerciseId: into.id })));
+  await P.renameInDays(from.id, into.id, moved.map((x) => x.date)); // same place in each day's order and supersets
   const progPaths = [];
   for (const p of S.data.programs) {
     const paths = pathsOf(p, from.id);
@@ -526,7 +527,9 @@ export async function unmergeExercise(intoId, at) {
     }
     if (n) await S.put('programs', q);
   }
-  await S.putMany('sets', S.data.sets.filter((x) => x.exerciseId === intoId && (back.has(x.id) || (x.item && items.has(x.item)))).map((x) => ({ ...x, exerciseId: ex0.id })));
+  const goBack = S.data.sets.filter((x) => x.exerciseId === intoId && (back.has(x.id) || (x.item && items.has(x.item))));
+  await S.putMany('sets', goBack.map((x) => ({ ...x, exerciseId: ex0.id })));
+  await P.renameInDays(intoId, ex0.id, goBack.map((x) => x.date));
   const drop = new Set(rec.aliases.map((a) => a.toLowerCase()));
   const notSame = [...new Set([...(into.notSame || []), ex0.id])];
   await S.put('exercises', { ...into, aliases: (into.aliases || []).filter((a) => !drop.has(a.toLowerCase())), merged: into.merged.filter((m) => m !== rec), max1rm: rec.maxBefore ?? into.max1rm, notSame });

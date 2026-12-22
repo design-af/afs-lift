@@ -17,14 +17,17 @@ import { programWarmupCount } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
 // A day with sets is a workout: one section per exercise with a set table you log into directly.
+// The day's exercise order: planned order (by set time), with any you reordered put where you moved them.
+// An exercise the saved order doesn't know (swapped or merged in, added later) keeps its own place instead
+// of dropping to the end.
 export function dayOrder(date, groups) {
   const ord = S.get('notes', 'ord|' + date)?.order || [];
-  const ids = [...groups.keys()];
-  return ids.sort((a, b) => {
-    const ia = ord.indexOf(a), ib = ord.indexOf(b);
-    if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
-    return Math.min(...groups.get(a).map((s) => s.t || 0)) - Math.min(...groups.get(b).map((s) => s.t || 0));
-  });
+  const minT = (id) => Math.min(...groups.get(id).map((s) => s.t || 0));
+  const base = [...groups.keys()].sort((a, b) => minT(a) - minT(b));
+  if (!ord.length) return base;
+  const known = base.filter((id) => ord.includes(id)).sort((a, b) => ord.indexOf(a) - ord.indexOf(b));
+  let k = 0;
+  return base.map((id) => (ord.includes(id) ? known[k++] : id));
 }
 export function dayGroups(date) {
   const groups = new Map();
