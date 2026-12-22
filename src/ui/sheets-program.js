@@ -4,8 +4,9 @@ import * as C from '../calc.js';
 import * as S from '../store.js';
 import { validate as validateProgram } from '../programImport.js';
 import * as X from '../exlib.js';
-import { top, ui } from './state.js';
-import { W, cat, dateLabel, esc, ex, icon, renderLayer, sheetHead, shortDate, unit } from './core.js';
+import { A, top, ui } from './state.js';
+import { W, cat, dateLabel, esc, ex, icon, push, renderLayer, sheetHead, shortDate, unit } from './core.js';
+import { actionSheet } from './log.js';
 import { progBar } from './views.js';
 
 // ---- program: its own space (overview / schedule / history / stats)
@@ -41,7 +42,7 @@ export function sheetProgram(st) {
   else if (st.tab === 'schedule') body = progSchedule(p);
   else if (st.tab === 'history') body = progHistory(p);
   else body = progStats(p);
-  return `${sheetHead(`<span class="ell">${esc(p.name)}</span>`, `<button class="icon" data-act="editprog" data-id="${p.id}" aria-label="Edit program">${icon('edit')}</button>`)}
+  return `${sheetHead(`<span class="ell">${esc(p.name)}</span>`, `<button class="icon" data-act="editprog" data-id="${p.id}" aria-label="Edit program">${icon('edit')}</button><button class="icon" data-act="progmenu" data-id="${p.id}" aria-label="More program options">${icon('more')}</button>`)}
     <div class="tabs">${tabs.map(([k, l]) => `<button class="${st.tab === k ? 'on' : ''}" data-act="progtab" data-t="${k}">${l}</button>`).join('')}</div>
     <div class="scroll">${body}</div>`;
 }
@@ -66,28 +67,42 @@ export function progOverview(p, running) {
     head = `<button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button>`;
   }
   const meta = `${p.weeks ? `${p.weeks} weeks` : 'Repeats until you end it'} · ${p.days.length} day${p.days.length === 1 ? '' : 's'} per week${(p.deloadWeeks || []).length ? ` · deload week${p.deloadWeeks.length > 1 ? 's' : ''} ${p.deloadWeeks.join(', ')}${p.deloadPct ? ` at −${Math.round(p.deloadPct * 100)}%` : ''}` : ''}`;
-  const days = p.days.map((d, di) => `<section class="card pday">
-      <h3>${esc(d.name)}${running && st.next && st.next.dy === di ? ' <span class="progtag">next</span>' : ''}</h3>
+  // each day folds; tap to see its exercises
+  const days = p.days.map((d, di) => `<details class="card pday"><summary><h3>${esc(d.name)}${running && st.next && st.next.dy === di ? ' <span class="progtag">next</span>' : ''}</h3><span class="muted small">${P.itemsFor(p, di, running ? nextWk : 1).length} exercises</span></summary>
       ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
       ${P.itemsFor(p, di, running ? nextWk : 1).map((it0) => {
         const it = P.itemAt(it0, running ? nextWk : 1);
         const e = ex(it.exerciseId);
         return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, running ? nextWk : 1)}</span></div>`;
       }).join('') || '<p class="muted small">No exercises yet.</p>'}
-    </section>`).join('');
+    </details>`).join('');
   const runs = (p.history || []).slice().reverse().map((h) => `<button class="card brow" data-act="runreport" data-prog="${p.id}" data-run="${h.id}"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts · report</b></button>`).join('');
   return `${head}
-    <button class="wide ghost" data-act="backfill" data-id="${p.id}">Tag past workouts to this program</button>
-    ${running && P.runSets(p).some(C.isDone) ? `<button class="wide ghostbtn" data-act="runreport" data-prog="${p.id}" data-run="${p.run.id}">Block report so far</button>` : ''}
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
     <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
-    <button class="wide ghostbtn" data-act="open" data-sheet="maxes">My maxes: check or enter your 1RMs</button>
     ${p.weekLabels && Object.keys(p.weekLabels).length ? `<p class="muted small">Showing week ${running ? nextWk : 1}${p.weekLabels[running ? nextWk : 1] ? ` (${esc(p.weekLabels[running ? nextWk : 1])})` : ''}. Sets, reps and targets change week to week.</p>` : ''}
     ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
     ${days}
-    ${runs ? `<h2>Past runs</h2>${runs}` : ''}
-    <div class="btns"><button data-act="dupprog" data-id="${p.id}">Duplicate</button><button class="danger" data-act="delprog" data-id="${p.id}">Delete</button></div>`;
+    ${runs ? `<h2>Past runs</h2>${runs}` : ''}`;
 }
+// The program's ⋯: the less-used actions that used to sit on the Overview.
+A.progmenu = async (d) => {
+  const p = S.get('programs', d.id);
+  if (!p) return;
+  const running = P.active()?.id === p.id;
+  const k = await actionSheet(p.name, [
+    { k: 'maxes', label: 'My maxes', value: 'check or enter your 1RMs', icon: 'trophy' },
+    ...(running && P.runSets(p).some(C.isDone) ? [{ k: 'report', label: 'Block report so far', icon: 'prog' }] : []),
+    { k: 'backfill', label: 'Tag past workouts to this program', icon: 'cal' },
+    { k: 'dup', label: 'Duplicate', icon: 'copy' },
+    { k: 'del', label: 'Delete program', icon: 'trash' },
+  ]);
+  if (k === 'maxes') push({ type: 'maxes' });
+  if (k === 'report') A.runreport({ prog: p.id, run: p.run.id });
+  if (k === 'backfill') A.backfill({ id: p.id });
+  if (k === 'dup') A.dupprog({ id: p.id });
+  if (k === 'del') A.delprog({ id: p.id });
+};
 
 export function progSchedule(p) {
   const st = P.status(p);

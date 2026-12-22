@@ -169,6 +169,9 @@ export function trackTab(st, e) {
     ${formBlock(e)}`;
 }
 
+// The library's steps: the first two, the rest behind "All N steps" (they're long).
+const stepsList = (steps) => `<ol class="steps small">${steps.slice(0, 2).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>${steps.length > 2 ? `<details class="moresteps"><summary>All ${steps.length} steps</summary><ol class="steps small" start="3">${steps.slice(2).map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}<p class="muted small">Photos and steps: free-exercise-db (public domain).</p>`;
+
 // How to: your own general notes for the exercise, its demo link, library photos and steps.
 export function howToTab(e) {
   const L = X.libEntry(e.fedb);
@@ -179,7 +182,7 @@ export function howToTab(e) {
     <textarea id="ex-howto" rows="3" placeholder="Setup, cues, machine settings — shown here, not in every workout">${esc(e.notes || '')}</textarea>
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${icon('link')} ${/youtu/.test(e.formUrl) ? 'Watch the demo' : 'Open demo link'}</button>` : `<button class="wide ghostbtn" data-act="editex">Add a demo link or photos</button>`}
     ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
-    ${L?.steps?.length ? `<ol class="steps small">${L.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted small">Photos and steps: free-exercise-db (public domain).</p>` : ''}
+    ${L?.steps?.length ? stepsList(L.steps) : ''}
   </div>`;
 }
 
@@ -193,7 +196,7 @@ export function formBlock(e) {
     ${anim}${gvControls(e)}
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${/youtu/.test(e.formUrl) ? 'Watch the demo video' : 'Open form link'}</button>` : ''}
     ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
-    ${L?.steps?.length ? `<ol class="steps small">${L.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted small">Photos and steps: free-exercise-db (public domain).</p>` : ''}
+    ${L?.steps?.length ? stepsList(L.steps) : ''}
   </details>`;
 }
 

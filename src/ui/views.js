@@ -1,14 +1,15 @@
 // AFS Lift UI: views. Split from main.js; see src/main.js for boot.
 import * as F from '../feedback.js';
-import { weeklyCard } from './weekly.js';
+import { weeklySummary } from './weekly.js';
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import { bodyMapBlock } from './bodymap.js';
 import * as P from '../programs.js';
 import { lineChart } from '../chart.js';
 import { ui } from './state.js';
-import { cat, dUnit, esc, ex, fmtSet, icon, prsFor, setsFor, shortDate, today, unit, uOf } from './core.js';
-import { weekSummary } from './sheets-insights.js';
+import { cat, dUnit, dateLabel, esc, ex, fmtSet, icon, prsFor, setsFor, sheetHead, shortDate, today, unit, uOf } from './core.js';
+import { weekSummary, clubData } from './sheets-insights.js';
+import { short } from './log.js';
 
 // ---------------------------------------------------------------- Calendar
 export function viewCalendar() {
@@ -23,13 +24,16 @@ export function viewCalendar() {
     byDate.get(s.date).add(cat(ex(s.exerciseId)).color);
   }
   const names = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  // the selected day (shown under the month): what you tapped, else the workout day you're on
+  if (!ui.calSel?.startsWith(ui.month)) ui.calSel = ui.date.startsWith(ui.month) ? ui.date : null;
+  const sel = ui.calSel;
   const head = Array.from({ length: 7 }, (_, i) => `<div class="dow">${names[(i + S.settings.weekStart) % 7]}</div>`).join('');
   let cells = '';
   for (let i = 0; i < lead; i++) cells += '<div></div>';
   for (let d = 1; d <= days; d++) {
     const iso = `${ui.month}-${String(d).padStart(2, '0')}`;
     const cols = [...(byDate.get(iso) || [])].slice(0, 4);
-    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === ui.date ? 'sel' : ''} ${cols.length ? 'has' : ''}" data-act="calday" data-date="${iso}">
+    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${cols.length ? 'has' : ''}" data-act="calday" data-date="${iso}">
       <span>${d}</span><i>${cols.map((c) => `<b style="background:${c}"></b>`).join('')}</i></button>`;
   }
   const monthLabel = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -42,9 +46,31 @@ export function viewCalendar() {
     </header>
     <div class="scroll">
       <div class="calgrid">${head}${cells}</div>
-      <p class="muted center">${byDate.size} workout${byDate.size === 1 ? '' : 's'} this month</p>
-      <div class="legend">${[...usedCats].map(([n, c]) => `<span><b style="background:${c}"></b>${esc(n)}</span>`).join('')}</div>
+      <p class="muted center small">${byDate.size} workout${byDate.size === 1 ? '' : 's'} this month</p>
+      ${sel ? calDayCard(sel) : ''}
     </div>`;
+}
+// What you did on the selected day: each exercise's sets in one line, the note, and a way in.
+function calDayCard(date) {
+  const sets = S.data.sets.filter((s) => s.date === date).sort(C.setOrder);
+  const done = sets.filter(C.isDone);
+  const note = S.get('notes', date)?.text?.split('— Feedback —')[0].trim();
+  const tagged = sets.find((s) => s.prog);
+  const prog = tagged && S.get('programs', tagged.prog);
+  const day = prog && prog.days?.[tagged.dy];
+  const exIds = [...new Set(done.map((s) => s.exerciseId))];
+  const line = (id) => {
+    const e = ex(id);
+    const parts = [];
+    for (const s of done.filter((x) => x.exerciseId === id && x.kind !== 'warm')) { const t = short(s, e); const l = parts[parts.length - 1]; if (l && l.t === t) l.n++; else parts.push({ t, n: 1 }); }
+    return `<div class="caldex" style="--cat:${cat(e).color}"><b>${esc(e?.name || 'Deleted exercise')}</b><span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}`).join(' · ') || '<span class="muted">warm-ups only</span>'}</span></div>`;
+  };
+  return `<section class="card calday">
+    <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : 'Rest day'}</h3></div>
+      <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
+    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : '<p class="muted small">Nothing logged.</p>'}
+    ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
+  </section>`;
 }
 
 // ---------------------------------------------------------------- Programs
@@ -137,9 +163,8 @@ export function muscleBlock() {
     <div class="card mcard">${rows}<p class="muted small">Working sets by category. ± is against the week before; the tick is your 4-week average.</p></div>`;
 }
 
-export function viewProgress() {
-  if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
-  const e = ex(ui.prog.exId);
+// The 30-day PR list (its own page; Progress shows the count).
+function recentPRs() {
   const since = C.addDays(today(), -30);
   const recent = [];
   const exIds = new Set(S.data.sets.filter((s) => s.date >= since).map((s) => s.exerciseId));
@@ -147,47 +172,74 @@ export function viewProgress() {
     const prs = prsFor(id);
     for (const s of setsFor(id)) if (s.date >= since && prs.has(s.id)) recent.push(s);
   }
-  recent.sort((a, b) => C.setOrder(b, a));
+  return recent.sort((a, b) => C.setOrder(b, a));
+}
+export function sheetPRs() {
+  const recent = recentPRs();
+  return `${sheetHead('PRs · last 30 days')}<div class="scroll">
+    ${recent.length ? recent.map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}">
+      <span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">None yet. Keep pushing.</p>'}</div>`;
+}
+// One exercise's graph (picked from Progress).
+export function sheetGraphs() {
+  if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
+  const e = ex(ui.prog.exId);
+  return `${sheetHead('Exercise graphs')}<div class="scroll">
+    ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
+      ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}</div>`;
+}
+export function sheetBodyMap() { return `${sheetHead('Muscles worked')}<div class="scroll">${bodyMapBlock()}</div>`; }
+
+// Progress: the numbers up top, then one tile per page. Everything fits on one screen.
+export function viewProgress() {
+  if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
+  const e = ex(ui.prog.exId);
   const weekStart = C.weekStartOf(today(), S.settings.weekStart);
   const weekSets = S.data.sets.filter((s) => s.date >= weekStart && C.isDone(s));
   const weekDays = new Set(weekSets.map((s) => s.date)).size;
+  const workSets = weekSets.filter((s) => C.isWork(s)).length;
   const doneDates = [...new Set(S.data.sets.filter(C.isDone).map((s) => s.date))];
   const streak = C.weekStreak(doneDates, today(), S.settings.weekStart);
   const yearDays = doneDates.filter((d) => d.startsWith(today().slice(0, 4))).length;
+  const w = weekSummary(C.addDays(weekStart, -7));
+  const wk = weeklySummary();
+  const fb = F.allFeedback();
+  const prs = recentPRs();
+  const cd = clubData();
+  const total = C.CLUB_LIFTS.reduce((a, k) => a + (cd[k].cur || 0), 0);
+  const goal = C.CLUBS_LB.find((lb) => total < lb * C.KG_PER_LB) || C.CLUBS_LB[C.CLUBS_LB.length - 1];
+  const bw = latestBodyWeight();
+  const tile = (sheet, label, big, sub, color = '') => `<button class="ptile" data-act="open" data-sheet="${sheet}"${color ? ` style="--cat:${color}"` : ''}><span class="ptlab">${label}</span><b>${big}</b><span class="ptsub">${sub}</span></button>`;
   return `<header class="top"><h1>Progress</h1></header>
     <div class="scroll">
-      <div class="daystats"><div><b>${weekDays}</b><span>workouts this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div><div><b>${yearDays}</b><span>workouts in ${today().slice(0, 4)}</span></div></div>
-      ${(() => { const w = weekSummary(C.addDays(weekStart, -7)); return w.dates.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="report"><span class="muted small">LAST WEEK</span><b>${w.dates.length} workouts · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()} · ${w.prs.length} PR${w.prs.length === 1 ? '' : 's'}</b><span class="muted small">See the weekly report</span></button>` : ''; })()}
-      ${weeklyCard()}
-      ${(() => { const fb = F.allFeedback(); return fb.length ? `<button class="card listbtn reportcard" data-act="open" data-sheet="fbreport"><span class="muted small">WORKOUT FEEDBACK</span><b>${fb.length} workout${fb.length === 1 ? '' : 's'} answered · last ${shortDate(fb[fb.length - 1].date)}</b><span class="muted small">Recovery, pump, workload and joint pain over time</span></button>` : ''; })()}
-      ${bodyMapBlock()}
-      ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
-        ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}
-      <h2>PRs in the last 30 days</h2>
-      ${recent.length ? recent.slice(0, 25).map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}">
-        <span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">None yet. Keep pushing.</p>'}
+      <div class="daystats"><div><b>${weekDays}</b><span>workout${weekDays === 1 ? '' : 's'} this week</span></div><div><b>${workSets}</b><span>sets this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div></div>
+      <div class="ptiles">
+        ${tile('hub:muscles', 'Muscles', wk.keys ? `${wk.ok}<small>/${wk.keys}</small>` : '—', wk.keys ? (wk.under ? `in range · ${wk.under} short` : 'in range this week') : 'sets per muscle')}
+        ${tile('report', 'Weekly report', w.dates.length ? `${w.dates.length}<small> workouts</small>` : '—', w.dates.length ? `last week · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()}` : 'no workouts last week')}
+        ${tile('graphs', 'Exercise graphs', e ? esc(e.name) : '—', e ? 'tap to pick a lift' : 'log some sets first')}
+        ${tile('prs', 'PRs', `${prs.length}`, 'in the last 30 days')}
+        ${tile('hub:strength:club', 'Strength', total ? `${C.num(C.toUnit(total, unit()), unit() === 'lb' ? 0 : 1)}<small>/${goal}</small>` : '—', total ? `${goal} lb club · maxes, score` : 'maxes, clubs, score')}
+        ${tile('body', 'Body', bw ? `${bw.v}<small> ${bw.u}</small>` : '—', bw ? `weight · ${shortDate(bw.date)}` : 'weight, measures, photos')}
+        ${tile('fbreport', 'Feedback', fb.length ? `${fb.length}` : '—', fb.length ? `answered · last ${shortDate(fb[fb.length - 1].date)}` : 'after each workout')}
+        ${tile('hub:muscles:bodymap', 'Muscles worked', `${yearDays}<small> in ${today().slice(0, 4)}</small>`, 'body map, any range')}
+      </div>
     </div>`;
+}
+function latestBodyWeight() {
+  const m = S.data.measures.find((x) => x.unit === 'weight');
+  const r = m && S.data.records.filter((x) => x.measureId === m.id).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  return r ? { v: C.num(C.toUnit(r.value, unit()), 1), u: unit(), date: r.date } : null;
 }
 
 // ---------------------------------------------------------------- More
 export function viewMore() {
   const items = [
-    ['report', 'Weekly report', 'Workouts, time, volume, PRs and muscles for any week'],
-    ['weekly', 'Sets this week', 'Working sets per muscle against a target range, live as you log'],
-    ['fbreport', 'Workout feedback', 'Recovery, pump, workload and joint pain from your post-workout answers'],
-    ['maxes', 'My maxes', 'The 1RMs your programs plan from, updated as you log'],
-    ['club', 'Lifting clubs', '1000 / 1250 / 1500 lb: your squat + bench + deadlift total, when you\'ll get there, what\'s holding it back'],
-    ['strength', 'Strength score', 'Your main lifts against your body weight: level, maxes, balance'],
+    ['hub:strength', 'Strength', 'My maxes, lifting clubs and strength score'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
-    ['plates', 'Plate calculator', 'What to load on each side of the bar'],
-    ['onerm', '1RM calculator', 'Estimated max and a percentage table'],
-    ['library', 'Exercises', 'Edit, add or remove exercises and categories'],
-    ['exnames', 'Exercise names', 'Merge duplicates (same lift, different names) and edit every pairing'],
-    ['progimport', 'Import a program', 'An AFS Lift program file (.json), e.g. converted from a PDF'],
-    ['import', 'Import from FitNotes', 'Bring in your CSV export or backup file'],
-    ['export', 'Export & backup', 'CSV for spreadsheets, full backup to restore'],
-    ['settings', 'Settings', 'Units, rest timer, bar and plates'],
-    ['about', 'About & updates', ''],
+    ['hub:calc', 'Calculators', 'Plates to load, and estimated 1RM with a percentage table'],
+    ['hub:exercises', 'Exercises', 'Your exercise library, and merging names that are the same lift'],
+    ['hub:data', 'Data', 'Backup and export, import from FitNotes, import a program'],
+    ['settings', 'Settings', 'Units, timers, warm-ups, widget, Health Connect, about'],
   ];
   return `<header class="top"><h1>More</h1></header>
     <div class="scroll">${items.map(([k, t, d]) => `<button class="card listbtn" data-act="open" data-sheet="${k}"><b>${t}</b>${d ? `<span class="muted small">${d}</span>` : ''}</button>`).join('')}</div>`;

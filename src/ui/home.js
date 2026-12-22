@@ -25,12 +25,7 @@ export function viewHome() {
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home">
       ${live ? `<button class="card livecard" data-act="tab" data-tab="log"><span class="muted small">WORKOUT IN PROGRESS</span><b>${done} of ${todaySets.length} sets</b><span>Continue →</span></button>` : upNextCard() || `<section class="card upnext"><span class="muted small">NO PROGRAM RUNNING</span><h3>Free training</h3><button class="primary wide" data-act="tab" data-tab="log">Start a workout</button></section>`}
-      <div class="homestats">
-        <div><b>${days}</b><span>workout${days === 1 ? '' : 's'} this week</span></div>
-        <div><b>${week.length}</b><span>sets this week</span></div>
-        <div><b>${streak}</b><span>week streak</span></div>
-      </div>
       ${recoveryCard()}
-      ${total ? `<button class="card clubmini" data-act="open" data-sheet="club"><span class="muted small">${goal} LB CLUB</span><div><b>${tot}</b><span class="muted">/ ${goal} lb</span></div><div class="clbar"><i style="width:${Math.min(100, (total / (goal * C.KG_PER_LB)) * 100)}%"></i></div></button>` : ''}
+      ${total ? `<button class="card clubmini" data-act="open" data-sheet="hub:strength:club"><span class="muted small">${goal} LB CLUB</span><div><b>${tot}</b><span class="muted">/ ${goal} lb</span></div><div class="clbar"><i style="width:${Math.min(100, (total / (goal * C.KG_PER_LB)) * 100)}%"></i></div></button>` : ''}
     </div>`;
 }

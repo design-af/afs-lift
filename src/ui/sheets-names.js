@@ -47,7 +47,7 @@ export function sheetNames(st) {
   let body = '';
   if (st.tab === 'review') {
     body = groups.length
-      ? `<p class="muted small">Each card looks like one lift under different names. Pick the name to keep and merge: history, maxes and programs move to it, and the other names are kept as "also known as" so imports still match. Every merge can be undone under Pairings.</p>${groups.map((g) => mergeCard(st, g.members, g.why, gkey(g.members))).join('')}`
+      ? `<p class="muted small">One lift under different names? Merge keeps its history, maxes and programs; undo under Pairings.</p>${groups.map((g) => mergeCard(st, g.members, g.why, gkey(g.members))).join('')}`
       : `<p class="muted pad">No likely duplicates left. If two lifts are still split, tick them under <b>All exercises</b> and merge them there.</p>`;
   } else if (st.tab === 'pairs') {
     body = `<p class="muted small">Other names each exercise answers to (imports and programs match these), and the exercises merged into it.</p>` + (paired.length ? paired.map((e) => `<div class="card pcard">

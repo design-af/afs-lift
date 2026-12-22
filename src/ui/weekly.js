@@ -6,7 +6,7 @@ import * as C from '../calc.js';
 import { MUSCLE, MUSCLES } from '../muscles.js';
 import { muscleVolume } from './bodymap.js';
 import { A, top, ui } from './state.js';
-import { esc, promptBox, render, renderLayer, sheetHead, shortDate, toast, today } from './core.js';
+import { esc, icon, promptBox, render, renderLayer, sheetHead, shortDate, toast, today } from './core.js';
 
 // Default ranges, sets per week. null = no target (still counted, no band).
 const DEFAULTS = {
@@ -53,14 +53,25 @@ function bar(k, v, day, t, scale) {
   </button>`;
 }
 
-function rows(date, { all = false } = {}) {
-  const { vol, dayVol } = weekVolume(date);
+function rows(date, { all = false, day = true } = {}) {
+  const { vol, dayVol: dv } = weekVolume(date);
+  const dayVol = day ? dv : new Map();
   const keys = MUSCLES.map((m) => m[0]).filter((k) => k !== 'cardio' && (all || vol.get(k) > 0 || targetOf(k)));
   const scale = Math.max(20, ...keys.map((k) => Math.max(vol.get(k) || 0, targetOf(k)?.[1] || 0))) * 1.05;
   return keys.map((k) => bar(k, vol.get(k) || 0, dayVol.get(k) || 0, targetOf(k), scale)).join('');
 }
 
-const legend = `<p class="wklegend small"><span><i class="lb"></i>Target range</span><span><i class="lf"></i>This week</span><span><i class="ld"></i>Today</span></p>`;
+
+// The bars for any week, without today's mark (the weekly report's muscles section).
+export const weekBars = (date) => `<div class="wkrows">${rows(date, { day: false })}</div>`;
+
+// For the Progress tile: how many muscles with a range are in it this week.
+export function weeklySummary() {
+  const { vol } = weekVolume(today());
+  const keys = MUSCLES.map((m) => m[0]).filter((k) => targetOf(k));
+  const st = keys.map((k) => status(vol.get(k) || 0, targetOf(k)));
+  return { keys: keys.length, ok: st.filter((x) => x === 'ok').length, under: st.filter((x) => x === 'under').length, over: st.filter((x) => x === 'over').length };
+}
 
 // Progress tab card: the muscles that are short or over, with the full list one tap away.
 export function weeklyCard() {
@@ -81,14 +92,17 @@ export function sheetWeekly(st) {
   const { start, end, vol, prev } = weekVolume(date);
   const total = [...vol.values()].reduce((a, b) => a + b, 0);
   const lastTotal = [...prev.values()].reduce((a, b) => a + b, 0);
+  const info = st.info ? `<div class="wkinfo small"><p>A set counts 1 for the muscles an exercise targets and ½ for the ones it helps. The green band is your range for the week; the white part of a bar is today. Tap a muscle to change its range.</p>
+      <div class="btns"><button data-act="wkall">${st.all ? 'Hide muscles with no range or sets' : 'Show every muscle'}</button><button data-act="wkreset">Reset ranges</button></div></div>` : '';
   return `${sheetHead('Sets this week')}
     <div class="scroll">
-      <p class="muted small">${shortDate(start)} – ${shortDate(end)} · ${fmt(total)} sets so far (last week ${fmt(lastTotal)}). A set counts 1 for the muscles an exercise targets and ½ for the ones it helps. Tap a muscle to change its range.</p>
-      ${legend}
+      <div class="wktop"><span class="muted small">${shortDate(start)} – ${shortDate(end)} · <b>${fmt(total)}</b> sets (last week ${fmt(lastTotal)})</span>
+        <button class="icon sm ${st.info ? 'on' : ''}" data-act="wkinfo" aria-label="How this is counted" aria-expanded="${!!st.info}">${icon('info')}</button></div>
+      ${info}
       <div class="wkrows">${rows(date, { all: !!st.all })}</div>
-      <div class="btns"><button data-act="wkall">${st.all ? 'Hide muscles with no target or sets' : 'Show every muscle'}</button><button data-act="wkreset">Reset ranges</button></div>
     </div>`;
 }
+A.wkinfo = () => { const st = top(); st.info = !st.info; renderLayer(); };
 A.wkall = () => { const st = top(); st.all = !st.all; renderLayer(); };
 A.wktarget = async (d) => {
   const t = targetOf(d.k);

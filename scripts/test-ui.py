@@ -32,9 +32,17 @@ async def run():
         await pg.wait_for_selector('#nav button', timeout=15000)
         check('boots', not errs, '; '.join(errs))
 
+        # pages now live in hubs (tabs) and Settings sections; old names map to where they went
+        WHERE = {'Import from FitNotes': ('Data', 'FitNotes'), 'Export & backup': ('Data', 'Backup'), 'Import a program': ('Data', 'Program'),
+                 'My maxes': ('Strength', 'Maxes'), 'Lifting clubs': ('Strength', 'Clubs'), 'Strength score': ('Strength', 'Score'),
+                 'Exercises': ('Exercises', 'Library'), 'Exercise names': ('Exercises', 'Names'), 'About': ('Settings', None),
+                 'Plate calculator': ('Calculators', 'Plates'), '1RM calculator': ('Calculators', '1RM')}
         async def more(label):
+            row, tab = WHERE.get(label, (label, None))
             await pg.click('[data-tab=more]'); await T(150)
-            await pg.click(f'button.listbtn:has-text("{label}")'); await T(300)
+            await pg.click(f'button.listbtn:has-text("{row}")'); await T(300)
+            if tab: await pg.click(f'#layer.open .hubtabs button:has-text("{tab}")'); await T(300)
+            await pg.evaluate("() => document.querySelectorAll('#layer details.acc').forEach((d) => d.open = true)")
 
         # every sheet in More opens and closes
         await pg.click('[data-tab=more]'); await T()
@@ -86,9 +94,11 @@ async def run():
         if asked:
             await pg.locator('#layer [data-nm]').first.fill('100x12'); await pg.click('[data-act=needmaxsave]'); await T(400)
         await pg.click('[data-act=back]'); await T()
-        await pg.click('[data-tab=log]'); await T()
+        await pg.click('[data-tab=home]'); await T()
         rtxt = await pg.inner_text('.recovery') if await pg.locator('.recovery').count() else ''
-        check('Today shows muscle recovery, months-old muscles listed as not trained lately', 'Not trained lately' in rtxt or 'Nothing trained in the last 4 weeks' in rtxt, rtxt[:200])
+        await pg.click('[data-tab=log]'); await T()
+        check('Workout tab before starting has no duplicate recovery card', await pg.locator('#main .recovery').count() == 0, '')
+        check('Home shows muscle recovery, months-old muscles listed as not trained lately', 'Not trained lately' in rtxt or 'Nothing trained in the last 4 weeks' in rtxt, rtxt[:200])
         await pg.click('[data-act=startday]'); await T(800)
         if await pg.locator('#layer [data-nm]').count():
             await pg.click('[data-act=needmaxskip]'); await T(800)
@@ -224,11 +234,26 @@ async def run():
         await pg.click('[data-act=back]')
 
         await pg.click('[data-tab=prog]'); await T(400)
+        check('Progress is one screen of tiles', await pg.locator('#main .ptile').count() >= 8 and await pg.evaluate("() => { const e = document.querySelector('#main .scroll'); return e.scrollHeight <= e.clientHeight + 4; }"), '')
+        await pg.click('#main [data-sheet="hub:muscles:bodymap"]'); await T(400)
         await pg.click('[data-act=bmrange][data-v=all]'); await T(300)
         nshaded = await pg.locator('.bodymap .bm[fill*="color-mix"]').count()
         check('body map shades muscles worked', nshaded >= 6, str(nshaded))
         await pg.click('[data-act=bmview][data-v=table]'); await T(300)
         check('body map table view', await pg.locator('.bmtable button').count() >= 5, '')
+        await pg.click('#layer.open .hubtabs button:has-text("This week")'); await T(300)
+        check('Muscles hub switches tabs', await pg.locator('#layer .wkrow').count() >= 10, '')
+        while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        for t in ('graphs', 'prs', 'report'):
+            n = len(errs)
+            await pg.click(f'#main [data-sheet={t}]'); await T(300)
+            check(f'Progress tile opens: {t}', await pg.locator('#layer.open .sheet').count() == 1 and len(errs) == n, '; '.join(errs[n:]))
+            await pg.click('#layer.open [data-act=back]'); await T(200)
+        await more('Settings')
+        check('More has 6 rows and Settings has About inside', await pg.locator('#layer #ab-ver').count() == 1, '')
+        await pg.click('[data-act=back]'); await T(200)
+        await pg.click('[data-tab=more]'); await T(200)
+        check('More fits one screen', await pg.locator('#main button.listbtn').count() == 6, str(await pg.locator('#main button.listbtn').count()))
         for tab in ('home', 'cal', 'programs', 'prog', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)
@@ -316,7 +341,8 @@ async def run():
         # tag past workouts from the program page
         await pg.click('[data-tab=programs]'); await T(300)
         await pg.locator('[data-act=openprog]').first.click(); await T(400)
-        await pg.click('[data-act=backfill]'); await T(400)
+        await pg.click('[data-act=progmenu]'); await T(300)
+        await pg.click('[data-k=backfill]'); await T(400)
         await pg.locator('#bf-from').fill('2026-06-01'); await pg.locator('#bf-from').dispatch_event('change'); await T(400)
         nrows = await pg.locator('.bfrow').count()
         sug = await pg.locator('.bfrow:not(.off)').count()
@@ -365,6 +391,7 @@ async def run():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         await pg.click('[data-tab=programs]'); await T(300)
         await pg.locator('[data-act=openprog]').first.click(); await T(400)
+        await pg.evaluate("() => document.querySelectorAll('#layer details.pday').forEach((d) => d.open = true)")
         ptxt = await pg.inner_text('#layer')
         check('undo puts the program slot back', 'Romanian Deadlift' in ptxt, ptxt[:300])
         while await pg.locator('#layer.open [data-act=back]').count():
@@ -467,10 +494,7 @@ async def run():
         check('weekly range can be changed', '/12–18' in await pg.locator('#layer .wkrow[data-k=chest] .wkval').inner_text(), '')
         while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         await pg.click('[data-tab=prog]'); await T(400)
-        wkc = await pg.locator('#main [data-sheet=weekly]').count(); mtxt = await pg.inner_text('#main')
-        import re as _re
-        wdays = int((_re.search(r'(\d+)\s*\n\s*workouts this week', mtxt) or [0, '0'])[1])
-        check('weekly sets card shows when this week has workouts', (wkc >= 1) == (wdays > 0), f'card {wkc}, workouts this week {wdays}')
+        check('Progress has the Muscles tile', await pg.locator('#main [data-sheet="hub:muscles"]').count() == 1, '')
         await pg.click('[data-tab=log]'); await T(300)
         check('setup / quick log / weekly without errors', len(errs) == n, '; '.join(errs[n:]))
 

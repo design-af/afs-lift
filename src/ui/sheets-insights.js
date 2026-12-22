@@ -1,4 +1,5 @@
 // AFS Lift UI: sheets-insights. Split from main.js; see src/main.js for boot.
+import { weekBars } from './weekly.js';
 import * as C from '../calc.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
@@ -62,8 +63,8 @@ export function sheetReport(st) {
       </div>
       <h2>New PRs (${w.prs.length})</h2>
       ${w.prs.length ? w.prs.slice(0, 12).map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}"><span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">No new PRs this week.</p>'}
-      <h2>Muscles trained</h2>
-      <div class="card mcard">${muscles.map(([c, n]) => `<div class="mrow"><span class="mname">${esc(c.name)}</span><div class="mbar"><i style="width:${(n / Math.max(...muscles.map((m) => m[1]))) * 100}%;background:${c.color}"></i></div><b>${n}</b><span class="mdiff muted">sets</span></div>`).join('') || '<p class="muted small">—</p>'}</div>
+      <h2>Sets per muscle</h2>
+      <div class="card">${weekBars(w.ws)}<p class="muted small">Against your weekly ranges (green band). Tap a muscle to change its range.</p></div>
       <h2>Most volume</h2>
       ${topLifts.map(([id, v]) => `<div class="card brow" data-act="openex" data-id="${id}"><span>${esc(ex(id)?.name)}</span><b>${kU(v)}</b></div>`).join('')}
       <h2>Workouts</h2>

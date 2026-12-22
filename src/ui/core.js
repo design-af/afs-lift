@@ -177,11 +177,44 @@ export function render() {
   scheduleWidgetUpdate();
 }
 
+// ---------------------------------------------------------------- hubs: related pages as tabs of one page
+// A hub page is the stack entry of whichever tab is showing ({ type: 'maxes', hub: 'strength' }), so each
+// tab keeps its own state and actions. Switching tabs swaps the entry and remembers the one you left.
+export const HUBS = {
+  strength: { title: 'Strength', tabs: [['maxes', 'Maxes'], ['club', 'Clubs'], ['strength', 'Score']] },
+  muscles: { title: 'Muscles', tabs: [['weekly', 'This week'], ['bodymap', 'Body map']] },
+  calc: { title: 'Calculators', tabs: [['plates', 'Plates'], ['onerm', '1RM']] },
+  exercises: { title: 'Exercises', tabs: [['library', 'Library'], ['exnames', 'Names']] },
+  data: { title: 'Data', tabs: [['export', 'Backup'], ['import', 'FitNotes'], ['progimport', 'Program']] },
+};
+const hubKept = {};
+function hubWrap(st, fn) {
+  const h = HUBS[st.hub];
+  ui.embed = true;
+  let body;
+  try { body = fn(st); } finally { ui.embed = false; }
+  return `${sheetHead(h.title)}<nav class="hubtabs" role="tablist">${h.tabs.map(([t, l]) => `<button role="tab" aria-selected="${st.type === t}" class="${st.type === t ? 'on' : ''}" data-act="hubtab" data-t="${t}">${l}</button>`).join('')}</nav>${body}`;
+}
+export function openHub(hub, tab) {
+  const h = HUBS[hub];
+  const t = tab || h.tabs[0][0];
+  push((hubKept[hub] || {})[t] || { type: t, hub });
+}
+export function hubTab(t) {
+  const st = top();
+  if (!st?.hub || st.type === t) return;
+  (hubKept[st.hub] ||= {})[st.type] = st;
+  ui.stack[ui.stack.length - 1] = hubKept[st.hub][t] || { type: t, hub: st.hub };
+  renderLayer();
+}
+
 // ---------------------------------------------------------------- sheets (overlay stack)
 export function push(sheet) { ui.stack.push(sheet); renderLayer(); }
 export function pop() { ui.stack.pop(); render(); }
 
 export function sheetHead(title, extra = '') {
+  // inside a hub the hub draws the header; a page's own header buttons move to a small toolbar
+  if (ui.embed) return extra ? `<div class="hubbar">${extra}</div>` : '';
   return `<header class="top"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1 class="grow">${title}</h1>${extra}</header>`;
 }
 
@@ -208,7 +241,7 @@ export function renderLayer() {
     filter: [...layer.querySelectorAll('[data-filter]')].map((e) => e.value),
   } : null;
   layer.className = 'open';
-  layer.innerHTML = `<div class="sheet">${fn(st)}</div>`;
+  layer.innerHTML = `<div class="sheet">${st.hub ? hubWrap(st, fn) : fn(st)}</div>`;
   layer._st = st;
   if (keep) {
     const dets = layer.querySelectorAll('details');

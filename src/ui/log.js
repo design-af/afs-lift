@@ -88,11 +88,10 @@ export function viewLog() {
     return `${dateBar}<div class="scroll">
       ${ui.date !== today() ? `<button class="textbtn" data-act="today">Back to today</button>` : ''}
       ${upNextCard()}
-      ${ui.date === today() ? recoveryCard() : ''}
       <div class="empty"><p class="big">${ui.date === today() ? 'No workout yet today' : 'Nothing logged this day'}</p>
         <button class="primary wide" data-act="add">Start an empty workout</button>
         ${S.data.programs.length && !P.active() ? `<button class="wide" data-act="tab" data-tab="programs">Start a program</button>` : ''}
-        ${last ? `<button class="wide" data-act="repeat">Repeat ${shortDate(last)}'s workout</button><button class="wide" data-act="copyfrom">Copy previous workout</button>` : ''}</div>
+        ${last ? `<div class="row2 copyrow"><button data-act="repeat">Repeat ${shortDate(last)}</button><button data-act="copyfrom">Copy a workout…</button></div>` : ''}</div>
     </div>`;
   }
   const order = dayOrder(ui.date, groups);
@@ -427,12 +426,16 @@ export function recoveryFill(r) {
   const f = Math.max(0, Math.min(1, r.effHours / C.RESTED_H));
   return `color-mix(in srgb, var(--warn) ${Math.round(f * 100)}%, var(--bad))`;
 }
+A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
 export function recoveryCard() {
   const all = recoveryData();
   const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
   const stale = all.filter((r) => r.hours >= C.NOT_TRAINED_H);
   const ago = (h) => { const d = h / 24; return d < 60 ? `${Math.round(d / 7)} wk` : d < 365 ? `${Math.round(d / 30.4)} mo` : `${C.num(d / 365, 1)} yr`; };
-  const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${stale.sort((a, b) => a.hours - b.hours).map((r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`).join(' · ')}</p>` : '';
+  // the most recently trained few; the rest behind "+N more"
+  const staleSorted = stale.sort((a, b) => a.hours - b.hours);
+  const staleItem = (r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`;
+  const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${staleSorted.slice(0, ui.staleAll ? 99 : 4).map(staleItem).join(' · ')}${stale.length > 4 ? ` <button class="textbtn sm" data-act="staleall">${ui.staleAll ? 'less' : `+${stale.length - 4} more`}</button>` : ''}</p>` : '';
   if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
   const fmtH = (h) => `${Math.round(h)} h`;
   const byKey = new Map(rows.map((r) => [r.c.key, r]));

@@ -4,6 +4,7 @@ import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
+import { openHub, hubTab } from './core.js';
 import * as F from '../feedback.js';
 import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
@@ -27,9 +28,11 @@ A.today = () => { ui.date = today(); ui.stack = []; ui.tab = 'log'; render(); };
 A.pickdate = () => push({ type: 'datepick' });
 A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []; ui.tab = 'log'; render(); } };
 A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.month = C.isoDate(dt).slice(0, 7); render(); };
-A.calday = (d) => { ui.date = d.date; ui.tab = 'log'; render(); };
+// Calendar: the first tap shows that day under the month; tapping it again (or Open) goes to it.
+A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'; } else ui.calSel = d.date; render(); };
 A.back = () => pop();
-A.open = (d) => push({ type: d.sheet });
+A.open = (d) => (d.sheet.startsWith('hub:') ? openHub(...d.sheet.slice(4).split(':')) : push({ type: d.sheet }));
+A.hubtab = (d) => hubTab(d.t);
 A.note = () => push({ type: 'note', date: ui.date });
 A.savenote = async () => {
   const st = top();

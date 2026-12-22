@@ -992,8 +992,8 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .fex .wsetup { margin: 4px 0 0; font-size: 13px; }
 
 /* sets this week */
-.wkrows { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 12px; }
-.wkrow { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 10px; padding: 7px 2px; background: none; border: 0; color: var(--fg); text-align: left; width: 100%; }
+.wkrows { display: flex; flex-direction: column; gap: 0; margin: 4px 0 8px; }
+.wkrow { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 10px; padding: 4px 2px; background: none; border: 0; color: var(--fg); text-align: left; width: 100%; }
 .wkname { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
 .wkname::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .wkbar { position: relative; height: 12px; border-radius: 6px; background: var(--bg3); overflow: hidden; }
@@ -1036,3 +1036,63 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .rrmus small { color: var(--mute); font-size: 11px; text-align: right; }
 .rrmus.ok b { color: #0aac23; } .rrmus.under b { color: #fbb315; } .rrmus.over b { color: #dc3c3d; }
 .rrprs { margin: 6px 0; padding-left: 18px; font-size: 14px; line-height: 1.7; }
+
+/* hubs: related pages as tabs */
+.hubtabs { display: flex; gap: 4px; padding: 0 16px 8px; border-bottom: 1px solid var(--line); flex: none; }
+.hubtabs button { flex: 1; padding: 9px 4px; border: 0; border-radius: 10px; background: none; color: var(--mute); font-weight: 600; font-size: 14px; }
+.hubtabs button.on { background: var(--bg3); color: var(--fg); }
+.hubbar { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; flex: none; }
+
+/* Progress tiles */
+.ptiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ptile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; padding: 10px 14px; border-radius: 16px; background: var(--bg2); border: 1px solid var(--line); color: var(--fg); text-align: left; overflow: hidden; }
+.ptlab { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.ptile b { font-family: var(--display); font-size: 30px; line-height: 1.05; margin-top: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptile b small { font-size: 15px; color: var(--mute); font-family: var(--body, inherit); }
+.ptsub { font-size: 12px; color: var(--mute); line-height: 1.25; }
+
+/* settings: collapsible sections */
+details.acc { border-bottom: 1px solid var(--line); }
+details.acc > summary { list-style: none; display: flex; flex-direction: column; gap: 2px; padding: 14px 28px 14px 2px; cursor: pointer; position: relative; }
+details.acc > summary::-webkit-details-marker { display: none; }
+details.acc > summary::after { content: ''; position: absolute; right: 8px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: translateY(-70%) rotate(45deg); transition: transform .15s; }
+details.acc[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+details.acc > summary b { font-size: 17px; }
+.accbody { padding: 0 2px 16px; }
+
+/* program days fold */
+details.pday > summary { list-style: none; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; cursor: pointer; }
+details.pday > summary::-webkit-details-marker { display: none; }
+details.pday > summary h3 { margin: 0; }
+details.pday[open] > summary { margin-bottom: 8px; }
+
+details.moresteps > summary { color: var(--accent); font-weight: 600; font-size: 14px; padding: 4px 0 8px; cursor: pointer; list-style: none; }
+details.moresteps > summary::-webkit-details-marker { display: none; }
+details.moresteps[open] > summary { display: none; }
+
+.wktop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+.wkinfo { background: var(--bg2); border-radius: 12px; padding: 4px 12px 10px; margin: 4px 0 8px; color: var(--mute); }
+.wkinfo .btns button { font-size: 13px; }
+
+/* calendar: the selected day */
+.calday { margin-top: 10px; padding: 12px 14px; }
+.caldhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.caldhead h3 { margin: 2px 0 0; }
+.caldex { display: grid; grid-template-columns: 1fr; gap: 1px; padding: 6px 0 6px 10px; border-left: 3px solid var(--cat); margin: 4px 0; }
+.caldex b { font-size: 14px; }
+.caldex span { font-size: 13px; color: var(--mute); }
+.caldex small { color: var(--mute); }
+.calnote { margin: 8px 0 0; color: var(--mute); white-space: pre-line; max-height: 4.2em; overflow: hidden; }
+
+/* slimmer rest bar: ~40px instead of ~56px, so one-screen pages still fit while it runs */
+#timerbar { padding: 4px 12px; gap: 4px; }
+#timerbar b { font-size: 22px; }
+#timerbar button { padding: 5px 10px; font-size: 14px; }
+
+/* hub page buttons (e.g. Clubs' Lifts) sit in the header row, not a row of their own */
+.hubbar { position: absolute; top: 10px; right: 12px; padding: 0; z-index: 2; }
+/* backup page */
+.filebtn b, .listbtn b { display: block; }
+.expbtns .listbtn { margin: 0; }
+.copyrow { gap: 8px; margin-top: 8px; }
+.copyrow button { padding: 13px 8px; }
