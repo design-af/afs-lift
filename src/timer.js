@@ -3,7 +3,8 @@ import { buzz, scheduleRestEnd, cancelRestEnd, liveRest, liveRestClear } from '.
 import { settings } from './store.js';
 const live = (fn) => { if (settings.liveTimers !== false) fn(); };
 let label = '';
-export function setLabel(t) { label = t || ''; }
+let action = null; // { id, label } → a "Log …" button on the rest notification
+export function setLabel(t, a = null) { label = t || ''; action = a; }
 
 const KEY = 'afs-lift-timer';
 let end = 0;
@@ -55,7 +56,7 @@ export function start(secs) {
   end = Date.now() + secs * 1000;
   save();
   scheduleRestEnd(end);
-  live(() => liveRest(end, label));
+  live(() => liveRest(end, label, action));
   loop();
   listener(state());
 }
@@ -66,7 +67,7 @@ export function adjust(delta) {
   total = Math.max(total + delta, 1);
   save();
   scheduleRestEnd(end);
-  live(() => liveRest(end, label));
+  live(() => liveRest(end, label, action));
   listener(state());
 }
 

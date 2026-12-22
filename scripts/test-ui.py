@@ -445,6 +445,35 @@ async def run():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         await pg.click('[data-tab=log]'); await T(300)
         check('swipe / complete all / feedback without errors', len(errs) == n, '; '.join(errs[n:]))
+        # machine settings, log-from-notification, sets this week, block report
+        n = len(errs)
+        await pg.click('[data-tab=log]'); await T(300)
+        if not await pg.locator('#main [data-act=wmenu]:visible').count():
+            await pg.locator('#main .wroll').first.click(); await T(400)
+        await pg.locator('#main [data-act=wmenu]:visible').first.click(); await T(300)
+        await pg.click('[data-k=setup]'); await T(300)
+        await pg.locator('#modal input, .modal input').first.fill('Seat 4, pad 2'); await pg.click('[data-m=ok]'); await T(500)
+        check('machine settings show on the set card', await pg.locator('#main .wsetup:has-text("Seat 4, pad 2")').count() >= 1, '')
+        qa = await pg.evaluate("() => { const t = new Date(); const iso = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; return window.__afsQuick.quickAction(iso); }")
+        if qa:
+            before = await pg.locator('#main .wcheck.on').count()
+            await pg.evaluate("id => window.__afsQuick.quickLog(id)", qa['id']); await T(600)
+            while await pg.locator('#layer.open [data-act=fbskip]').count(): await pg.click('#layer.open [data-act=fbskip]'); await T(300)
+            check('notification button logs the next set', qa['label'].startswith('Log') and await pg.locator('#main .wcheck.on').count() >= before, str(qa))
+        await pg.click('[data-act=wmuscles]'); await T(500)
+        check('Muscles opens sets this week', await pg.locator('#layer .wkrow').count() >= 10, '')
+        await pg.locator('#layer .wkrow[data-k=chest]').click(); await T(300)
+        await pg.locator('#modal input, .modal input').first.fill('12-18'); await pg.click('[data-m=ok]'); await T(400)
+        check('weekly range can be changed', '/12–18' in await pg.locator('#layer .wkrow[data-k=chest] .wkval').inner_text(), '')
+        while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        await pg.click('[data-tab=prog]'); await T(400)
+        wkc = await pg.locator('#main [data-sheet=weekly]').count(); mtxt = await pg.inner_text('#main')
+        import re as _re
+        wdays = int((_re.search(r'(\d+)\s*\n\s*workouts this week', mtxt) or [0, '0'])[1])
+        check('weekly sets card shows when this week has workouts', (wkc >= 1) == (wdays > 0), f'card {wkc}, workouts this week {wdays}')
+        await pg.click('[data-tab=log]'); await T(300)
+        check('setup / quick log / weekly without errors', len(errs) == n, '; '.join(errs[n:]))
+
         # the animation credit: a faded © that opens to show the owner
         while await pg.locator('#layer.open [data-act=back]').count():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)

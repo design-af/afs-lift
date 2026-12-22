@@ -3,6 +3,7 @@ import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
 import * as F from '../feedback.js';
+import { quickAction } from './actions-workout.js';
 import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
@@ -222,7 +223,9 @@ export function syncLiveWorkout(date, title, fin) {
   if (r.pausedAt) return liveWorkoutClear();
   const start = (r.start || Math.min(...ats) - 120000) + (r.pausedMs || 0);
   const work = all.filter((s) => s.kind !== 'warm');
-  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets`);
+  const qa = quickAction(date);
+  const nx = qa && S.get('sets', qa.id);
+  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets${nx ? ` · Next: ${ex(nx.exerciseId)?.name || ''}` : ''}`, qa);
 }
 export function workoutElapsed(date) {
   const r = workoutRec(date);
@@ -326,6 +329,8 @@ export function exerciseSection(exId, list, n, focus = null) {
     </div>`;
   }).join('');
   const cols = cardio ? `<span>${dUnit()}</span><span>Time</span>` : `<span>${e?.type === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>`;
+  // machine settings (seat, pins, handles…): tap to change
+  const setupLine = e?.setup ? `<button class="wsetup" data-act="wsetup" data-id="${exId}"><em>Setup</em> ${esc(e.setup)}</button>` : '';
   // complete all: log every remaining set as planned (filled when they're all done; tap again to undo)
   // (list view: in the table header above the set checks; focus view: with the tools under the sets)
   const allBtn = list.some((s) => !s.skipped) ? `<button class="wall ${finished ? 'on' : ''}" data-act="wall" data-id="${exId}" aria-label="${finished ? 'Undo all sets' : 'Complete all sets'}" title="${finished ? 'Undo all' : 'Complete all'}">${icon('check2')}</button>` : '';
@@ -355,7 +360,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
     const anim = focus.active ? gvFigure(e, { cls: 'fmedia' }) : '';
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
-    const planLine = plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '';
+    const planLine = (plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '') + setupLine;
     const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
@@ -375,6 +380,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     </header>
     ${collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
+    ${setupLine}
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}
     <div class="wtable">

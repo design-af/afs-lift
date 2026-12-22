@@ -52,18 +52,78 @@ A.wcheck = async (d) => {
   if (prsFor(e.id).has(saved.id)) toast(`New PR · ${short(saved, e)}`);
   // rest, or the next exercise of a superset
   const grp = P.supersetOf(s.date, s.exerciseId);
-  {
-    // label the rest notification with what's next
-    const open = setsOn(s.date).filter((x) => !C.isDone(x) && !x.skipped).sort(C.setOrder);
-    const next = open.find((x) => x.exerciseId === s.exerciseId) || open[0];
-    const ne = next && ex(next.exerciseId);
-    Timer.setLabel(next ? `Next: ${ne?.name || ''}${(next.kg || next.tkg) ? ` ${W(next.kg || next.tkg)} ${unit()}` : ''}${(next.reps || next.treps) ? ` × ${next.reps || next.treps}` : ''}` : 'Last set done');
-  }
-    if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  labelRest(s.date, s.exerciseId);
+  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
   anchorEx(s.exerciseId); // no jumping: the exercise stays put even when it rolls up
   render();
   maybeSurvey(s.date);
 };
+
+// Machine settings: one line per exercise (seat 4, pad 2, wide grip…), shown on its set card.
+A.wsetup = async (d) => {
+  const e = ex(d.id);
+  if (!e) return;
+  const v = await promptBox(`Machine settings for ${esc(e.name)} (seat, pins, handles…)`, e.setup || '', 'text');
+  if (v === null) return;
+  const setup = v.trim();
+  await S.put('exercises', { ...e, setup: setup || undefined });
+  toast(setup ? 'Machine settings saved' : 'Machine settings cleared');
+  render();
+};
+
+// ---------------------------------------------------------------- logging from the notification
+// The next set to do: carry on with the exercise you're on, else the first open set of the day.
+export function nextSet(date, afterEx = null) {
+  const all = setsOn(date);
+  const open = all.filter((x) => !C.isDone(x) && !x.skipped).sort(C.setOrder);
+  if (!afterEx) {
+    const last = all.filter(C.isDone).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    afterEx = last?.exerciseId;
+  }
+  return open.find((x) => x.exerciseId === afterEx) || open[0] || null;
+}
+// What it would log: the typed values, else the plan. null when something's missing (e.g. a "?" target).
+function planned(s, e) {
+  const kg = s.kg > 0 ? s.kg : s.tkg > 0 ? s.tkg : 0;
+  const reps = s.reps > 0 ? s.reps : s.treps > 0 ? s.treps : 0;
+  if ((e?.type === 'weight_reps' || e?.type === 'reps') && !(reps > 0)) return null;
+  if (e?.type === 'weight_reps' && !(kg > 0)) return null;
+  if (e && !['weight_reps', 'reps'].includes(e.type) && !(s.secs > 0 || s.km > 0 || s.tsecs > 0)) return null;
+  return { kg, reps };
+}
+// The "Log …" button for a notification: { id, label } for the next set, or null.
+export function quickAction(date, afterEx = null) {
+  const n = nextSet(date, afterEx);
+  const e = n && ex(n.exerciseId);
+  const v = n && planned(n, e);
+  if (!v) return null;
+  return { id: n.id, label: e.type === 'weight_reps' ? `Log ${We(v.kg, e)}×${v.reps}` : e.type === 'reps' ? `Log ×${v.reps}` : 'Log set' };
+}
+export function labelRest(date, exId) {
+  const next = nextSet(date, exId);
+  const ne = next && ex(next.exerciseId);
+  const W2 = (kg) => We(kg, ne);
+  Timer.setLabel(next ? `Next: ${ne?.name || ''}${(next.kg || next.tkg) ? ` ${W2(next.kg || next.tkg)} ${uOf(ne)}` : ''}${(next.reps || next.treps) ? ` × ${next.reps || next.treps}` : ''}` : 'Last set done', quickAction(date, exId));
+}
+// Log a set as planned (the notification button). Same as tapping its check: fills, re-aims back-offs,
+// starts the rest, re-labels the notifications.
+export async function quickLog(id) {
+  const s = S.get('sets', id);
+  if (!s || C.isDone(s)) return;
+  const e = ex(s.exerciseId);
+  const v = planned(s, e);
+  if (!v) return;
+  const saved = { ...s, kg: v.kg, reps: v.reps, done: true, skipped: undefined, at: Date.now() };
+  await S.put('sets', saved);
+  await fillEmpty(saved);
+  await P.refreshRelative(saved);
+  if (!S.get('notes', 'w|' + s.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + s.date) || {}), id: 'w|' + s.date, start: Date.now() - 60000 });
+  labelRest(s.date, s.exerciseId);
+  const grp = P.supersetOf(s.date, s.exerciseId);
+  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  render();
+  maybeSurvey(s.date);
+}
 // Warm-ups: your template for 1–4 sets (Settings → Warm-ups), built from the heaviest working target.
 // The program's warm-up count picks the template; with no count (or 0), you choose.
 export function programWarmupCount(list) {
@@ -196,6 +256,7 @@ A.wmenu = async (d) => {
     ...(e.type === 'weight_reps' ? [{ k: 'plates', label: 'Plate calculator', icon: 'plates' }] : []),
     { k: 'rest', label: 'Rest timer', value: C.fmtDuration(rest) + (tagged && item?.rest ? ' (program)' : e.rest ? '' : ' (default)'), icon: 'timer' },
     { k: 'step', label: 'Weight step', value: `${W(step)} ${unit()}`, icon: 'up' },
+    { k: 'setup', label: 'Machine settings', value: e.setup || 'seat, pins, handles…', icon: 'edit' },
     ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
     { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
     ...(i > 0 ? [{ k: 'up', label: 'Move up', icon: 'up' }] : []),
@@ -211,6 +272,7 @@ A.wmenu = async (d) => {
     const v = await promptBox(`Rest for ${e.name} (seconds or m:ss)${tagged && item?.rest ? ' — sets the exercise default; the program’s rest still applies in this program' : ''}`, C.fmtDuration(rest));
     if (v !== null && C.parseDuration(v) > 0) { await S.put('exercises', { ...e, rest: C.parseDuration(v) }); toast('Rest saved for this exercise'); }
   }
+  if (k === 'setup') return A.wsetup({ id: d.id });
   if (k === 'step') {
     const v = await promptBox(`Weight step for ${e.name} (${uOf(e)})`, We(step, e), 'text');
     if (v !== null && parseFloat(v) > 0) {
@@ -253,12 +315,8 @@ A.wtimer = async () => {
   if (k.startsWith('start:')) Timer.start(Number(k.slice(6)));
   if (k === 'auto') await S.saveSettings({ autoTimer: !S.settings.autoTimer });
 };
-A.wmuscles = () => {
-  const m = C.setsByCategory(S.data.sets, ex, ui.date, C.addDays(ui.date, 1));
-  const rows = [...m].map(([cid, n]) => [S.get('categories', cid), n]).filter(([c]) => c).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(1, ...rows.map((r) => r[1]));
-  actionSheet('Working sets by muscle today', [{ html: `<div class="asrow col">${rows.map(([c, n]) => `<div class="mrow"><span class="mname">${esc(c.name)}</span><div class="mbar"><i style="width:${(n / max) * 100}%;background:${c.color}"></i></div><b>${n}</b><span></span></div>`).join('') || '<p class="muted">Log a set to see this.</p>'}</div>` }]);
-};
+// The workout's Muscles button: this week's sets per muscle against your ranges, today's share marked.
+A.wmuscles = () => push({ type: 'weekly', date: ui.date });
 A.wdaymenu = async () => {
   const groups = dayGroups(ui.date);
   const k = await actionSheet('Workout', [

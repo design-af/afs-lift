@@ -21,7 +21,8 @@ import * as C from './calc.js';
 import { App } from '@capacitor/app';
 import * as S from './store.js';
 import { seedIfEmpty } from './seed.js';
-import { isNative } from './native.js';
+import { isNative, onNotificationLog } from './native.js';
+import { quickAction, quickLog } from './ui/actions-workout.js';
 import { A, SHEETS, ui } from './ui/state.js';
 import { $, esc, icon, modal, pop, render, toast, today } from './ui/core.js';
 import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js';
@@ -34,6 +35,8 @@ import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
 import { sheetGvPick } from './ui/gv-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
+import { sheetWeekly } from './ui/weekly.js';
+import { sheetRunReport } from './ui/runreport.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
 
@@ -42,6 +45,8 @@ Object.assign(SHEETS, {
   gvpick: sheetGvPick,
   fbsurvey: sheetFbSurvey,
   fbreport: sheetFbReport,
+  weekly: sheetWeekly,
+  runreport: sheetRunReport,
   maxchart: sheetMaxChart,
   exnames: sheetNames,
   copy: sheetCopy,
@@ -137,5 +142,7 @@ App.addListener('appStateChange', ({ isActive }) => {
   render();
   Timer.onTimer(renderTimer);
   setTimeout(() => backupIfDue(), 4000); // after the first screen is up
+  if (!isNative) window.__afsQuick = { quickLog, quickAction }; // browser tests press the notification button through this
+  onNotificationLog((id) => quickLog(id)); // "Log 200×6" pressed on a notification (now or while closed)
   if (isNative) document.body.classList.add('native');
 })();

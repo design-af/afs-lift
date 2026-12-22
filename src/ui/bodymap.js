@@ -12,10 +12,10 @@ import { bodyFigure, accentShade } from './body.js';
 export const RANGES = [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y'], ['all', 'All']];
 
 // Sets per muscle since a date: primary muscles 1, secondary 0.5.
-export function muscleVolume(since) {
+export function muscleVolume(since, keep = null) {
   const vol = new Map(), byEx = new Map();
   for (const s of S.data.sets) {
-    if ((since && s.date < since) || !C.isDone(s) || !C.isWork(s) || !(s.reps > 0 || s.secs > 0)) continue;
+    if ((since && s.date < since) || (keep && !keep(s)) || !C.isDone(s) || !C.isWork(s) || !(s.reps > 0 || s.secs > 0)) continue;
     const e = ex(s.exerciseId);
     for (const m of musclesOf(e)) {
       const w = m.primary ? 1 : 0.5;

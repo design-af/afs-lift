@@ -75,9 +75,10 @@ export function progOverview(p, running) {
         return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, running ? nextWk : 1)}</span></div>`;
       }).join('') || '<p class="muted small">No exercises yet.</p>'}
     </section>`).join('');
-  const runs = (p.history || []).slice().reverse().map((h) => `<div class="card brow"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts</b></div>`).join('');
+  const runs = (p.history || []).slice().reverse().map((h) => `<button class="card brow" data-act="runreport" data-prog="${p.id}" data-run="${h.id}"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts · report</b></button>`).join('');
   return `${head}
     <button class="wide ghost" data-act="backfill" data-id="${p.id}">Tag past workouts to this program</button>
+    ${running && P.runSets(p).some(C.isDone) ? `<button class="wide ghostbtn" data-act="runreport" data-prog="${p.id}" data-run="${p.run.id}">Block report so far</button>` : ''}
     ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
     <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
     <button class="wide ghostbtn" data-act="open" data-sheet="maxes">My maxes: check or enter your 1RMs</button>

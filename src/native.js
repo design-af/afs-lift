@@ -71,18 +71,27 @@ export async function cancelRestEnd() {
 // ---------- live timers in the notification bar (WorkoutTimersPlugin.kt) ----------
 const Timers = registerPlugin('WorkoutTimers');
 let lastWorkout = '';
-export async function liveWorkout(start, title, text) {
+// action: { id, label } puts a "Log 200×6" button on the notification for that set
+const act = (a) => (a ? { actionId: a.id, actionLabel: a.label } : {});
+export async function liveWorkout(start, title, text, action = null) {
   if (!isNative) return;
-  const key = `${start}|${title}|${text}`;
+  const key = `${start}|${title}|${text}|${action?.id || ''}|${action?.label || ''}`;
   if (key === lastWorkout) return;
   if (!(await prepNotifications())) return;
   lastWorkout = key;
-  Timers.showWorkout({ start, title, text }).catch(() => { lastWorkout = ''; });
+  Timers.showWorkout({ start, title, text, ...act(action) }).catch(() => { lastWorkout = ''; });
 }
 export function liveWorkoutClear() { if (isNative && lastWorkout) { lastWorkout = ''; Timers.clearWorkout().catch(() => {}); } }
-export async function liveRest(end, text) {
+export async function liveRest(end, text, action = null) {
   if (!isNative || !(await prepNotifications())) return;
-  Timers.showRest({ end, title: 'Rest', text: text || '' }).catch(() => {});
+  Timers.showRest({ end, title: 'Rest', text: text || '', ...act(action) }).catch(() => {});
+}
+// Sets logged from a notification button: queued natively, handed over here (now, and on every start).
+export function onNotificationLog(fn) {
+  if (!isNative) return;
+  const drain = async () => { try { const r = await Timers.takePending(); for (const id of r?.ids || []) await fn(id); } catch {} };
+  Timers.addListener('logSet', drain).catch?.(() => {});
+  drain();
 }
 export function liveRestClear() { if (isNative) Timers.clearRest().catch(() => {}); }
 

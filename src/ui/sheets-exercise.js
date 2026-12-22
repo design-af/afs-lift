@@ -357,6 +357,7 @@ export function sheetExEdit(st) {
       <label class="lab">Form link <span class="muted small">YouTube or any page</span></label><input id="ee-form" inputmode="url" value="${esc(e.formUrl || '')}" placeholder="https://…">
       <label class="lab">Form photos</label>
       <div id="ee-lib" class="libpick" data-cur="${esc(e.fedb || '')}"><p class="muted small">Looking for matches…</p></div>
+      <label class="lab" for="ee-setup">Machine settings <span class="muted small">shown on the set card</span></label><input id="ee-setup" placeholder="Seat 4, pad 2, wide grip" value="${esc(e.setup || '')}">
       <label class="lab">Notes</label><textarea id="ee-notes" rows="3" placeholder="Setup cues, seat height…">${esc(e.notes)}</textarea>
       <label class="check"><input type="checkbox" id="ee-fav" ${e.fav ? 'checked' : ''}> Favourite</label>
       <div class="btns"><button class="primary" data-act="saveex">Save</button>${st.exId ? `<button class="danger" data-act="delex" data-count="${count}">Delete</button>` : ''}</div>

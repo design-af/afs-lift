@@ -380,7 +380,7 @@ A.saveex = async () => {
   const base = st.exId ? ex(st.exId) : { id: S.uid() };
   const exUnit = $('#ee-unit')?.value || '';
   const stepU = uOf({ ...base, name, unit: exUnit });
-  const obj = { ...base, name, unit: exUnit, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, stepU) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), fav: $('#ee-fav').checked,
+  const obj = { ...base, name, unit: exUnit, categoryId: catId, type: $('#ee-type').value, increment: inc > 0 ? C.fromUnit(inc, stepU) : 0, rest: rest > 0 ? rest : 0, notes: $('#ee-notes').value.trim(), setup: ($('#ee-setup')?.value || '').trim() || undefined, fav: $('#ee-fav').checked,
     formUrl: $('#ee-form').value.trim(), fedb: st.fedb !== undefined ? st.fedb : base.fedb || '',
     muscles: { primary: [...st.mus.primary], secondary: [...st.mus.secondary] }, muscleSource: 'you',
     aliases: [...new Set(($('#ee-aka')?.value || '').split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== name.toLowerCase()))] };
@@ -724,11 +724,14 @@ A.endprog = async (d) => {
   const p = S.get('programs', d.id);
   const st = P.status(p);
   if (!st.finished && !(await confirmBox('End this program now? Your logged workouts stay, and you can run it again later.', 'End program', true))) return;
+  const runId = p.run.id;
+  const logged = P.runSets(p).some(C.isDone);
   // drop planned sets that were never logged
   await S.delMany('sets', P.runSets(p).filter((s) => !C.isDone(s)).map((s) => s.id));
   await P.endRun(S.get('programs', d.id), today());
   toast('Program finished');
   render();
+  if (logged) push({ type: 'runreport', prog: p.id, run: runId }); // the block report, straight away
 };
 A.startday = async (d) => {
   const p = S.get('programs', d.id);

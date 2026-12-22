@@ -103,7 +103,7 @@ export async function startRun(p, date) {
 
 export async function endRun(p, date) {
   const st = status(p);
-  const entry = { id: p.run.id, start: p.run.start, ended: date, done: st.done, skipped: st.skipped };
+  const entry = { id: p.run.id, start: p.run.start, ended: date, done: st.done, skipped: st.skipped, total: st.total };
   await S.put('programs', { ...p, run: null, history: [...(p.history || []), entry] });
 }
 
