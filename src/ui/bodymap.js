@@ -43,7 +43,7 @@ export function bodyMapBlock() {
   const legend = keys.map((k) => `<button class="bmleg" data-act="bmpick" data-k="${esc(k)}"><i style="background:${accentShade(vol.get(k), max)}"></i>${esc(MUSCLE[k].label)} <b>${fmt(vol.get(k))}</b></button>`).join('');
   const table = `<div class="bmtable">${keys.map((k) => `<button data-act="bmpick" data-k="${esc(k)}"><span style="color:${MUSCLE[k].color}">${esc(MUSCLE[k].label)}</span><i><em style="width:${(vol.get(k) / max) * 100}%"></em></i><b>${fmt(vol.get(k))}</b></button>`).join('')}</div>`;
   return `<section class="card bodymap">
-    <div class="bmhead"><span class="muted small">WORKING SETS</span><div class="segs">${chips([['body', 'Body'], ['table', 'Table']], view, 'bmview')}</div></div>
+    <div class="bmhead"><span class="muted small">MUSCLES WORKED</span><div class="segs">${chips([['body', 'Body'], ['table', 'Table']], view, 'bmview')}</div></div>
     <div class="segs wide">${chips(RANGES, r, 'bmrange')}</div>
     ${!keys.length ? '<p class="muted small">No working sets in this range.</p>' : view === 'table' ? table : `<div class="bmfigs">${figure('front', vol, max)}${figure('back', vol, max)}</div><div class="bmlegend">${legend}</div>`}
     <p class="muted small">Helper muscles count half. Tap a muscle for its exercises.</p>

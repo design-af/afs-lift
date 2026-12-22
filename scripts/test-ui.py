@@ -234,17 +234,16 @@ async def run():
         await pg.click('[data-act=back]')
 
         await pg.click('[data-tab=prog]'); await T(400)
-        check('Progress is one screen of tiles', await pg.locator('#main .ptile').count() >= 8 and await pg.evaluate("() => { const e = document.querySelector('#main .scroll'); return e.scrollHeight <= e.clientHeight + 4; }"), '')
-        await pg.click('#main [data-sheet="hub:muscles:bodymap"]'); await T(400)
-        await pg.click('[data-act=bmrange][data-v=all]'); await T(300)
+        check('Progress has tiles, the exercise graph and the body map', await pg.locator('#main .ptile').count() == 6 and await pg.locator('#main .chartcard').count() == 1 and await pg.locator('#main .bodymap').count() == 1, '')
+        await pg.click('#main [data-act=bmrange][data-v=all]'); await T(300)
         nshaded = await pg.locator('.bodymap .bm[fill*="color-mix"]').count()
         check('body map shades muscles worked', nshaded >= 6, str(nshaded))
         await pg.click('[data-act=bmview][data-v=table]'); await T(300)
         check('body map table view', await pg.locator('.bmtable button').count() >= 5, '')
-        await pg.click('#layer.open .hubtabs button:has-text("This week")'); await T(300)
+        await pg.click('#main [data-sheet="hub:muscles"]'); await T(400)
         check('Muscles hub switches tabs', await pg.locator('#layer .wkrow').count() >= 10, '')
         while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
-        for t in ('graphs', 'prs', 'report'):
+        for t in ('prs', 'report'):
             n = len(errs)
             await pg.click(f'#main [data-sheet={t}]'); await T(300)
             check(f'Progress tile opens: {t}', await pg.locator('#layer.open .sheet').count() == 1 and len(errs) == n, '; '.join(errs[n:]))

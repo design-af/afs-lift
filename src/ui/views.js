@@ -190,7 +190,7 @@ export function sheetGraphs() {
 }
 export function sheetBodyMap() { return `${sheetHead('Muscles worked')}<div class="scroll">${bodyMapBlock()}</div>`; }
 
-// Progress: the numbers up top, then one tile per page. Everything fits on one screen.
+// Progress: the numbers up top, a tile per page, then the exercise graph and the body map right on the page.
 export function viewProgress() {
   if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
   const e = ex(ui.prog.exId);
@@ -216,13 +216,14 @@ export function viewProgress() {
       <div class="ptiles">
         ${tile('hub:muscles', 'Muscles', wk.keys ? `${wk.ok}<small>/${wk.keys}</small>` : '—', wk.keys ? (wk.under ? `in range · ${wk.under} short` : 'in range this week') : 'sets per muscle')}
         ${tile('report', 'Weekly report', w.dates.length ? `${w.dates.length}<small> workouts</small>` : '—', w.dates.length ? `last week · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()}` : 'no workouts last week')}
-        ${tile('graphs', 'Exercise graphs', e ? esc(e.name) : '—', e ? 'tap to pick a lift' : 'log some sets first')}
         ${tile('prs', 'PRs', `${prs.length}`, 'in the last 30 days')}
         ${tile('hub:strength:club', 'Strength', total ? `${C.num(C.toUnit(total, unit()), unit() === 'lb' ? 0 : 1)}<small>/${goal}</small>` : '—', total ? `${goal} lb club · maxes, score` : 'maxes, clubs, score')}
         ${tile('body', 'Body', bw ? `${bw.v}<small> ${bw.u}</small>` : '—', bw ? `weight · ${shortDate(bw.date)}` : 'weight, measures, photos')}
         ${tile('fbreport', 'Feedback', fb.length ? `${fb.length}` : '—', fb.length ? `answered · last ${shortDate(fb[fb.length - 1].date)}` : 'after each workout')}
-        ${tile('hub:muscles:bodymap', 'Muscles worked', `${yearDays}<small> in ${today().slice(0, 4)}</small>`, 'body map, any range')}
       </div>
+      ${e ? `<h2>Exercise graph</h2><button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
+        ${graphBlock(e, ui.prog)}` : ''}
+      ${bodyMapBlock()}
     </div>`;
 }
 function latestBodyWeight() {
