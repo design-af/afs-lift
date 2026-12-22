@@ -8,7 +8,7 @@ import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
-import { workoutRec, elapsedMs } from './sheets-workout.js';
+import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
@@ -220,9 +220,10 @@ export function syncLiveWorkout(date, title, fin) {
   if (date !== today()) return;
   const all = setsOn(date);
   const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
-  if (fin?.end || !ats.length || S.settings.liveTimers === false) return liveWorkoutClear();
+  if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();
   const r = workoutRec(date);
-  if (r.pausedAt) return liveWorkoutClear();
+  // shown once the clock is running (from the start of the day), or once a set is logged
+  if (r.pausedAt || !(isRunning(r) || ats.length)) return liveWorkoutClear();
   const start = (r.start || Math.min(...ats) - 120000) + (r.pausedMs || 0);
   const work = all.filter((s) => s.kind !== 'warm');
   const qa = quickAction(date);
@@ -231,7 +232,8 @@ export function syncLiveWorkout(date, title, fin) {
 }
 export function workoutElapsed(date) {
   const r = workoutRec(date);
-  if (!r.start || date !== today()) return '—';
+  // counts for today's workout, or one still running from another date (carried-over day, past midnight)
+  if (!r.start || (date !== today() && !isRunning(r))) return '—';
   return `${r.pausedAt ? '⏸ ' : ''}${C.fmtDuration(Math.round(elapsedMs(r) / 1000))}`;
 }
 setInterval(() => {

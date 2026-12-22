@@ -5,6 +5,7 @@ import * as P from '../programs.js';
 import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
 import { openHub, hubTab } from './core.js';
+import { ensureStarted } from './sheets-workout.js';
 import * as F from '../feedback.js';
 import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
@@ -49,6 +50,7 @@ export async function addToWorkout(exId) {
   const e = ex(exId);
   const date = ui.date;
   if (setsOn(date, exId).length) { render(); document.getElementById('wx-' + exId)?.scrollIntoView({ block: 'center' }); return; }
+  await ensureStarted(date); // first exercise of an empty workout starts the clock
   let prevDay = null;
   for (const s of setsFor(exId)) if (s.date < date && C.isDone(s) && (!prevDay || s.date > prevDay)) prevDay = s.date;
   const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
@@ -223,6 +225,7 @@ A.saveset = async () => {
   const wasEdit = sel && C.isDone(sel);
   if (!wasEdit) set.at = Date.now();
   await S.put('sets', set);
+  if (!wasEdit) await ensureStarted(set.date, 60000);
   st.sel = null;
   st.effort = undefined;
   st.kind = undefined;
@@ -756,6 +759,7 @@ A.startday = async (d) => {
   }
   ui.tab = 'log';
   ui.stack = [];
+  await ensureStarted(ui.date); // the workout clock starts with the day
   const day = p.days[st.next.dy];
   toast(`${day.name} loaded. Tap a set when it's done.`);
   render();

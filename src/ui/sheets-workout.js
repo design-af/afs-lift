@@ -12,6 +12,15 @@ export function workoutRec(date) {
   const start = fin?.start || (ats.length ? Math.min(...ats) - 120000 : 0);
   return { id: 'w|' + date, ...(fin || {}), start };
 }
+// Start the workout clock (once): when you start a program day, add the first exercise or log a set today.
+export async function ensureStarted(date, back = 0) {
+  if (date !== today()) return;
+  const rec = S.get('notes', 'w|' + date);
+  if (rec?.start || rec?.end) return;
+  await S.put('notes', { ...(rec || {}), id: 'w|' + date, start: Date.now() - back });
+}
+// Still going: started, not finished, and not left open for over 12 hours.
+export const isRunning = (r, now = Date.now()) => !!r.start && !r.end && now - r.start < 12 * 3600e3;
 export function elapsedMs(r, now = Date.now()) {
   if (!r.start) return 0;
   const until = r.end || (r.pausedAt || now);

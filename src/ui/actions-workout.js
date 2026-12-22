@@ -11,6 +11,7 @@ import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { restFor } from './actions.js';
 import { maybeSurvey } from './sheets-feedback.js';
+import { ensureStarted } from './sheets-workout.js';
 
 // ---------------------------------------------------------------- workout actions
 export function rowValues(id) {
@@ -47,7 +48,7 @@ A.wcheck = async (d) => {
   await S.put('sets', saved);
   await fillEmpty(saved);
   await P.refreshRelative(saved);
-  if (!S.get('notes', 'w|' + s.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + s.date) || {}), id: 'w|' + s.date, start: Date.now() - 60000 });
+  await ensureStarted(s.date, 60000);
   tap();
   if (prsFor(e.id).has(saved.id)) toast(`New PR · ${short(saved, e)}`);
   // rest, or the next exercise of a superset
@@ -117,7 +118,7 @@ export async function quickLog(id) {
   await S.put('sets', saved);
   await fillEmpty(saved);
   await P.refreshRelative(saved);
-  if (!S.get('notes', 'w|' + s.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + s.date) || {}), id: 'w|' + s.date, start: Date.now() - 60000 });
+  await ensureStarted(s.date, 60000);
   labelRest(s.date, s.exerciseId);
   const grp = P.supersetOf(s.date, s.exerciseId);
   if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
@@ -202,7 +203,7 @@ A.wall = async (d) => {
     await P.refreshRelative(saved);
     n++;
   }
-  if (n && !S.get('notes', 'w|' + ui.date)?.start) await S.put('notes', { ...(S.get('notes', 'w|' + ui.date) || {}), id: 'w|' + ui.date, start: Date.now() - 60000 });
+  if (n) await ensureStarted(ui.date, 60000);
   tap();
   toast(missing ? `Logged ${n}; ${missing} set${missing === 1 ? ' needs' : 's need'} a weight or reps first` : `Logged ${n} set${n === 1 ? '' : 's'}`);
   if (S.settings.wview === 'focus') (ui.focus ||= {}).advance = true;
