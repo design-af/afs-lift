@@ -69,6 +69,7 @@ export function sheetImport(st) {
       <label class="check"><input type="checkbox" data-chg="impopt" data-k="notes" ${st.notes !== false ? 'checked' : ''}> Workout notes <span class="muted small">&nbsp;${pv.notes}</span></label>
       <label class="check"><input type="checkbox" data-chg="impopt" data-k="routines" ${st.routines !== false ? 'checked' : ''}> Routines, as programs <span class="muted small">&nbsp;${pv.routines.length}${pv.routines.length ? ` · ${esc(pv.routines.slice(0, 3).join(', '))}${pv.routines.length > 3 ? '…' : ''}` : ''}</span></label>
       <label class="check"><input type="checkbox" data-chg="impopt" data-k="body" ${st.body !== false ? 'checked' : ''}> Body weight &amp; measurements <span class="muted small">&nbsp;${pv.body}</span></label>
+      ${pv.times ? `<label class="check"><input type="checkbox" data-chg="impopt" data-k="times" ${st.times !== false ? 'checked' : ''}> Workout start and end times <span class="muted small">&nbsp;${pv.times}</span></label>` : ''}
       ${st.routines !== false && pv.routines.length ? '<p class="muted small">Routine exercises you leave out are left out of those programs too.</p>' : ''}` : '';
   return `${sheetHead('Choose what to import')}
     <div class="scroll form">
@@ -222,10 +223,10 @@ A.impgo = async () => {
   if (st.mode === 'replace' && !(await confirmBox('Replace your logged workouts with what you chose from this file?', 'Replace', true))) return;
   $('#imp-out').innerHTML = '<p class="muted">Importing…</p>';
   try {
-    const r = await importFile(st.file, st.mode || 'merge', { only: st.sel, from: st.from || '', to: st.to || '', notes: st.notes !== false, routines: st.routines !== false, body: st.body !== false });
+    const r = await importFile(st.file, st.mode || 'merge', { only: st.sel, from: st.from || '', to: st.to || '', notes: st.notes !== false, routines: st.routines !== false, body: st.body !== false, times: st.times !== false });
     await assignMuscles(); // FitNotes categories → muscle groups
     st.preview = null; st.file = null; st.sel = null; st.open = null;
-    st.result = `<div class="card ok"><b>Imported from ${esc(r.kind)}</b><p>${r.sets} sets${r.exercises ? `, ${r.exercises} new exercises` : ''}${r.routines ? `, ${r.routines} routines (now programs)` : ''}${r.body ? `, ${r.body} body entries` : ''}${r.notes ? `, ${r.notes} workout notes` : ''}.${r.skipped ? ` Skipped ${r.skipped} unreadable rows.` : ''}</p>
+    st.result = `<div class="card ok"><b>Imported from ${esc(r.kind)}</b><p>${r.sets} sets${r.exercises ? `, ${r.exercises} new exercises` : ''}${r.routines ? `, ${r.routines} routines (now programs)` : ''}${r.body ? `, ${r.body} body entries` : ''}${r.notes ? `, ${r.notes} workout notes` : ''}${r.times ? `, ${r.times} workout times` : ''}${r.supersets ? `, supersets on ${r.supersets} days` : ''}${r.setNotes ? `, ${r.setNotes} set comments` : ''}${r.steps ? `, ${r.steps} weight steps` : ''}${r.bars ? `, ${r.bars} bar weights` : ''}.${r.unticked ? ` ${r.unticked} sets you never ticked off came in as skipped, so they don't count toward history, PRs or maxes.` : ''}${r.fixed ? ` Updated ${r.fixed} sets from an earlier import.` : ''}${r.skipped ? ` Skipped ${r.skipped} unreadable rows.` : ''}</p>
       <p class="muted small">Import again from the same file any time to add what you left out; anything already imported is skipped.</p>
       ${r.cardio ? '<p class="muted small">Check one cardio entry: if distances look 1000× off, tell Claude and the importer gets adjusted.</p>' : ''}</div>`;
   } catch (e) {

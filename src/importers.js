@@ -1,6 +1,6 @@
 // Brings in the user's own history: a FitNotes CSV export, a FitNotes backup file, or an AFS Lift backup.
 import * as S from './store.js';
-import { readWorkoutCSV, inferType, hashStr, argbToHex, normaliseDate } from './calc.js';
+import { readWorkoutCSV, inferType, hashStr, argbToHex, normaliseDate, isDone as C_isDone } from './calc.js';
 import { ensureCategory } from './seed.js';
 import { norm } from './exlib.js';
 
@@ -58,6 +58,7 @@ export async function previewFile(file) {
       notes: Number(rows('SELECT COUNT(*) AS n FROM WorkoutComment')[0]?.n) || 0,
       routines: rows('SELECT name FROM Routine').map((r) => String(r.name)),
       body: (Number(rows('SELECT COUNT(*) AS n FROM BodyWeight')[0]?.n) || 0) + (Number(rows('SELECT COUNT(*) AS n FROM MeasurementRecord')[0]?.n) || 0),
+      times: Number(rows('SELECT COUNT(*) AS n FROM WorkoutTime')[0]?.n) || 0,
     };
     close();
     return out;
@@ -154,6 +155,15 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
   const dists = logs.map((l) => Number(l.distance) || 0).filter((d) => d > 0).sort((a, b) => a - b);
   const distScale = dists.length && dists[Math.floor(dists.length / 2)] > 100000 ? 1 / 1000 : 1;
 
+  // FitNotes settings: its unit (for weight steps) and whether sets had to be ticked off
+  const fset = rows('SELECT * FROM settings')[0] || {};
+  const appLb = fset.metric === 0 || fset.metric === '0';
+  const ticking = Number(fset.mark_sets_complete) === 1;
+  const KG_LB = 0.45359237;
+  const toKg = (v, lb) => (lb ? v * KG_LB : v);
+  const bars = new Map(rows('SELECT * FROM Barbell').map((b) => [b.exercise_id, b]));
+  let steps = 0, barsSet = 0;
+
   const exMap = new Map();
   let newExercises = 0;
   // only the chosen exercises (default: the ones with sets) are created or linked
@@ -168,19 +178,56 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
       await S.put('exercises', ex);
       newExercises++;
     }
+    // its weight step (in FitNotes' unit, or the exercise's own: 1 kg, 2 lb) and bar/handle weight (0 kg, 1 lb),
+    // where AFS Lift doesn't have one yet
+    const upd = {};
+    const inc = Number(e.weight_increment) || 0;
+    if (inc > 0 && !(ex.increment > 0)) { upd.increment = toKg(inc, Number(e.weight_unit_id) === 2 || (Number(e.weight_unit_id) !== 1 && appLb)); steps++; }
+    const bar = bars.get(e._id);
+    if (bar && ex.loading?.base == null) { upd.loading = { ...(ex.loading || {}), base: toKg(Number(bar.weight) || 0, Number(bar.unit) === 1) }; barsSet++; }
+    if (Object.keys(upd).length) { ex = { ...S.get('exercises', ex.id), ...upd }; await S.put('exercises', ex); }
     exMap.set(e._id, ex.id);
   }
 
+  // set comments (FitNotes' Comment table, owner type 1 = a set)
+  const setNotes = new Map(rows('SELECT * FROM Comment').filter((c) => Number(c.owner_type_id) === 1 && c.comment).map((c) => [c.owner_id, String(c.comment)]));
   const sets = [];
+  const fixes = []; // sets imported before: bring them up to date (ticked or not, comment)
+  let unticked = 0;
   for (const l of logs) {
     const exerciseId = exMap.get(l.exercise_id);
     const date = normaliseDate(l.date);
     if (!exerciseId || !date) continue;
     const id = 'fn' + l._id;
-    if (S.get('sets', id)) continue;
-    sets.push({ id, date, exerciseId, kg: Number(l.metric_weight) || 0, reps: Number(l.reps) || 0, dist: (Number(l.distance) || 0) * distScale, secs: Number(l.duration_seconds) || 0, note: '', t: l._id, done: true, imported: true });
+    // a set never ticked off (with ticking on) wasn't done: it comes in as skipped, so it counts for nothing
+    const skip = ticking && l.is_complete != null && Number(l.is_complete) === 0;
+    const note = setNotes.get(l._id) || '';
+    const old = S.get('sets', id);
+    if (old) {
+      if (old.imported && (C_isDone(old) === skip || (note && !old.note))) {
+        if (skip && C_isDone(old)) unticked++; // counted only when it changes
+        fixes.push({ ...old, done: !skip, skipped: skip || undefined, note: old.note || note });
+      }
+      continue;
+    }
+    if (skip) unticked++;
+    sets.push({ id, date, exerciseId, kg: Number(l.metric_weight) || 0, reps: Number(l.reps) || 0, tkg: skip ? Number(l.metric_weight) || 0 : undefined, treps: skip ? Number(l.reps) || 0 : undefined, dist: (Number(l.distance) || 0) * distScale, secs: Number(l.duration_seconds) || 0, note, t: l._id, done: !skip, skipped: skip || undefined, imported: true });
   }
-  await S.putMany('sets', sets);
+  await S.putMany('sets', [...sets, ...fixes]);
+
+  // FitNotes groups (exercises done together) become that day's supersets, unless the day already has some
+  const byGroup = new Map();
+  for (const g of rows('SELECT * FROM WorkoutGroupExercise')) {
+    const exId = exMap.get(g.exercise_id), date = normaliseDate(g.date);
+    if (!exId || !date || !wants({ from: opts.from, to: opts.to }, '', date)) continue;
+    const k = `${date}|${g.workout_group_id}`;
+    if (!byGroup.has(k)) byGroup.set(k, { date, ids: [] });
+    if (!byGroup.get(k).ids.includes(exId)) byGroup.get(k).ids.push(exId);
+  }
+  const ssByDate = new Map();
+  for (const { date, ids } of byGroup.values()) if (ids.length > 1 && S.data.sets.some((x) => x.date === date)) (ssByDate.get(date) || ssByDate.set(date, []).get(date)).push(ids);
+  const ssNotes = [...ssByDate].filter(([date]) => !S.get('notes', 'ss|' + date)).map(([date, groups]) => ({ id: 'ss|' + date, groups }));
+  await S.putMany('notes', ssNotes);
 
   // Workout notes
   const notes = [];
@@ -243,10 +290,25 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
   }
   const newRecords = records.filter((r) => !S.get('records', r.id));
   await S.putMany('records', newRecords);
+
+  // Workout start and end times (FitNotes' workout timer), for days that have sets. Times you logged in
+  // AFS Lift win. Marked as already handled for Health Connect so old workouts aren't sent there.
+  const times = [];
+  if (opts.times !== false) for (const w of rows('SELECT * FROM WorkoutTime')) {
+    const date = normaliseDate(w.workout_date);
+    if (!date || !wants({ from: opts.from, to: opts.to }, '', date)) continue;
+    const start = Date.parse(w.start_date_time), end = Date.parse(w.end_date_time);
+    if (!(start > 0) || !(end > start) || end - start > 12 * 3600e3) continue;
+    if (S.get('notes', 'w|' + date)?.start || !S.data.sets.some((s) => s.date === date)) continue;
+    times.push({ id: 'w|' + date, start, end, pausedMs: 0, hc: true, imported: true });
+  }
+  await S.putMany('notes', times);
   db.close();
 
   return {
     kind: 'FitNotes backup',
+    times: times.length,
+    unticked, supersets: ssNotes.length, setNotes: [...sets, ...fixes].filter((x) => x.note).length, steps, bars: barsSet, fixed: fixes.length,
     sets: sets.length,
     exercises: newExercises,
     routines: newRoutines.length,
