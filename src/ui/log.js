@@ -14,7 +14,7 @@ import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
-import { programWarmupCount } from './actions-workout.js';
+import { programWarmupCount, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
 // A day with sets is a workout: one section per exercise with a set table you log into directly.
@@ -230,7 +230,7 @@ export function syncLiveWorkout(date, title, fin) {
   const work = all.filter((s) => s.kind !== 'warm');
   const qa = quickAction(date);
   const nx = qa && S.get('sets', qa.id);
-  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets${nx ? ` · Next: ${ex(nx.exerciseId)?.name || ''}` : ''}`, qa);
+  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets${nx ? ` · Next: ${setBrief(nx)}` : ''}`, qa);
 }
 export function workoutElapsed(date) {
   const r = workoutRec(date);
