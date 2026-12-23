@@ -34,7 +34,6 @@ export function gvFigure(e, { cls = '' } = {}) {
   if (!g) return '';
   const url = G.gvUrl(g), on = playing.has(url);
   return `<figure class="gvfig ${on ? 'playing' : 'paused'} ${cls}" data-act="gvplay" data-url="${esc(url)}" role="button" aria-label="${on ? 'Pause' : 'Play'} the ${esc(g.name)} animation">${anim(url, g.name)}
-    <span class="gvplaybtn" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
     <span class="gvoffmsg">Animation loads when you're online</span>
     <figcaption class="gvcap"><button class="gvc" data-act="gvcred" aria-label="Animation credit" aria-expanded="false">©</button><button class="gvcredit" data-act="openurl" data-url="${G.CREDIT_URL}" tabindex="-1">${G.CREDIT}</button></figcaption></figure>`;
 }

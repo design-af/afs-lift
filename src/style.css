@@ -914,10 +914,6 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .gvbox canvas { visibility: hidden; }
 .paused.gvready .gvbox canvas { visibility: visible; }
 .paused .gvbox img { opacity: 0; }
-.gvplaybtn { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.38); color: #fff; padding-left: 2px; pointer-events: none; transition: opacity .15s; }
-.gvfig.playing .gvplaybtn { opacity: 0; }
-.fmedia .gvplaybtn { width: 30px; height: 30px; }
-.fmedia .gvplaybtn svg { width: 16px; height: 16px; }
 .gvfig.big { margin: 8px auto; max-width: 260px; }
 .gvfig figcaption { position: absolute; right: 2px; bottom: 2px; display: flex; align-items: center; gap: 2px; }
 .gvc { min-width: 28px; min-height: 28px; padding: 0; background: none; border: 0; color: #000; opacity: .28; font-size: 13px; font-weight: 700; line-height: 1; display: grid; place-items: end; padding: 0 4px 3px 0; }
@@ -926,7 +922,7 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .gvcap.open .gvcredit { display: inline-block; order: -1; }
 .gvfig .gvoffmsg { display: none; }
 .gvfig.gvoff { background: var(--bg3); min-height: 80px; }
-.gvfig.gvoff .gvbox, .gvfig.gvoff .gvplaybtn, .gvopt.gvoff .gvbox { visibility: hidden; }
+.gvfig.gvoff .gvbox, .gvopt.gvoff .gvbox { visibility: hidden; }
 .gvfig.gvoff .gvbox { display: none; }
 .gvfig.gvoff .gvoffmsg { display: block; padding: 10px; font-size: 11px; color: var(--mute); text-align: center; }
 .fmedia.gvfig { aspect-ratio: 1; padding: 0; }
@@ -1111,3 +1107,52 @@ details.moresteps[open] > summary { display: none; }
 .rolink button .ic { width: 13px; height: 13px; }
 .rolink button.on { border: 0; background: var(--accent); color: var(--accent-fg); }
 .rorow.linked + .rolink { background: var(--bg2); margin: 0; border-left: 4px solid transparent; }
+
+/* ---------- leaner workout tab (option A): one top row, one icon row, tighter focus view ---------- */
+.wbar.top { padding: calc(6px + var(--safe-t)) 10px 4px 4px; min-height: 0; gap: 6px; }
+.wbar .wday { width: 36px; height: 44px; padding: 0; margin: 0; flex: none; background: none; color: var(--mute); }
+.wbar .wtitle { background: none; padding: 0 2px; text-align: left; border-radius: 8px; align-items: flex-start; }
+.wbar .wtitle b { font: 800 20px/1.05 var(--display); text-transform: uppercase; letter-spacing: .01em; }
+.wbar .wtitle span { font-size: 12px; line-height: 1.3; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wbar .welapsed { font-size: 21px; padding: 0 10px; height: 44px; }
+.wbar .wfinish { height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; }
+.wbar .wdone { height: 44px; display: flex; align-items: center; }
+.wtools.compact { padding: 0 4px; }
+.wtools.compact button, .wtools.compact button:last-child { flex: 1; height: 44px; padding: 0; justify-content: center; }
+.wviewbtn { margin-left: 0; }
+.wfocus .fbody { padding-top: 8px; }
+.fex .wexh { gap: 8px; min-height: 52px; }
+.fex .wnum { font-size: 38px; }
+.fex .wnamebox { flex: 1; min-width: 0; }
+.fex .wname { font-size: 21px; display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fex .wcat .fpos { font-style: normal; color: var(--mute); }
+.fex .fnav { display: flex; gap: 6px; padding: 0; flex: none; }
+.fex .fnav .icon { width: 40px; height: 44px; padding: 0; border-radius: 12px; background: var(--bg2); }
+.fex .fnav .icon:disabled { opacity: .25; }
+.finfo.hasmedia { grid-template-columns: 76px 1fr; }
+.fmedia, .fmedia.gvfig { width: 76px; aspect-ratio: 1; }
+.fplan .maxtag { margin: 0; padding: 0; border: 0; background: none; font-size: 12px; }
+.fplan .maxtag b { font-size: 14px; }
+.fcue { display: flex; gap: 6px; align-items: baseline; font-size: 13px; -webkit-line-clamp: unset; }
+.fcue span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcue .fmore { flex: none; color: var(--accent); font-weight: 600; }
+.fcue.open span { white-space: normal; }
+.fcue.open .fmore { display: none; }
+.frows { gap: 4px; }
+.frow { min-height: 34px; padding: 3px 10px; }
+.fcard { padding: 8px 10px 10px; gap: 8px; border-radius: 14px; }
+.ftgt { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.ftgt .fl { width: 22px; }
+.ftgt b { font-size: 22px !important; }
+.ftgt .fsub { flex: 1; text-align: left; justify-self: auto; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftgt .fsub b { font: 600 13px var(--body) !important; }
+.ftgt .fmenu { width: 36px; height: 30px; padding: 0; background: none; color: var(--mute); margin-right: -4px; }
+.fins { grid-template-columns: 1fr 1fr 56px; gap: 8px; }
+.fstep { border-radius: 12px; background: var(--bg); }
+.fstep button, .fins .win { height: 50px; }
+.fins .win { font-size: 24px; }
+.flog { height: 50px; padding: 0; border-radius: 12px; display: grid; place-items: center; }
+.flog .ic { width: 26px; height: 26px; }
+.flog.on { background: var(--bg3); color: var(--mute); }
+@media (max-height: 760px) { .fstep button, .fins .win, .flog { height: 46px; } }
+.finlist { margin: 4px 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }

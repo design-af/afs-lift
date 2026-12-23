@@ -517,7 +517,9 @@ export const DEFAULT_WARMUPS = {
 };
 export function warmupFromTemplate(workKg, tpl, barKg, stepKg) {
   if (!(workKg > 0) || !tpl?.length) return [];
-  return tpl.map(([pct, reps]) => ({ kg: pct > 0 ? Math.min(workKg, Math.max(barKg, roundToStep(workKg * pct / 100, stepKg))) : barKg, reps, pct }));
+  const floor = barKg > 0 ? barKg : stepKg || 0;
+  return tpl.filter(([pct]) => pct > 0 || barKg > 0)
+    .map(([pct, reps]) => ({ kg: pct > 0 ? Math.min(workKg, Math.max(floor, roundToStep(workKg * pct / 100, stepKg))) : barKg, reps, pct }));
 }
 export function parseWarmupTemplate(text) {
   return String(text || '').split(/[,;]+/).map((p) => p.trim().toLowerCase()).filter(Boolean).map((p) => {

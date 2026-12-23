@@ -273,7 +273,10 @@ async def run():
         after = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id') if await pg.locator('.fcard').count() else None
         check('logging in focus view moves to the next set', after and after != before, f'{before} -> {after}')
         await pg.click('[data-act=funit][data-d="1"]'); await T(300)
-        check('focus view steps to the next exercise', 'exercise 2' in (await pg.inner_text('.fnav')).lower(), await pg.inner_text('.fnav'))
+        check('focus view steps to the next exercise', '2 of' in (await pg.inner_text('.fex.active .fpos')).lower(), await pg.inner_text('.fex.active .fpos'))
+        check('lean top: one row with day arrows, time and Finish; list toggle in the icon row', await pg.locator('header.wbar [data-act=day]').count() == 2 and await pg.locator('header.wbar #welapsed').count() == 1 and await pg.locator('.wtools [data-act=wview]').count() == 1, '')
+        check('current set: log button sits beside the steppers', await pg.locator('.fcard .fins [data-act=flog]').count() == 1, '')
+        check('animation has no play button', await pg.locator('.gvplaybtn').count() == 0, '')
         await pg.click('[data-act=wview]'); await T(300)
         check('toggle back to the full list', await pg.locator('.wex').count() >= 2 and await pg.locator('.wfocus').count() == 0, '')
         await pg.click('[data-tab=log]'); await T(200)
@@ -328,7 +331,7 @@ async def run():
         await pg.locator('#cp-to').fill('2026-12-01'); await pg.locator('#cp-to').dispatch_event('change'); await T(200)
         await pg.click('[data-act=copydo]'); await T(600)
         hdr = await pg.inner_text('.daybar')
-        check('move workout to another day', await pg.locator('.wex').count() == copied and ('Dec 1' in hdr or '12-01' in hdr or 'Dec' in hdr), hdr[:80])
+        check('move workout to another day', await pg.locator('.wex').count() == copied and ('dec 1' in hdr.lower() or '12-01' in hdr), hdr[:80])
         # tag it as a program day
         await pg.click('[data-act=wdaymenu]'); await T(300)
         await pg.click('.asheet [data-k=progtag]'); await T(400)
@@ -336,7 +339,7 @@ async def run():
         await pg.locator('.tagday input').nth(1).check(); await pg.locator('.tagday input').nth(1).dispatch_event('change'); await T(200)
         await pg.click('[data-act=ptsave]'); await T(500)
         view = await pg.inner_text('#main')
-        check('workout shows its program day after tagging', 'Week' in view and 'Upper' in view, view[:160])
+        check('workout shows its program day after tagging', ('Week' in view or 'Wk' in view) and 'Upper' in view, view[:160])
         # tag past workouts from the program page
         await pg.click('[data-tab=programs]'); await T(300)
         await pg.locator('[data-act=openprog]').first.click(); await T(400)

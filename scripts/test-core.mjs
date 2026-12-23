@@ -148,6 +148,9 @@ t('skipped and extra sets', () => {
 t('warm-up templates', () => {
   assert.deepEqual(C.warmupFromTemplate(100, [[50, 5], [75, 3]], 20, 2.5).map((x) => x.kg), [50, 75]);
   assert.deepEqual(C.warmupFromTemplate(30, [[0, 10], [40, 5]], 20, 2.5).map((x) => x.kg), [20, 20]);
+  // no bar (dumbbells, cables): no 'bar' set, and the lightest is one step, not 45 lb
+  assert.deepEqual(C.warmupFromTemplate(20, [[0, 10], [50, 10]], 0, 1).map((x) => x.kg), [10]);
+  assert.deepEqual(C.warmupFromTemplate(4, [[25, 10]], 0, 2).map((x) => x.kg), [2]);
   assert.deepEqual(C.parseWarmupTemplate('bar x10, 40%x5, 60 x 3'), [[0, 10], [40, 5], [60, 3]]);
   assert.equal(C.formatWarmupTemplate([[0, 10], [40, 5]]), 'bar x10, 40% x5');
 });

@@ -141,10 +141,9 @@ export function programWarmupCount(list) {
 A.waddwarm = async (d, el, forceAsk) => {
   const e = ex(d.id);
   const list = setsOn(ui.date, d.id);
-  const work = list.filter((s) => s.kind !== 'warm');
-  const wkKg = Math.max(0, ...work.map((s) => s.tkg || s.kg || 0));
+  const wkKg = P.warmBase(list);
   if (!(wkKg > 0)) return toast('Enter a working weight first, then add warm-ups.');
-  const bar = S.settings.bar || 20;
+  const bar = P.warmFloor(e);
   const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
   const pc = programWarmupCount(list);
   let n = pc && pc.n > 0 && !forceAsk ? pc.n : 0;

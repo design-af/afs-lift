@@ -104,7 +104,6 @@ export function viewLog() {
   const prog = tagged && S.get('programs', tagged.prog);
   const fin = S.get('notes', 'w|' + ui.date);
   const title = prog ? esc(prog.name) : 'Workout';
-  const sub = prog ? `Week ${tagged.wk} · ${esc(prog.days[tagged.dy]?.name || `Day ${tagged.dy + 1}`)}` : dateLabel(ui.date, true);
   const ss = P.supersets(ui.date);
   const seen = new Set();
   const blocks = [];
@@ -122,17 +121,19 @@ export function viewLog() {
   const focusView = S.settings.wview === 'focus' && units.length;
   const elapsed = workoutElapsed(ui.date);
   syncLiveWorkout(ui.date, title, fin);
-  return `${dateBar}
-    <div class="wbar">
-      <div class="wtitle"><b>${title}</b><span>${sub}</span></div>
-      <button class="icon wviewbtn" data-act="wview" aria-label="${focusView ? 'Show all exercises' : 'Focus on one set'}" title="${focusView ? 'List view' : 'Focus view'}">${icon(focusView ? 'list' : 'focus')}</button>
+  const what = prog ? `${title} · Wk ${tagged.wk} · ${esc(prog.days[tagged.dy]?.name || `Day ${tagged.dy + 1}`)}` : 'Workout';
+  return `<header class="top daybar wbar">
+      <button class="icon wday" data-act="day" data-d="-1" aria-label="Previous day">${icon('back')}</button>
+      <button class="wtitle" data-act="pickdate" aria-label="Pick a date"><b>${dateLabel(ui.date)}</b><span>${what}</span></button>
+      <button class="icon wday flip" data-act="day" data-d="1" aria-label="Next day">${icon('back')}</button>
       ${fin?.end ? `<button class="wdone" data-act="wtime">Done · ${Math.max(1, Math.round(elapsedMs(workoutRec(ui.date)) / 60000))} min</button>` : `<button class="welapsed" id="welapsed" data-act="wtime" aria-label="Workout time">${elapsed}</button><button class="wfinish" data-act="finish">Finish</button>`}
-    </div>
-    <div class="wtools ${focusView ? 'compact' : ''}">
-      <button data-act="wtimer">${icon('timer')}<span>Rest</span></button>
-      <button data-act="wplates">${icon('plates')}<span>Plates</span></button>
-      <button data-act="wmuscles">${icon('muscle')}<span>Muscles</span></button>
-      <button data-act="note">${icon('note')}<span>Note</span></button>
+    </header>
+    <div class="wtools compact">
+      <button class="wviewbtn" data-act="wview" aria-label="${focusView ? 'Show all exercises' : 'Focus on one set'}" title="${focusView ? 'List view' : 'Focus view'}">${icon(focusView ? 'list' : 'focus')}</button>
+      <button data-act="wtimer" aria-label="Rest timer">${icon('timer')}<span>Rest</span></button>
+      <button data-act="wplates" aria-label="Plates">${icon('plates')}<span>Plates</span></button>
+      <button data-act="wmuscles" aria-label="Muscles">${icon('muscle')}<span>Muscles</span></button>
+      <button data-act="note" aria-label="Day note">${icon('note')}<span>Note</span></button>
       <button data-act="wdaymenu" aria-label="Workout options">${icon('more')}</button>
     </div>
     ${focusView ? focusBody(units, groups) : `<div class="scroll wscroll">
@@ -178,14 +179,11 @@ function focusBody(units, groups) {
   const nextName = nextU ? nextU.members.map((id) => esc(ex(id)?.name || '')).join(' + ') : '';
   const allDone = units.every((u) => !pendingIn(u, groups));
   return `<div class="wfocus">
-      <div class="fnav"><button class="icon" data-act="funit" data-d="-1" ${ui0 <= 0 ? 'disabled' : ''} aria-label="Previous exercise">${icon('back')}</button>
-        <span>Exercise ${ui0 + 1} of ${units.length}${unit.members.length > 1 ? ' · superset' : ''}</span>
-        <button class="icon" data-act="funit" data-d="1" ${ui0 >= units.length - 1 ? 'disabled' : ''} aria-label="Next exercise">${icon('fwd')}</button></div>
-      <div class="fbody ${unit.members.length > 1 ? 'ss' : ''}">${unit.members.map((id, i) => exerciseSection(id, groups.get(id), unit.n0 + i, { sel: sel?.exerciseId === id ? sel.id : null, active: sel?.exerciseId === id })).join('')}</div>
+      <div class="fbody ${unit.members.length > 1 ? 'ss' : ''}">${unit.members.map((id, i) => exerciseSection(id, groups.get(id), unit.n0 + i, { sel: sel?.exerciseId === id ? sel.id : null, active: sel?.exerciseId === id, nav: i === 0 ? { i: ui0, n: units.length, ss: unit.members.length > 1 } : null })).join('')}</div>
       <p class="fup">${allDone ? 'Every set is logged. Tap Finish when you\'re done.' : nextName ? `Up next: <b>${nextName}</b>` : '<button class="linkbtn" data-act="add">+ Add exercise</button>'}</p>
     </div>`;
 }
-A.wview = async () => { await S.saveSettings({ wview: S.settings.wview === 'focus' ? 'list' : 'focus' }); render(); };
+A.wview = async () => { const toFocus = S.settings.wview !== 'focus'; if (toFocus) ui.focus = {}; await S.saveSettings({ wview: toFocus ? 'focus' : 'list' }); render(); };
 A.funit = (d) => { (ui.focus ||= {}).move = Number(d.d); render(); };
 A.fpick = (d) => { const s = S.get('sets', d.id); const f = (ui.focus ||= {}); f.sel = d.id; if (s) f.unitOf = s.exerciseId; render(); };
 A.flog = async (d) => { const s = S.get('sets', d.id); if (s && !C.isDone(s)) (ui.focus ||= {}).advance = true; await A.wcheck(d); };
@@ -340,6 +338,7 @@ export function exerciseSection(exId, list, n, focus = null) {
   const allBtn = list.some((s) => !s.skipped) ? `<button class="wall ${finished ? 'on' : ''}" data-act="wall" data-id="${exId}" aria-label="${finished ? 'Undo all sets' : 'Complete all sets'}" title="${finished ? 'Undo all' : 'Complete all'}">${icon('check2')}</button>` : '';
   const maxTag = e?.type === 'weight_reps' ? (() => { const m = P.maxFor(exId); return `<button class="maxtag ${m ? '' : 'none'}" data-act="${m ? 'maxchart' : 'setmax'}" data-id="${exId}" aria-label="One-rep max">1RM <b>${m ? W(m) : 'set'}</b></button>`; })() : '';
   if (focus) {
+    const nav = focus.nav;
     const cur = model.find((m) => m.s.id === focus.sel);
     const what = (m) => (m.bk ? esc(m.bk.name) : m.s.kind === 'warm' ? 'Warm-up' : m.s.kind === 'drop' ? 'Drop set' : 'Working set');
     const step = (f, inner) => (cardio ? inner : `<div class="fstep"><button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="-1" aria-label="Less">−</button>${inner}<button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="1" aria-label="More">+</button></div>`);
@@ -354,9 +353,8 @@ export function exerciseSection(exId, list, n, focus = null) {
       if (!isCur) return groupHead + row;
       const [inKg, inReps] = m.inputs.split(/\n\s*/);
       return `${groupHead}<div class="fcard ${m.done ? 'done' : ''}">
-          <div class="ftgt"><span class="fl">${m.label}</span><b class="${m.up ? 'up' : ''}">${m.target || '—'}</b><span class="fsub">${m.tgtRpe ? `${m.tgtRpe}<br>` : ''}Last <b>${m.prev || '—'}</b></span></div>
-          <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label></div>
-          <div class="fact"><button class="icon" data-act="wsetmenu" data-id="${m.s.id}" aria-label="Set options">${icon('more')}</button><button class="flog ${m.done ? '' : 'primary'}" data-act="flog" data-id="${m.s.id}">${m.done ? 'Undo set' : 'Log set'}</button></div>
+          <div class="ftgt"><span class="fl">${m.label}</span><b class="${m.up ? 'up' : ''}">${m.target || '—'}</b><span class="fsub">${m.tgtRpe ? `${m.tgtRpe} · ` : ''}Last <b>${m.prev || '—'}</b></span><button class="icon fmenu" data-act="wsetmenu" data-id="${m.s.id}" aria-label="Set options">${icon('more')}</button></div>
+          <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label><button class="flog ${m.done ? 'on' : 'primary'}" data-act="flog" data-id="${m.s.id}" aria-label="${m.done ? 'Undo set' : 'Log set'}" title="${m.done ? 'Undo set' : 'Log set'}">${icon(m.done ? 'undo' : 'check')}</button></div>
         </div>`;
     }).join('');
     // how it's done: the library's start/end photos alternate as a small animation, beside the cue
@@ -364,12 +362,12 @@ export function exerciseSection(exId, list, n, focus = null) {
     if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
     const anim = focus.active ? gvFigure(e, { cls: 'fmedia' }) : '';
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
-    const planLine = (plan.length ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : '') + setupLine;
-    const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue">${esc(cue)}</p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
+    const planLine = (plan.length || maxTag ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}${maxTag}</p>` : '') + setupLine;
+    const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue"><span>${esc(cue)}</span><b class="fmore">More</b></p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
       <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
-        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${maxTag}</header>
+        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${nav ? `<em class="fpos"> · ${nav.i + 1} of ${nav.n}${nav.ss ? ' · superset' : ''}</em>` : ''}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${nav ? `<span class="fnav"><button class="icon" data-act="funit" data-d="-1" ${nav.i <= 0 ? 'disabled' : ''} aria-label="Previous exercise">${icon('back')}</button><button class="icon" data-act="funit" data-d="1" ${nav.i >= nav.n - 1 ? 'disabled' : ''} aria-label="Next exercise">${icon('fwd')}</button></span>` : ''}</header>
       ${info}
       <div class="frows">${rowsF}</div>
       ${tools}

@@ -111,6 +111,24 @@ export async function skip(p, wk, dy) {
   await S.put('programs', { ...p, run: { ...p.run, skipped: [...(p.run.skipped || []), key(wk, dy)] } });
 }
 
+// Warm-ups climb to the working set: the heaviest target of the first group of sets you do (a top set,
+// or "Working sets"), never a heavier back-off later on, and never the 1RM.
+export function warmBase(list) {
+  const work = list.filter((s) => s.kind !== 'warm' && s.kind !== 'drop').sort(C.setOrder);
+  if (!work.length) return 0;
+  const b = work[0].block;
+  const first = b != null ? work.filter((s) => s.block === b) : work;
+  return Math.max(0, ...first.map((s) => s.tkg || s.kg || 0));
+}
+// The lightest warm-up: the empty bar for barbell lifts, else one weight step (dumbbells, cables, machines).
+const BARBELL = /barbell|\bbb\b|ez.?bar|trap.?bar|hex.?bar|\b(back|front|box|pause|paused) squat|^squat|bench press|^deadlift|sumo deadlift|romanian deadlift|overhead press|military press|good ?morning|hip thrust/i;
+const NOT_BAR = /dumbbell|\bdb\b|kettlebell|\bkb\b|cable|machine|smith|lever|band|pulley|plate.?loaded|hack|leg press|sled|pendulum/i;
+export function warmFloor(e) {
+  if (e?.loading?.base != null) return e.loading.base;
+  const n = e?.name || '';
+  return BARBELL.test(n) && !NOT_BAR.test(n) ? S.settings.bar || 20 : 0;
+}
+
 // Puts a program day into the log as planned sets. Returns the sets (existing ones if already started).
 export async function startSession(p, wk, dy, date) {
   const existing = runSets(p).filter((s) => s.wk === wk && s.dy === dy);
@@ -125,10 +143,9 @@ export async function startSession(p, wk, dy, date) {
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     let k = 0;
     const plans = plannedBlocks(p, item0, wk);
-    const heaviest = Math.max(0, ...plans.map((x) => x.kg || 0));
-    if (item.warmup && heaviest > 0) {
-      const bar = S.settings.bar || 20;
-      const ramp = C.warmupFromTemplate(heaviest, warmupTemplate(item.warmupSets || 3), bar, stepKg(item));
+    const working = plans.find((x) => x.kg > 0)?.kg || 0; // the first group (working / top set), not a later back-off
+    if (item.warmup && working > 0) {
+      const ramp = C.warmupFromTemplate(working, warmupTemplate(item.warmupSets || 3), warmFloor(S.get('exercises', exId)), stepKg(item));
       for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
     plans.forEach((pl, bi) => {

@@ -317,9 +317,9 @@ A.addwarm = async () => {
   const st = top();
   const e = ex(st.exId);
   const work = parseFloat($('#in-w')?.value) || 0;
-  const workKg = work ? C.fromUnit(work, uOf(e)) : Math.max(0, ...setsOn(st.date, e.id).filter((s) => s.kind !== 'warm').map((s) => s.kg || 0));
+  const workKg = work ? C.fromUnit(work, uOf(e)) : P.warmBase(setsOn(st.date, e.id));
   const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
-  const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), S.settings.bar || 20, step);
+  const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), P.warmFloor(e), step);
   if (!ramp.length) return toast('Enter a working weight well above the bar first.');
   const existing = setsOn(st.date, e.id);
   const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
@@ -333,6 +333,16 @@ A.sslink = () => push({ type: 'picker', purpose: 'superset' });
 A.swap = () => push({ type: 'picker', purpose: 'swap' });
 A.finish = async () => {
   const date = ui.date;
+  const open = setsOn(date).filter((s) => !C.isDone(s) && !s.skipped);
+  const byEx = [];
+  for (const id of dayOrder(date, dayGroups(date))) {
+    const mine = open.filter((s) => s.exerciseId === id);
+    if (mine.length) byEx.push(`<li><b>${esc(ex(id)?.name || 'Deleted exercise')}</b> · ${mine.length} set${mine.length === 1 ? '' : 's'}${mine.some((s) => s.kind === 'warm') ? (mine.every((s) => s.kind === 'warm') ? ' (warm-up)' : ' (incl. warm-up)') : ''}</li>`);
+  }
+  const ok = await modal(open.length
+    ? `<p><b>${open.length} set${open.length === 1 ? ' isn\'t' : 's aren\'t'} logged yet:</b></p><ul class="finlist">${byEx.join('')}</ul><p class="muted small">Finish anyway? They stay in the day, unlogged.</p><div class="btns"><button data-m="no">Keep going</button><button class="primary" data-m="ok">Finish anyway</button></div>`
+    : `<p>Finish this workout?</p><div class="btns"><button data-m="no">Not yet</button><button class="primary" data-m="ok">Finish</button></div>`);
+  if (!ok) return;
   const done = setsOn(date).filter(C.isDone);
   const ats = done.map((s) => s.at).filter((t) => t > 1e12);
   const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
