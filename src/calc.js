@@ -458,9 +458,21 @@ export function setsByCategory(sets, exById, from, to) {
 }
 
 // ---------- muscle recovery ----------
-// Hours since each muscle group (category) last did a working set. Under 48 h: recovering;
-// 48 h: rested; 72 h: well rested. A set's time is when it was ticked off, or 6 pm on its day.
+// Hours since each muscle group (category) last did a working set, against that muscle's own window:
+// small muscles and single-joint work recover faster than big ones under heavy compound lifts.
+//   fast   (arms, side/rear delts, calves, core, neck): ready 36 h, well rested 60 h
+//   medium (chest, front delts, lats, upper back, traps, adductors, abductors): 48 h / 72 h
+//   slow   (quads, hamstrings, glutes, lower back): 72 h / 96 h
+// Anything else (an old category name) is medium. A set's time is when it was ticked off, or 6 pm on its day.
 export const RESTED_H = 48, WELL_RESTED_H = 72, NOT_TRAINED_H = 28 * 24; // 4 weeks: not rest, just not trained
+export const RECOVERY_TIERS = { fast: [36, 60], medium: [48, 72], slow: [72, 96] };
+const TIER_OF = {
+  biceps: 'fast', triceps: 'fast', forearms: 'fast', 'side delts': 'fast', 'rear delts': 'fast', calves: 'fast', abdominals: 'fast', obliques: 'fast', neck: 'fast',
+  chest: 'medium', 'front delts': 'medium', lats: 'medium', 'middle back': 'medium', traps: 'medium', adductors: 'medium', abductors: 'medium',
+  quadriceps: 'slow', hamstrings: 'slow', glutes: 'slow', 'lower back': 'slow',
+};
+export const recoveryTier = (key) => TIER_OF[key] || 'medium';
+export const recoveryWindow = (key) => RECOVERY_TIERS[recoveryTier(key)];
 export function setTime(s) {
   const day = parseIso(s.date).getTime();
   // the tick time only counts if it was on the set's own day (sets logged for a past date get 6 pm)
@@ -485,7 +497,8 @@ export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId 
   const out = new Map();
   for (const [key, { t, actual, light }] of last) {
     const eff = (nowMs - t) / 3600e3; // recovery clock (a light hit starts 24 h ahead)
-    out.set(key, { lastMs: actual, hours: (nowMs - actual) / 3600e3, effHours: eff, light, state: eff >= WELL_RESTED_H ? 'well' : eff >= RESTED_H ? 'rested' : 'recovering' });
+    const [restedH, wellH] = recoveryWindow(key);
+    out.set(key, { lastMs: actual, hours: (nowMs - actual) / 3600e3, effHours: eff, light, restedH, wellH, tier: recoveryTier(key), state: eff >= wellH ? 'well' : eff >= restedH ? 'rested' : 'recovering' });
   }
   return out;
 }

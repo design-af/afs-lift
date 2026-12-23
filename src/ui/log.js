@@ -429,7 +429,7 @@ export function recoveryFill(r) {
   if (!r || r.hours >= C.NOT_TRAINED_H) return null;
   if (r.state === 'well') return 'var(--accent)';
   if (r.state === 'rested') return 'color-mix(in srgb, var(--accent) 50%, var(--bg3))';
-  const f = Math.max(0, Math.min(1, r.effHours / C.RESTED_H));
+  const f = Math.max(0, Math.min(1, r.effHours / (r.restedH || C.RESTED_H)));
   return `color-mix(in srgb, var(--warn) ${Math.round(f * 100)}%, var(--bad))`;
 }
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
@@ -448,7 +448,7 @@ export function recoveryCard() {
   const fill = (k) => recoveryFill(byKey.get(k));
   const rank = { recovering: 0, rested: 1, well: 2 };
   const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || a.effHours - b.effHours).map((r) => {
-    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(C.RESTED_H - r.effHours))} h</b><em>left</em>` : `<b>${fmtH(r.hours)}</b><em>${r.state === 'well' ? 'well' : 'rested'}</em>`;
+    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b>${fmtH(r.hours)}</b><em>${r.state === 'well' ? 'well' : 'rested'}</em>`;
     return `<li class="${r.state}"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}</span>${right}</li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
@@ -457,9 +457,9 @@ export function recoveryCard() {
       <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
       <ul class="rlist">${list}</ul>
     </div>
-    <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested 48 h</span><span><i style="background:var(--accent)"></i>Well rested 72 h</span></div>
+    <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
     ${staleLine}
-    <p class="muted small">Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+    <p class="muted small">Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();

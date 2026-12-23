@@ -220,7 +220,7 @@ t('compact program files expand week by week', () => {
   assert.equal(doc.template, undefined);
 });
 
-t('muscle recovery: 48 h rested, 72 h well rested', () => {
+t('muscle recovery: old categories use 48 h rested, 72 h well rested', () => {
   const now = Date.parse('2026-12-21T12:00:00');
   const exs = { sq: { categoryId: 'legs' }, bp: { categoryId: 'chest' }, row: { categoryId: 'back' } };
   const sets = [
@@ -238,8 +238,20 @@ t('muscle recovery: 48 h rested, 72 h well rested', () => {
   const mo = (e) => [...e.muscles.primary.map((key) => ({ key, primary: true })), ...e.muscles.secondary.map((key) => ({ key, primary: false }))];
   const r2 = C.recovery([{ exerciseId: 'dl', date: '2026-12-20', reps: 5, kg: 140, done: true, at: Date.parse('2026-12-20T12:00:00') }], () => dl, now, mo);
   assert.equal(r2.get('hamstrings').state, 'recovering');
-  assert.equal(r2.get('lower back').state, 'rested'); // 24 h + 24 h head start = 48 h
+  assert.equal(r2.get('lower back').state, 'recovering'); // 24 h + 24 h head start = 48 h, lower back needs 72
+  assert.equal(r2.get('lower back').restedH, 72);
   assert.equal(Math.round(r2.get('lower back').hours), 24); assert.equal(r2.get('lower back').light, true);
+});
+
+t('recovery windows differ by muscle: arms 36 h, chest 48 h, legs 72 h', () => {
+  const now = Date.parse('2026-12-21T12:00:00');
+  const e = { muscles: ['biceps', 'chest', 'quadriceps'] };
+  const mo = (x) => x.muscles.map((key) => ({ key, primary: true }));
+  const r = C.recovery([{ exerciseId: 'x', date: '2026-12-19', reps: 8, kg: 40, done: true, at: Date.parse('2026-12-19T18:00:00') }], () => e, now, mo); // 42 h ago
+  assert.equal(r.get('biceps').state, 'rested');
+  assert.equal(r.get('chest').state, 'recovering');
+  assert.equal(r.get('quadriceps').state, 'recovering');
+  assert.deepEqual([r.get('biceps').restedH, r.get('chest').restedH, r.get('quadriceps').restedH], [36, 48, 72]);
 });
 
 t('squats and lunges also work the abductors', async () => {

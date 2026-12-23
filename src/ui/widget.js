@@ -59,7 +59,7 @@ export const INSIGHTS = [
   ['recovering', 'Muscles still recovering', () => {
     const r = recoveryData().filter((x) => x.state === 'recovering').sort((a, b) => a.effHours - b.effHours);
     if (!r.length) return { label: 'Recovering', value: 'All rested' };
-    return { label: 'Recovering', value: r.slice(0, 2).map((x) => `${x.c.name} ${Math.ceil(C.RESTED_H - x.effHours)}h`).join(', ') + (r.length > 2 ? ` +${r.length - 2}` : '') };
+    return { label: 'Recovering', value: r.slice(0, 2).map((x) => `${x.c.name} ${Math.ceil(x.restedH - x.effHours)}h`).join(', ') + (r.length > 2 ? ` +${r.length - 2}` : '') };
   }],
   ['last', 'Last workout', () => {
     const last = S.data.sets.filter(C.isDone).reduce((a, s) => (s.date > a ? s.date : a), '');
