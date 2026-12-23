@@ -262,7 +262,7 @@ export async function replanExercise(date, exId) {
     const warm = mine.filter((x) => x.kind === 'warm' && !C.isDone(x));
     if (warm.length) {
       const top = Math.max(0, ...mine.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
-      const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), S.settings.bar || 20, stepKg(itemAt(item, t.wk))) : [];
+      const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), warmFloor(S.get('exercises', exId)), stepKg(itemAt(item, t.wk))) : [];
       await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
     }
   }
@@ -438,10 +438,19 @@ export function maxOf(exId, beforeDate, opts = {}) {
   const since = C.addDays(until, -365);
   const from = 'from' in opts ? opts.from : e?.maxSince || '';
   let year = null, ever = null, high = null;
+  // each day's top working set (not warm-ups, not its first set); estimates from more than 15 reps are
+  // only used when there's nothing else
+  const days = new Map();
   for (const s of S.data.sets) {
     if (s.exerciseId !== exId || !C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until || (from && s.date < from)) continue;
+    if (!days.has(s.date)) days.set(s.date, []);
+    days.get(s.date).push(s);
+  }
+  for (const list of days.values()) {
+    const s = C.dayTop(list);
+    if (!s) continue;
     const v = C.e1rmAt(s.kg, s.reps, s.rpe);
-    if (s.reps > 10) { if (!high || v > high.v) high = { v, s }; continue; }
+    if (s.reps > 15) { if (!high || v > high.v) high = { v, s }; continue; }
     if (!ever || v > ever.v) ever = { v, s };
     if (s.date >= since && (!year || v > year.v)) year = { v, s };
   }
@@ -527,6 +536,14 @@ export async function refreshSession(p, wk, dy, date, onlyEx = null) {
   await S.delMany('sets', drop.map((s) => s.id));
   const out = [];
   const base = Date.now();
+  // re-planned sets take the places of the ones they replace, so the exercise keeps its spot in the day
+  const oldT = new Map();
+  for (const s of [...drop].sort(C.setOrder)) {
+    const k = s.item + '|' + (s.block || s.item);
+    if (!oldT.has(k)) oldT.set(k, []);
+    oldT.get(k).push(s.t || 0);
+  }
+  const itemT = (itemId) => { const ts = existing.filter((s) => s.item === itemId).map((s) => s.t || 0); return ts.length ? Math.max(...ts) : 0; };
   itemsFor(p, dy, wk).forEach((item0, ii) => {
     const item = itemAt(item0, wk);
     const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
@@ -534,8 +551,10 @@ export async function refreshSession(p, wk, dy, date, onlyEx = null) {
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     plannedBlocks(p, item0, wk, date).forEach((pl, bi) => {
       const have = existing.filter((s) => s.item === item.id && (s.block || s.item) === pl.block.id && (C.isDone(s) || s.skipped) && !s.extra).length;
+      const slotT = oldT.get(item.id + '|' + pl.block.id) || [];
       for (let i = have; i < (pl.block.sets || 1); i++) {
-        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + bi * 10 + i, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+        const t = slotT.length ? slotT.shift() : itemT(item.id) ? itemT(item.id) + 1 + bi * 10 + i : base + ii * 100 + bi * 10 + i;
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
       }
     });
   });

@@ -99,29 +99,31 @@ export function quickAction(date, afterEx = null) {
   if (!v) return null;
   return { id: n.id, label: e.type === 'weight_reps' ? `Log ${We(v.kg, e)}×${v.reps}` : e.type === 'reps' ? `Log ×${v.reps}` : 'Log set' };
 }
-// A set in a few words for notifications: "Pullover 115 lb × 8–10 · RPE 10" (the program's rep range
-// and target effort when it has them; a warm-up says so).
+// A set in a few words for notifications: "Pullover 115 lb × 9 · RPE 10": what's in the set's boxes
+// (typed or prefilled), the RPE you entered or else its target; a warm-up says so.
 export function setBrief(s) {
   const e = s && ex(s.exerciseId);
   if (!e) return '';
-  const kg = s.kg || s.tkg || 0, reps = s.reps || s.treps || 0;
-  let range = '';
-  if (s.prog && s.item && s.kind !== 'warm') {
-    const p = S.get('programs', s.prog), item = p && P.findItem(p, s.item);
-    const bs = item ? P.blocksOf(item) : [];
-    const b0 = bs.find((b) => b.id === s.block) || (bs.length === 1 ? bs[0] : null);
-    const b = b0 && P.blockAt(b0, s.wk);
-    if (b && b.repMax > b.reps && (!reps || (reps >= b.reps && reps <= b.repMax))) range = `${b.reps}–${b.repMax}`;
-  }
-  const r = s.amrap ? 'AMRAP' : range || (reps ? String(reps) : '');
+  const v = planned(s, e) || { kg: s.kg || s.tkg || 0, reps: s.reps || s.treps || 0 };
+  const kg = v.kg || 0, reps = v.reps || 0;
+  const r = reps ? String(reps) : s.amrap ? 'AMRAP' : '';
   const load = e.type === 'reps' ? (kg > 0 ? `+${We(kg, e)} ${uOf(e)}` : '') : kg > 0 ? `${We(kg, e)} ${uOf(e)}` : '';
   const what = [load, r].filter(Boolean).join(' × ');
-  const eff = s.rpeTarget ? C.effortLabel(s.rpeTarget, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
+  const rpe = s.rpe > 0 ? s.rpe : s.rpeTarget;
+  const eff = rpe ? C.effortLabel(rpe, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
   return [`${e.name}${s.kind === 'warm' ? ' (warm-up)' : ''}`, what, eff].filter(Boolean).join(' · ').replace(/ · (\d)/, ' $1');
 }
+let lastRest = null;
 export function labelRest(date, exId) {
+  lastRest = { date, exId };
   const next = nextSet(date, exId);
   Timer.setLabel(next ? `Next: ${setBrief(next)}` : 'Last set done', quickAction(date, exId));
+}
+// After you type into a set: the rest notification (and its Log button) show the new numbers.
+export function refreshNext(date) {
+  if (!lastRest || lastRest.date !== date || !Timer.state().running) return;
+  const next = nextSet(date, lastRest.exId);
+  Timer.relabel(next ? `Next: ${setBrief(next)}` : 'Last set done', quickAction(date, lastRest.exId));
 }
 // Log a set as planned (the notification button). Same as tapping its check: fills, re-aims back-offs,
 // starts the rest, re-labels the notifications.

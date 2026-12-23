@@ -280,7 +280,8 @@ export function historyTab(st, e) {
   if (!dates.length) return '<p class="muted pad">No history yet.</p>';
   return dates.slice(0, limit).map((d) => {
     const list = by.get(d).sort(C.setOrder);
-    const best = isWeighted(e) ? Math.max(...list.map((s) => C.e1rm(s.kg, s.reps))) : 0;
+    const top = isWeighted(e) ? C.dayTop(list) : null; // the top working set's estimate; warm-ups alone show none
+    const best = top ? C.e1rm(top.kg, top.reps) : 0;
     const hn = S.get('notes', `${d}|${e.id}`);
     return `<section class="card hist" data-act="gotodate" data-date="${d}">${hn ? `<p class="exnote">${esc(hn.text)}</p>` : ''}<div class="hhead"><b>${dateLabel(d)}${dateLabel(d).includes(',') ? '' : ` · ${shortDate(d)}`}</b>${best ? `<span class="muted small">e1RM ${W(best)} ${unit()}</span>` : ''}</div>
       ${list.map((s) => `<div class="setrow"><span>${fmtSet(s, e)}</span>${prs.has(s.id) ? `<span class="pr">${icon('trophy')}</span>` : ''}${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</div>`).join('')}</section>`;

@@ -60,4 +60,10 @@ const back = P.plannedBlock(vp, vItem, vItem.blocks[1], 4, '2026-12-24');
 assert.equal(work.source, 'e1rm', 'working sets start from the 1RM');
 assert.ok(work.kg > lb(180) && back.kg < work.kg, `working ${work.kg * 2.20462} lb, back-off ${back.kg * 2.20462} lb`);
 console.log('vcp plan:', Math.round(work.kg * 2.20462), 'x', work.reps, '| back-off', Math.round(back.kg * 2.20462), 'x', back.reps);
-console.log('feedback checks passed (11)');
+// a day's 1RM comes from its top working set: 190×12 after an unmarked 120×10 warm-up, not the warm-up
+await S.put('exercises', { id: 'pf', name: 'Pec Fly', categoryId: 'c1', type: 'weight_reps' });
+for (const [i, [w, r]] of [[120, 10], [190, 12], [190, 12]].entries()) await S.put('sets', { id: 'fnpf' + i, date: '2026-11-29', exerciseId: 'pf', kg: lb(w), reps: r, done: true, imported: true, t: i });
+const pf = P.maxOf('pf', null, { from: '2026-11-29' });
+assert.equal(Math.round(pf.set.kg * 2.20462), 190, 'top set, not the first set');
+assert.equal(pf.set.reps, 12);
+console.log('feedback checks passed (13)');

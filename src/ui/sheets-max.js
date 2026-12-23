@@ -12,16 +12,17 @@ import { maxSource } from './sheets-program.js';
 const pendingDate = (exId) => [ui.date, today()].find((dt) => S.data.sets.some((s) => s.date === dt && s.exerciseId === exId && s.prog && s.run && s.item && !C.isDone(s))) || '';
 const RANGES = [['1m', 30], ['3m', 91], ['6m', 182], ['1y', 365], ['all', 0]];
 
-// Best estimated 1RM per day: [{ date, y (kg), set }], oldest first.
+// Estimated 1RM per day from its top working set: [{ date, y (kg), set }], oldest first.
 function dailyBest(exId) {
-  const m = new Map();
+  const by = new Map();
   for (const s of setsFor(exId)) {
-    if (!C.isWork(s) || !C.isDone(s) || !(s.kg > 0) || !(s.reps > 0)) continue;
-    const v = C.e1rmAt(s.kg, s.reps, s.rpe);
-    const cur = m.get(s.date);
-    if (!cur || v > cur.y) m.set(s.date, { date: s.date, y: v, set: s });
+    if (!C.isWork(s) || !(s.kg > 0) || !(s.reps > 0)) continue;
+    if (!by.has(s.date)) by.set(s.date, []);
+    by.get(s.date).push(s);
   }
-  return [...m.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const out = [];
+  for (const [date, list] of by) { const s = C.dayTop(list); if (s) out.push({ date, y: C.e1rmAt(s.kg, s.reps, s.rpe), set: s }); }
+  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 const fmtDay = (d) => C.parseIso(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 

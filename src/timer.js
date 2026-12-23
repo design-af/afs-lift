@@ -5,6 +5,13 @@ const live = (fn) => { if (settings.liveTimers !== false) fn(); };
 let label = '';
 let action = null; // { id, label } → a "Log …" button on the rest notification
 export function setLabel(t, a = null) { label = t || ''; action = a; }
+// New text for a rest that's already running: updates its notification and the "Rest is over" alert.
+export function relabel(t, a = null) {
+  setLabel(t, a);
+  if (!end) return;
+  scheduleRestEnd(end, label);
+  live(() => liveRest(end, label, action));
+}
 
 const KEY = 'afs-lift-timer';
 let end = 0;

@@ -797,6 +797,8 @@ A.startday = async (d) => {
   ui.tab = 'log';
   ui.stack = [];
   await ensureStarted(ui.date); // the workout clock starts with the day
+  // remember the day's exercise order now, so later edits (re-planning, new 1RM, swaps) can't reshuffle it
+  if (!S.get('notes', 'ord|' + ui.date)) { const order = dayOrder(ui.date, dayGroups(ui.date)); if (order.length) await S.put('notes', { id: 'ord|' + ui.date, order }); }
   const day = p.days[st.next.dy];
   toast(`${day.name} loaded. Tap a set when it's done.`);
   render();

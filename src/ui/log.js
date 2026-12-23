@@ -218,8 +218,12 @@ export function retargetEmpty(all) {
 }
 
 // Workout time in the notification bar: shown once today's first set is logged, gone when you tap Finish.
+let liveTitle = '';
+// the workout notification again with fresh numbers (after you type into a set)
+export function resyncLive(date) { if (date === today() && liveTitle) syncLiveWorkout(date, liveTitle, S.get('notes', 'w|' + date)); }
 export function syncLiveWorkout(date, title, fin) {
   if (date !== today()) return;
+  liveTitle = title;
   const all = setsOn(date);
   const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
   if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();

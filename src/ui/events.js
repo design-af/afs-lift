@@ -9,7 +9,8 @@ import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyF
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
-import { applyValues, fillEmpty, rowValues } from './actions-workout.js';
+import { applyValues, fillEmpty, refreshNext, rowValues } from './actions-workout.js';
+import { resyncLive } from './log.js';
 import { DEFAULT_WIDGET } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
@@ -161,6 +162,7 @@ document.addEventListener('change', async (ev) => {
       const upd = { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true };
       await S.put('sets', upd);
       if (el.dataset.wf === 'kg' && (await fillEmpty(upd))) render();
+      refreshNext(s.date); resyncLive(s.date); // notifications show what you typed
     }
     return;
   }

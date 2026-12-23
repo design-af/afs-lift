@@ -508,6 +508,20 @@ export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId 
 // kind: undefined/'work' (normal), 'warm' (warm-up), 'drop' (drop set). Warm-ups never count toward stats.
 export const isWork = (s) => isDone(s) && s.kind !== 'warm';
 
+// One exercise's sets from one day → its top working set: the heaviest logged working set (most reps on a
+// tie), leaving out warm-ups, including the build-up FitNotes never marked (likelyWarmups). This is what a
+// day's estimated 1RM comes from, so a 120×10 warm-up never beats the 190×12 top sets after it.
+export function dayTop(list) {
+  const work = list.filter((s) => isWork(s) && s.kg > 0 && s.reps > 0);
+  const ramp = likelyWarmups(work);
+  let top = null;
+  for (const s of work) {
+    if (ramp.has(s.id)) continue;
+    if (!top || s.kg > top.kg + 1e-9 || (Math.abs(s.kg - top.kg) < 1e-9 && e1rmAt(s.kg, s.reps, s.rpe) > e1rmAt(top.kg, top.reps, top.rpe))) top = s;
+  }
+  return top;
+}
+
 // Warm-up ramp toward a working weight. Returns [{kg, reps}] (no sets when the work weight is near the bar).
 export function warmupSets(workKg, barKg, stepKg) {
   if (!(workKg > barKg * 1.25)) return [];
