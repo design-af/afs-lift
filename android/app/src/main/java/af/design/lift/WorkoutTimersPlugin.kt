@@ -127,6 +127,7 @@ class WorkoutTimersPlugin : Plugin() {
         val b = base(call.getString("title") ?: "Workout", call.getString("text") ?: "")
             .setWhen(start)
             .setSortKey("a")
+            .setGroup("afs_workout") // its own group, so Android doesn't bundle it with the rest timer
         logAction(b, call)
         post(WORKOUT_ID, b, call)
     }
@@ -139,6 +140,7 @@ class WorkoutTimersPlugin : Plugin() {
         val b = base(call.getString("title") ?: "Rest", call.getString("text") ?: "")
             .setWhen(end)
             .setSortKey("b")
+            .setGroup("afs_rest")
         if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true)
         val left = end - System.currentTimeMillis()
         if (left > 0) b.setTimeoutAfter(left + 1500)

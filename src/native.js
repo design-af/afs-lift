@@ -60,7 +60,7 @@ export async function scheduleRestEnd(at, next = '') {
   if (!(await prepNotifications())) return;
   await cancelRestEnd();
   await LocalNotifications.schedule({
-    notifications: [{ id: REST_ID, title: 'Rest is over', body: next || 'Time for your next set.', channelId: 'rest', schedule: { at: new Date(at), allowWhileIdle: true } }],
+    notifications: [{ id: REST_ID, title: 'Rest is over', body: next || 'Time for your next set.', channelId: 'rest', group: 'afs_rest_over', schedule: { at: new Date(at), allowWhileIdle: true } }],
   }).catch(() => {});
 }
 
