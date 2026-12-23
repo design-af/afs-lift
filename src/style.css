@@ -1180,3 +1180,4 @@ details.moresteps[open] > summary { display: none; }
 .rlist li { display: block; padding: 0; }
 .rlist .rbtn { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto auto; gap: 6px; align-items: baseline; width: 100%; padding: 3px 0; background: none; border: 0; color: inherit; text-align: left; font: inherit; min-height: 30px; }
 .rlist .soremark { color: var(--warn); margin-left: 3px; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.unlist .soretag { display: flex; margin: 2px 0 0; }

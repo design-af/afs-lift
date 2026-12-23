@@ -478,9 +478,10 @@ export function upNextCard() {
   if (n.pending && n.pending.date === ui.date) return '';
   const deload = (p.deloadWeeks || []).includes(n.wk);
   const dayItems = P.itemsFor(p, n.dy, n.wk);
+  const forDate = n.pending?.date || (ui.tab === 'home' ? today() : ui.date); // flags for the day it'll be done on
   const items = dayItems.slice(0, 6).map((it) => {
     const e = ex(P.itemAt(it, n.wk).exerciseId);
-    return `<li><span>${esc(e?.name || '?')}</span><span class="muted">${itemTargetLine(p, it, n.wk)}</span></li>`;
+    return `<li><span>${esc(e?.name || '?')}${soreTag(e, forDate)}</span><span class="muted">${itemTargetLine(p, it, n.wk)}</span></li>`;
   }).join('');
   return `<section class="card upnext">
     <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small">UP NEXT · ${esc(p.name).toUpperCase()}</span>

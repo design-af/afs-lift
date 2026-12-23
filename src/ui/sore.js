@@ -13,9 +13,9 @@ const soreExtra = (key, lastMs) => {
 };
 
 // Each muscle's time since its last working set (optionally counting only sets before a date).
-export function recoveryData(before = null) {
+export function recoveryData(before = null, nowMs = Date.now()) {
   const sets = before ? S.data.sets.filter((s) => s.date < before) : S.data.sets;
-  const r = C.recovery(sets, ex, Date.now(), musclesOf, soreExtra);
+  const r = C.recovery(sets, ex, nowMs, musclesOf, soreExtra);
   return [...r.entries()].filter(([k]) => MUSCLE[k] && k !== 'cardio')
     .map(([k, v]) => ({ c: { name: MUSCLE[k].label, color: MUSCLE[k].color, key: k }, ...v }))
     .sort((a, b) => b.effHours - a.effHours || MUSCLE[a.c.key].order - MUSCLE[b.c.key].order);
@@ -32,13 +32,17 @@ export async function markSore(key, add = 24) {
   await S.saveSettings({ sore: live });
 }
 
-// Muscles not recovered as of the start of today's workout (today's own sets don't count, or every
-// exercise would be flagged after its first set). Other days get no flags.
+// Muscles not recovered for a workout on this date: today, as of now, counting only earlier days (today's
+// own sets don't count, or every exercise would be flagged after its first set); a coming day, as of the
+// same time on that day, counting everything up to it. Past days get no flags.
 let memo = { k: '', v: new Map() };
 export function notReady(date) {
-  if (date !== today()) return new Map();
-  const k = `${date}|${S.data.sets.length}|${JSON.stringify(S.settings.sore || {})}|${Math.floor(Date.now() / 600e3)}`;
-  if (memo.k !== k) memo = { k, v: new Map(recoveryData(date).filter((r) => r.state === 'recovering' && r.hours < C.NOT_TRAINED_H).map((r) => [r.c.key, r])) };
+  const t = today();
+  if (!date || date < t) return new Map();
+  const days = Math.round((Date.parse(date + 'T12:00:00') - Date.parse(t + 'T12:00:00')) / 864e5);
+  const at = Date.now() + days * 864e5;
+  const k = `${date}|${t}|${S.data.sets.length}|${JSON.stringify(S.settings.sore || {})}|${Math.floor(Date.now() / 600e3)}`;
+  if (memo.k !== k) memo = { k, v: new Map(recoveryData(date, at).filter((r) => r.state === 'recovering' && r.hours < C.NOT_TRAINED_H).map((r) => [r.c.key, r])) };
   return memo.v;
 }
 
