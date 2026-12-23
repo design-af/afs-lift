@@ -31,7 +31,23 @@ A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []
 A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.month = C.isoDate(dt).slice(0, 7); render(); };
 // Calendar: the first tap shows that day under the month; tapping it again (or Open) goes to it.
 A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'; } else ui.calSel = d.date; render(); };
-A.back = () => pop();
+A.back = async () => {
+  const st = top();
+  // plate calculator opened from a set: if you changed the weight, offer to put it on the set
+  if (st?.type === 'plates' && st.setId && S.get('sets', st.setId)) {
+    const t = parseFloat(st.target), t0 = parseFloat(st.start);
+    if (t > 0 && Math.abs(t - (t0 || 0)) > 1e-6) {
+      const s = S.get('sets', st.setId);
+      const ok = await confirmBox(`Change this set from <b>${C.num(t0 || 0, 2)}</b> to <b>${C.num(t, 2)} ${unit()}</b>?`, 'Change set');
+      if (ok) {
+        const kg = C.fromUnit(t, unit());
+        await S.put('sets', { ...s, kg, ...(C.isDone(s) ? {} : { tkg: s.tkg ? kg : s.tkg }) });
+        toast('Set weight updated');
+      }
+    }
+  }
+  pop();
+};
 A.open = (d) => (d.sheet.startsWith('hub:') ? openHub(...d.sheet.slice(4).split(':')) : push({ type: d.sheet }));
 A.hubtab = (d) => hubTab(d.t);
 A.note = () => push({ type: 'note', date: ui.date });
@@ -232,6 +248,7 @@ A.saveset = async () => {
   await P.refreshRelative(set);
   if (!wasEdit) afterSet(st, e, set);
   renderLayer();
+  if (!wasEdit) checkWorkoutDone(set.date);
 };
 A.skipset = async () => {
   const st = top();
@@ -342,6 +359,11 @@ A.finish = async () => {
     ? `<p><b>${open.length} set${open.length === 1 ? ' isn\'t' : 's aren\'t'} logged yet:</b></p><ul class="finlist">${byEx.join('')}</ul><p class="muted small">Finish anyway? They stay in the day, unlogged.</p><div class="btns"><button data-m="no">Keep going</button><button class="primary" data-m="ok">Finish anyway</button></div>`
     : `<p>Finish this workout?</p><div class="btns"><button data-m="no">Not yet</button><button class="primary" data-m="ok">Finish</button></div>`);
   if (!ok) return;
+  await endWorkout(date);
+  maybeSurvey(date, true);
+};
+// Stops the workout: clock, rest timer and their notifications; saves the time (and to Health Connect).
+export async function endWorkout(date, msg = 'Workout finished') {
   const done = setsOn(date).filter(C.isDone);
   const ats = done.map((s) => s.at).filter((t) => t > 1e12);
   const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
@@ -359,10 +381,14 @@ A.finish = async () => {
   }
   await S.put('notes', rec);
   liveWorkoutClear(); Timer.stop();
-  toast('Workout finished');
+  toast(msg);
   render();
-  maybeSurvey(date, true);
-};
+}
+// After a set is logged: once every set of today's workout is done, the clock and rest timer stop before the survey.
+export async function checkWorkoutDone(date) {
+  if (date === today() && F.dayComplete(date) && !S.get('notes', 'w|' + date)?.end) await endWorkout(date, 'All sets done · workout finished');
+  maybeSurvey(date);
+}
 A.usesuggest = (d) => {
   const w = $('#in-w'), r = $('#in-r');
   if (w) w.value = C.fmtW(Number(d.kg), unit());

@@ -112,7 +112,7 @@ A.timerclose = () => ($('#timerbar').hidden = true);
 // ---------------------------------------------------------------- back button
 App.addListener('backButton', () => {
   if (document.querySelector('.modal')) return modal.close?.();
-  if (ui.stack.length) return pop();
+  if (ui.stack.length) return A.back();
   if (ui.tab !== 'log') return A.tab({ tab: 'log' });
   App.minimizeApp();
 }).catch(() => {});

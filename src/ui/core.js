@@ -232,7 +232,7 @@ export function applyFilter(inp) {
 export function renderLayer() {
   const layer = $('#layer');
   const st = top();
-  if (!st) { layer.innerHTML = ''; layer.className = ''; return; }
+  if (!st) { layer.innerHTML = ''; layer.className = ''; layer._n = 0; layer._st = null; return; }
   const fn = SHEETS[st.type];
   // redrawing the same sheet keeps its scroll position, open sections and search text
   const same = layer._st === st;
@@ -242,7 +242,11 @@ export function renderLayer() {
     filter: [...layer.querySelectorAll('[data-filter]')].map((e) => e.value),
   } : null;
   layer.className = 'open';
-  layer.innerHTML = `<div class="sheet">${st.hub ? hubWrap(st, fn) : fn(st)}</div>`;
+  // the slide-in plays only when a page opens on top; redraws, tab switches and going back don't replay it
+  // (replaying it faded the page in again each time, flashing what's underneath)
+  const opened = !same && ui.stack.length > (layer._n || 0);
+  layer._n = ui.stack.length;
+  layer.innerHTML = `<div class="sheet${opened ? ' enter' : ''}">${st.hub ? hubWrap(st, fn) : fn(st)}</div>`;
   layer._st = st;
   if (keep) {
     const dets = layer.querySelectorAll('details');

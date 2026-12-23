@@ -135,11 +135,11 @@ export function viewLog() {
       <button data-act="wtimer" aria-label="Rest timer">${icon('timer')}<span>Rest</span></button>
       <button data-act="wplates" aria-label="Plates">${icon('plates')}<span>Plates</span></button>
       <button data-act="wmuscles" aria-label="Muscles">${icon('muscle')}<span>Muscles</span></button>
-      <button data-act="note" aria-label="Day note">${icon('note')}<span>Note</span></button>
+      <button data-act="note" class="${note?.text ? 'hasdot' : ''}" aria-label="${note?.text ? 'Day note (has a note)' : 'Day note'}">${icon('note')}<span>Note</span></button>
       <button data-act="wdaymenu" aria-label="Workout options">${icon('more')}</button>
     </div>
     ${focusView ? focusBody(units, groups) : `<div class="scroll wscroll">
-      ${note ? `<p class="wnote" data-act="note">${esc(note.text)}</p>` : ''}
+      ${note?.text ? `<div class="wnote ${ui.wnoteOpen ? 'open' : ''}"><button class="wnotehead" data-act="wnotetoggle" aria-expanded="${ui.wnoteOpen ? 'true' : 'false'}"><em>Note</em><span>${esc(note.text.split('\n')[0])}</span>${icon('down')}</button>${ui.wnoteOpen ? `<p data-act="note">${esc(note.text)}</p>` : ''}</div>` : ''}
       ${blocks.join('')}
       <button class="waddex" data-act="add">+ Add exercise</button>
     </div>`}`;
@@ -185,6 +185,7 @@ function focusBody(units, groups) {
       <p class="fup">${allDone ? 'Every set is logged. Tap Finish when you\'re done.' : nextName ? `Up next: <b>${nextName}</b>` : '<button class="linkbtn" data-act="add">+ Add exercise</button>'}</p>
     </div>`;
 }
+A.wnotetoggle = () => { ui.wnoteOpen = !ui.wnoteOpen; render(); };
 A.wview = async () => { const toFocus = S.settings.wview !== 'focus'; if (toFocus) ui.focus = {}; await S.saveSettings({ wview: toFocus ? 'focus' : 'list' }); render(); };
 A.funit = (d) => { (ui.focus ||= {}).move = Number(d.d); render(); };
 A.fpick = (d) => { const s = S.get('sets', d.id); const f = (ui.focus ||= {}); f.sel = d.id; if (s) f.unitOf = s.exerciseId; render(); };

@@ -103,7 +103,8 @@ export function sheetPlates(st) {
     </div>`;
 }
 export function openPlates(exId, kg, setId) {
-  push({ type: 'plates', exId, setId, target: kg > 0 ? String(C.num(C.toUnit(kg, unit()), 2)) : '' });
+  const target = kg > 0 ? String(C.num(C.toUnit(kg, unit()), 2)) : '';
+  push({ type: 'plates', exId, setId, target, start: target });
 }
 
 // ---- 1RM calculator

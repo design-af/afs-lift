@@ -9,8 +9,7 @@ import { A, ui } from './state.js';
 import { W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf } from './core.js';
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
-import { restFor } from './actions.js';
-import { maybeSurvey } from './sheets-feedback.js';
+import { checkWorkoutDone, restFor } from './actions.js';
 import { ensureStarted } from './sheets-workout.js';
 
 // ---------------------------------------------------------------- workout actions
@@ -57,7 +56,7 @@ A.wcheck = async (d) => {
   if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
   anchorEx(s.exerciseId); // no jumping: the exercise stays put even when it rolls up
   render();
-  maybeSurvey(s.date);
+  await checkWorkoutDone(s.date);
 };
 
 // Machine settings: one line per exercise (seat 4, pad 2, wide grip…), shown on its set card.
@@ -123,7 +122,7 @@ export async function quickLog(id) {
   const grp = P.supersetOf(s.date, s.exerciseId);
   if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
   render();
-  maybeSurvey(s.date);
+  await checkWorkoutDone(s.date);
 }
 // Warm-ups: your template for 1–4 sets (Settings → Warm-ups), built from the heaviest working target.
 // The program's warm-up count picks the template; with no count (or 0), you choose.
@@ -208,7 +207,7 @@ A.wall = async (d) => {
   if (S.settings.wview === 'focus') (ui.focus ||= {}).advance = true;
   anchorEx(d.id);
   render();
-  maybeSurvey(ui.date);
+  await checkWorkoutDone(ui.date);
 };
 A.exinfo = (d) => push({ type: 'exercise', exId: d.id, date: ui.date, tab: 'form' });
 A.wswap = (d) => push({ type: 'picker', purpose: 'swap', swapFor: d.id, date: ui.date });
