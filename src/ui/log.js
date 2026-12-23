@@ -433,7 +433,7 @@ A.soremenu = async (d) => {
   const left = Math.max(1, Math.ceil(r.restedH - r.effHours));
   const items = [{ k: 'add', icon: 'plus', label: r.sore ? 'Still sore · add another 24 h' : 'Still sore · add 24 h' }];
   if (r.sore) items.push({ k: 'clear', icon: 'check', label: `Not sore anymore · remove ${r.sore} h` });
-  const k = await actionSheet(`${r.c.name} · ${r.state === 'recovering' ? `${left} h left` : `rested ${Math.round(r.hours)} h`}`, items);
+  const k = await actionSheet(`${r.c.name} · ${r.state === 'recovering' ? `${left} h left` : 'ready'}`, items);
   if (k === 'add') await markSore(d.k, 24);
   else if (k === 'clear') await markSore(d.k, -r.sore);
   else return;
@@ -450,12 +450,13 @@ export function recoveryCard() {
   const staleItem = (r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`;
   const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${staleSorted.slice(0, ui.staleAll ? 99 : 4).map(staleItem).join(' · ')}${stale.length > 4 ? ` <button class="textbtn sm" data-act="staleall">${ui.staleAll ? 'less' : `+${stale.length - 4} more`}</button>` : ''}</p>` : '';
   if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
-  const fmtH = (h) => `${Math.round(h)} h`;
   const byKey = new Map(rows.map((r) => [r.c.key, r]));
   const fill = (k) => recoveryFill(byKey.get(k));
   const rank = { recovering: 0, rested: 1, well: 2 };
-  const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || a.effHours - b.effHours).map((r) => {
-    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b>${fmtH(r.hours)}</b><em>${r.state === 'well' ? 'well' : 'rested'}</em>`;
+  const leftOf = (r) => r.restedH - r.effHours;
+  const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || leftOf(b) - leftOf(a)).map((r) => {
+    // time until recovered; once it's there, just "ready"
+    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b class="rready">Ready</b><em></em>`;
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${r.c.key}" aria-label="${esc(r.c.name)}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? `<sup class="soremark">sore</sup>` : ''}</span>${right}</button></li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
@@ -466,7 +467,7 @@ export function recoveryCard() {
     </div>
     <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
     ${staleLine}
-    <p class="muted small">Still sore when it says rested? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+    <p class="muted small">Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();

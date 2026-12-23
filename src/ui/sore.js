@@ -46,7 +46,7 @@ export function notReady(date) {
   return memo.v;
 }
 
-// The flag: a dot and the muscles still recovering, with hours left ("Chest sore · 20 h").
+// The flag: a dot, the muscles still recovering and the hours left ("Chest · 20 h left").
 // inHeader: under the exercise's category label, so a muscle with the same name isn't repeated
 export function soreTag(e, date, inHeader = false) {
   const nr = notReady(date);
@@ -57,7 +57,8 @@ export function soreTag(e, date, inHeader = false) {
   const sore = hit.some((r) => r.sore > 0);
   const names = hit.map((r) => r.c.name).join(', ');
   const title = hit.map((r) => `${r.c.name}: ${r.sore > 0 ? 'still sore, ' : 'recovering, '}${left(r)} h left`).join('; ');
-  const word = sore ? 'sore' : 'recovering';
-  const text = inHeader && names.toLowerCase() === (cat(e)?.name || '').toLowerCase() ? word[0].toUpperCase() + word.slice(1) : `${names} ${word}`;
-  return `<em class="soretag" title="${esc(title)}" aria-label="${esc(title)}">${esc(text)} · ${Math.max(...hit.map(left))} h</em>`;
+  // just the time until it's recovered ("27 h left"), with the muscle when it isn't the category's own name
+  const h = `${Math.max(...hit.map(left))} h left`;
+  const text = inHeader && names.toLowerCase() === (cat(e)?.name || '').toLowerCase() ? h : `${names} · ${h}`;
+  return `<em class="soretag" title="${esc(title)}" aria-label="${esc(title)}">${esc(text)}</em>`;
 }
