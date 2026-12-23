@@ -100,6 +100,7 @@ class WorkoutTimersPlugin : Plugin() {
             .setContentText(text)
             .setContentIntent(openApp())
             .setOngoing(true)
+            .setLocalOnly(true) // phone only: a paired watch gets just the "Rest is over" alert
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(true)
