@@ -73,14 +73,43 @@ A.wsetup = async (d) => {
 
 // ---------------------------------------------------------------- logging from the notification
 // The next set to do: carry on with the exercise you're on, else the first open set of the day.
+// The day's sets in the order you do them, as the workout screen shows them: exercises in the day's order,
+// a superset as one unit whose sets alternate (A warm-up, B warm-up, A1, B1, A2, B2…).
+function doOrder(date) {
+  const groups = dayGroups(date);
+  for (const l of groups.values()) l.sort(C.setOrder);
+  const order = dayOrder(date, groups);
+  const ss = P.supersets(date);
+  const seen = new Set();
+  const units = [];
+  for (const id of order) {
+    if (seen.has(id)) continue;
+    const g = ss.find((x) => x.includes(id));
+    const members = g ? order.filter((x) => g.includes(x)) : [id];
+    members.forEach((x) => seen.add(x));
+    const lists = members.map((m) => groups.get(m) || []);
+    const sets = [];
+    for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i]) sets.push(l[i]);
+    units.push({ members, sets });
+  }
+  return units;
+}
+// The set after one of afterEx's: the next one in the same exercise or superset, else the next exercise
+// with sets left (wrapping round to any skipped earlier). Without afterEx: after the last set logged.
 export function nextSet(date, afterEx = null) {
-  const all = setsOn(date);
-  const open = all.filter((x) => !C.isDone(x) && !x.skipped).sort(C.setOrder);
+  const units = doOrder(date);
+  const open = (x) => !C.isDone(x) && !x.skipped;
   if (!afterEx) {
-    const last = all.filter(C.isDone).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    const last = setsOn(date).filter(C.isDone).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     afterEx = last?.exerciseId;
   }
-  return open.find((x) => x.exerciseId === afterEx) || open[0] || null;
+  const i0 = units.findIndex((u) => u.members.includes(afterEx));
+  for (let k = 0; k < units.length; k++) {
+    const u = units[(Math.max(0, i0) + k) % units.length];
+    const n = u.sets.find(open);
+    if (n) return n;
+  }
+  return null;
 }
 // What it would log: the typed values, else the plan. null when something's missing (e.g. a "?" target).
 function planned(s, e) {
