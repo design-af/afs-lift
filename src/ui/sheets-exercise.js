@@ -8,6 +8,7 @@ import { top, ui } from './state.js';
 import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted, prsFor, renderLayer, setsFor, setsOn, sheetHead, shortDate, today, unit, We, uOf } from './core.js';
 import { graphBlock } from './views.js';
 import { gvControls, gvFigure } from './gv-ui.js';
+import { soreTag } from './sore.js';
 import * as G from '../gvlib.js';
 
 // ---- exercise picker
@@ -21,7 +22,8 @@ export function slotSwaps(p, item, wk) {
 }
 export function pickerList(st) {
   const q = (st.q || '').trim().toLowerCase();
-  const row = (e) => `<button class="pickrow" data-act="pick" data-id="${e.id}" style="--cat:${cat(e).color}"><span>${esc(e.name)}</span>${e.fav ? `<span class="fav">${icon('star')}</span>` : ''}</button>`;
+  const flagFor = ['log', 'swap', 'superset'].includes(st.purpose) ? (e) => soreTag(e, st.date || ui.date) : () => '';
+  const row = (e) => `<button class="pickrow" data-act="pick" data-id="${e.id}" style="--cat:${cat(e).color}"><span>${esc(e.name)}${flagFor(e)}</span>${e.fav ? `<span class="fav">${icon('star')}</span>` : ''}</button>`;
   let subsHtml = '';
   if (st.purpose === 'swap' && !q) {
     // the exercise being swapped: from the workout screen (st.date/st.swapFor) or an exercise sheet below

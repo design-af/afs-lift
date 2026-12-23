@@ -480,7 +480,7 @@ export function setTime(s) {
 }
 // musclesOf(e) → [{ key, primary }]: a secondary muscle counts as a lighter hit, recovering 24 h sooner.
 export const SECONDARY_HEADSTART_H = 24;
-export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId ? [{ key: e.categoryId, primary: true }] : [])) {
+export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId ? [{ key: e.categoryId, primary: true }] : []), extraH = () => 0) {
   const last = new Map();
   for (const s of sets) {
     if (!isWork(s) || !isDone(s) || !(s.reps > 0 || s.secs > 0 || s.dist > 0)) continue;
@@ -497,8 +497,9 @@ export function recovery(sets, exById, nowMs, musclesOf = (e) => (e?.categoryId 
   const out = new Map();
   for (const [key, { t, actual, light }] of last) {
     const eff = (nowMs - t) / 3600e3; // recovery clock (a light hit starts 24 h ahead)
-    const [restedH, wellH] = recoveryWindow(key);
-    out.set(key, { lastMs: actual, hours: (nowMs - actual) / 3600e3, effHours: eff, light, restedH, wellH, tier: recoveryTier(key), state: eff >= wellH ? 'well' : eff >= restedH ? 'rested' : 'recovering' });
+    const sore = extraH(key, actual) || 0; // "still sore": extra hours on this muscle's current recovery
+    const [restedH, wellH] = recoveryWindow(key).map((h) => h + sore);
+    out.set(key, { lastMs: actual, hours: (nowMs - actual) / 3600e3, effHours: eff, light, restedH, wellH, sore, tier: recoveryTier(key), state: eff >= wellH ? 'well' : eff >= restedH ? 'rested' : 'recovering' });
   }
   return out;
 }

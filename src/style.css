@@ -1173,3 +1173,10 @@ details.moresteps[open] > summary { display: none; }
 .wrow.swplates { box-shadow: 0 0 0 1px var(--accent); }
 .chkline { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .chkline input { width: 20px; height: 20px; accent-color: var(--accent); }
+/* muscle not recovered: a small flag on exercises (workout, add-exercise list) */
+.soretag { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font: 600 10px/1.4 var(--body); font-style: normal; letter-spacing: .02em; text-transform: none; color: var(--warn); white-space: nowrap; vertical-align: middle; }
+.soretag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.pickrow .soretag { display: flex; margin: 2px 0 0; }
+.rlist li { display: block; padding: 0; }
+.rlist .rbtn { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto auto; gap: 6px; align-items: baseline; width: 100%; padding: 3px 0; background: none; border: 0; color: inherit; text-align: left; font: inherit; min-height: 30px; }
+.rlist .soremark { color: var(--warn); margin-left: 3px; font-size: 9px; font-weight: 700; text-transform: uppercase; }

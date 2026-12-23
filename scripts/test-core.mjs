@@ -252,6 +252,11 @@ t('recovery windows differ by muscle: arms 36 h, chest 48 h, legs 72 h', () => {
   assert.equal(r.get('chest').state, 'recovering');
   assert.equal(r.get('quadriceps').state, 'recovering');
   assert.deepEqual([r.get('biceps').restedH, r.get('chest').restedH, r.get('quadriceps').restedH], [36, 48, 72]);
+  // "still sore" on biceps: +24 h on this recovery only (keyed to the last set's time)
+  const last = Date.parse('2026-12-19T18:00:00');
+  const r2 = C.recovery([{ exerciseId: 'x', date: '2026-12-19', reps: 8, kg: 40, done: true, at: last }], () => e, now, mo, (k, t) => (k === 'biceps' && t === last ? 24 : 0));
+  assert.equal(r2.get('biceps').state, 'recovering'); assert.equal(r2.get('biceps').restedH, 60); assert.equal(r2.get('biceps').sore, 24);
+  assert.equal(r2.get('chest').sore, 0);
 });
 
 t('squats and lunges also work the abductors', async () => {

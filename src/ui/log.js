@@ -8,6 +8,7 @@ import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
+import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
@@ -370,7 +371,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
       <header class="wexh"><span class="wnum">${String(n).padStart(2, '0')}</span>
-        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${nav ? `<em class="fpos"> · ${nav.i + 1} of ${nav.n}${nav.ss ? ' · superset' : ''}</em>` : ''}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${nav ? `<span class="fnav"><button class="icon" data-act="funit" data-d="-1" ${nav.i <= 0 ? 'disabled' : ''} aria-label="Previous exercise">${icon('back')}</button><button class="icon" data-act="funit" data-d="1" ${nav.i >= nav.n - 1 ? 'disabled' : ''} aria-label="Next exercise">${icon('fwd')}</button></span>` : ''}</header>
+        <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${nav ? `<em class="fpos"> · ${nav.i + 1} of ${nav.n}${nav.ss ? ' · superset' : ''}</em>` : ''}${soreTag(e, ui.date, true)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>${nav ? `<span class="fnav"><button class="icon" data-act="funit" data-d="-1" ${nav.i <= 0 ? 'disabled' : ''} aria-label="Previous exercise">${icon('back')}</button><button class="icon" data-act="funit" data-d="1" ${nav.i >= nav.n - 1 ? 'disabled' : ''} aria-label="Next exercise">${icon('fwd')}</button></span>` : ''}</header>
       ${info}
       <div class="frows">${rowsF}</div>
       ${tools}
@@ -379,7 +380,7 @@ export function exerciseSection(exId, list, n, focus = null) {
   return `<section class="wex" id="wx-${exId}" style="--cat:${cat(e).color}">
     <header class="wexh">
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
-      <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
+      <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${soreTag(e, ui.date, true)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${maxTag}
       <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
@@ -417,13 +418,7 @@ export function actionSheet(title, items) {
   });
 }
 
-// Muscle recovery on Today: each muscle group's time since its last working set.
-export function recoveryData() {
-  const r = C.recovery(S.data.sets, ex, Date.now(), musclesOf);
-  return [...r.entries()].filter(([k]) => MUSCLE[k] && k !== 'cardio')
-    .map(([k, v]) => ({ c: { name: MUSCLE[k].label, color: MUSCLE[k].color, key: k }, ...v }))
-    .sort((a, b) => b.effHours - a.effHours || MUSCLE[a.c.key].order - MUSCLE[b.c.key].order);
-}
+export { recoveryData };
 // Recovery colours: warming from red to amber while recovering, then accent once rested.
 export function recoveryFill(r) {
   if (!r || r.hours >= C.NOT_TRAINED_H) return null;
@@ -432,6 +427,18 @@ export function recoveryFill(r) {
   const f = Math.max(0, Math.min(1, r.effHours / (r.restedH || C.RESTED_H)));
   return `color-mix(in srgb, var(--warn) ${Math.round(f * 100)}%, var(--bad))`;
 }
+A.soremenu = async (d) => {
+  const r = recoveryData().find((x) => x.c.key === d.k);
+  if (!r) return;
+  const left = Math.max(1, Math.ceil(r.restedH - r.effHours));
+  const items = [{ k: 'add', icon: 'plus', label: r.sore ? 'Still sore · add another 24 h' : 'Still sore · add 24 h' }];
+  if (r.sore) items.push({ k: 'clear', icon: 'check', label: `Not sore anymore · remove ${r.sore} h` });
+  const k = await actionSheet(`${r.c.name} · ${r.state === 'recovering' ? `${left} h left` : `rested ${Math.round(r.hours)} h`}`, items);
+  if (k === 'add') await markSore(d.k, 24);
+  else if (k === 'clear') await markSore(d.k, -r.sore);
+  else return;
+  render();
+};
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
 export function recoveryCard() {
   const all = recoveryData();
@@ -449,7 +456,7 @@ export function recoveryCard() {
   const rank = { recovering: 0, rested: 1, well: 2 };
   const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || a.effHours - b.effHours).map((r) => {
     const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b>${fmtH(r.hours)}</b><em>${r.state === 'well' ? 'well' : 'rested'}</em>`;
-    return `<li class="${r.state}"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}</span>${right}</li>`;
+    return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${r.c.key}" aria-label="${esc(r.c.name)}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? `<sup class="soremark">sore</sup>` : ''}</span>${right}</button></li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
@@ -459,7 +466,7 @@ export function recoveryCard() {
     </div>
     <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
     ${staleLine}
-    <p class="muted small">Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+    <p class="muted small">Still sore when it says rested? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
 }
 export function upNextCard() {
   const p = P.active();

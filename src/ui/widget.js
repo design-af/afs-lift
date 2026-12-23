@@ -9,7 +9,7 @@ import { accentHex } from './theme.js';
 import { ui } from './state.js';
 import { today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
-import { recoveryData } from './log.js';
+import { recoveryData } from './sore.js';
 
 const WidgetData = registerPlugin('WidgetData');
 

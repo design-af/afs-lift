@@ -311,6 +311,13 @@ async def run():
         # Home tab, then clear today's workout from the day menu
         await pg.click('[data-tab=home]'); await T(400)
         check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')
+        if await pg.locator('.recovery .rlist .rbtn').count():
+            await pg.locator('.recovery .rlist .rbtn').first.click(); await T(300)
+            await pg.click('.asheet [data-k=add]'); await T(400)
+            check('"still sore" marks the muscle and adds 24 h', await pg.locator('.recovery .soremark').count() == 1, '')
+            await pg.locator('.recovery .rlist .rbtn:has(.soremark)').first.click(); await T(300)
+            await pg.click('.asheet [data-k=clear]'); await T(400)
+            check('"not sore anymore" takes it back off', await pg.locator('.recovery .soremark').count() == 0, '')
         await pg.click('[data-tab=log]'); await T(300)
         await pg.click('[data-act=wdaymenu]'); await T(300)
         await pg.click('.asheet [data-k=clearday]'); await T(300)
