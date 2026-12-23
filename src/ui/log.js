@@ -14,7 +14,7 @@ import { liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
-import { programWarmupCount, setBrief } from './actions-workout.js';
+import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
 // A day with sets is a workout: one section per exercise with a set table you log into directly.
@@ -224,6 +224,7 @@ export function resyncLive(date) { if (date === today() && liveTitle) syncLiveWo
 export function syncLiveWorkout(date, title, fin) {
   if (date !== today()) return;
   liveTitle = title;
+  refreshNext(date); // the rest notification follows any change to the day (a warm-up added, a set moved)
   const all = setsOn(date);
   const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
   if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();

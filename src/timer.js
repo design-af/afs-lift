@@ -7,8 +7,9 @@ let action = null; // { id, label } → a "Log …" button on the rest notificat
 export function setLabel(t, a = null) { label = t || ''; action = a; }
 // New text for a rest that's already running: updates its notification and the "Rest is over" alert.
 export function relabel(t, a = null) {
+  const same = (t || '') === label && (a?.id || '') === (action?.id || '') && (a?.label || '') === (action?.label || '');
   setLabel(t, a);
-  if (!end) return;
+  if (!end || same) return;
   scheduleRestEnd(end, label);
   live(() => liveRest(end, label, action));
 }
