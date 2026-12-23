@@ -69,6 +69,7 @@ A.wtreopen = async () => { const st = top(); const r = workoutRec(st.date); dele
 
 A.wtsave = async () => {
   const st = top(); let date = st.date; const r = workoutRec(date);
+  if (!$('#wt-h')) { clearInterval(sheetWorkoutTime.t); return pop(); }
   const h = parseInt($('#wt-h').value, 10) || 0, m = parseInt($('#wt-m').value, 10) || 0;
   const startVal = $('#wt-start').value, newDate = $('#wt-date').value;
   // start time

@@ -949,8 +949,8 @@ body:has(#timerbar:not([hidden])) .wfocus { padding-bottom: 148px; }
 .wscroll .wrow:not(.whead) { touch-action: pan-y; position: relative; }
 .wrow.swiping { transition: none; z-index: 2; background: var(--bg2); box-shadow: 0 0 0 1px var(--line); }
 .wrow { transition: translate .16s ease-out, opacity .16s; }
-.wrow.swiping[data-dir="r"]::after { content: 'Delete'; }
-.wrow.swiping[data-dir="l"]::after { content: 'Plates'; }
+.wrow.swiping[data-dir="l"]::after { content: 'Delete'; }
+.wrow.swiping[data-dir="r"]::after { content: 'Plates'; }
 .wrow.swiping::after { position: absolute; top: 50%; translate: 0 -50%; font-size: 12px; font-weight: 700; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; pointer-events: none; }
 .wrow.swiping[data-dir="l"]::after { left: calc(100% + 16px); }
 .wrow.swiping[data-dir="r"]::after { right: calc(100% + 16px); }

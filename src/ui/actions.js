@@ -33,6 +33,8 @@ A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = ne
 A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'; } else ui.calSel = d.date; render(); };
 A.back = async () => {
   const st = top();
+  // workout time: leaving the page keeps what you typed (same as Done)
+  if (st?.type === 'wtime') return A.wtsave();
   // plate calculator opened from a set: if you changed the weight, offer to put it on the set
   if (st?.type === 'plates' && st.setId && S.get('sets', st.setId)) {
     const t = parseFloat(st.target), t0 = parseFloat(st.start);

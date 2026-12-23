@@ -444,31 +444,39 @@ async def run():
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         rows = kbx.locator('.wrow:not(.whead)')
         r0 = await rows.count()
+        async def swipe_right(i):
+            b = await kbx.locator('.wrow:not(.whead)').nth(i).bounding_box(); yy = b['y'] + b['height'] / 2
+            await pg.mouse.move(b['x'] + b['width'] * 0.2, yy); await pg.mouse.down()
+            for k in range(1, 11): await pg.mouse.move(b['x'] + b['width'] * 0.2 + k * 22, yy + 1); await T(15)
+            await pg.mouse.up(); await T(400)
+        async def swipe_left(i):
+            b = await kbx.locator('.wrow:not(.whead)').nth(i).bounding_box(); yy = b['y'] + b['height'] / 2
+            await pg.mouse.move(b['x'] + b['width'] * 0.8, yy); await pg.mouse.down()
+            for k in range(1, 11): await pg.mouse.move(b['x'] + b['width'] * 0.8 - k * 22, yy + 1); await T(15)
+            await pg.mouse.up(); await T(400)
         bb = await rows.nth(r0 - 1).bounding_box(); y = bb['y'] + bb['height'] / 2
         await pg.mouse.move(bb['x'] + bb['width'] * 0.8, y); await pg.mouse.down()
         for i in range(1, 11): await pg.mouse.move(bb['x'] + bb['width'] * 0.8 - i * 22, y + 1); await T(15)
         await pg.mouse.up(); await T(500)
-        check('swipe left opens the plate calculator for that set', await pg.locator('#layer.open #pl-t').count() == 1, '')
+        check('swipe left asks before deleting (cancel keeps it)', await pg.locator('.modal #del-noask').count() == 1, '')
+        await pg.click('.modal [data-m=no]'); await T(300)
+        await swipe_right(r0 - 1)
+        check('swipe right opens the plate calculator for that set', await pg.locator('#layer.open #pl-t').count() == 1, '')
         await pg.fill('#pl-t', '32'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
         await pg.click('#layer.open [data-act=back]'); await T(300)
         check('closing it after changing the weight asks to update the set', 'change this set' in (await pg.inner_text('.modal')).lower() if await pg.locator('.modal').count() else False, '')
         await pg.click('.modal [data-m=ok]'); await T(400)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check('the set takes the new weight (32 lb on a kg kettlebell = 14.51)', await kbx.locator('.wrow:not(.whead)').nth(r0 - 1).locator('input.win[data-wf=kg]').input_value() == '14.51', await kbx.locator('.wrow:not(.whead)').nth(r0 - 1).locator('input.win[data-wf=kg]').input_value())
-        async def swipe_right(i):
-            b = await kbx.locator('.wrow:not(.whead)').nth(i).bounding_box(); yy = b['y'] + b['height'] / 2
-            await pg.mouse.move(b['x'] + b['width'] * 0.2, yy); await pg.mouse.down()
-            for k in range(1, 11): await pg.mouse.move(b['x'] + b['width'] * 0.2 + k * 22, yy + 1); await T(15)
-            await pg.mouse.up(); await T(400)
-        await swipe_right(r0 - 1)
-        check('swipe right asks before deleting', await pg.locator('.modal #del-noask').count() == 1, '')
+        await swipe_left(r0 - 1)
+        check('swipe left asks before deleting', await pg.locator('.modal #del-noask').count() == 1, '')
         await pg.check('#del-noask'); await pg.click('.modal [data-m=del]'); await T(500)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
-        check('swipe right deletes a set', await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, f'{r0} -> {await kbx.locator(".wrow:not(.whead)").count()}')
+        check('swipe left deletes a set', await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, f'{r0} -> {await kbx.locator(".wrow:not(.whead)").count()}')
         await pg.click('#toast .tact'); await T(400)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check('undo brings the set back', await kbx.locator('.wrow:not(.whead)').count() == r0, '')
-        await swipe_right(r0 - 1)
+        await swipe_left(r0 - 1)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check("after 'don't ask again', the next swipe deletes straight away", await pg.locator('.modal').count() == 0 and await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, '')
         await pg.click('#toast .tact'); await T(400)

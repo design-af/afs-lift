@@ -1,5 +1,5 @@
-// AFS Lift UI: swipe a set row (list view). Left: plate calculator at that set's weight.
-// Right: delete it, after "Are you sure?" (with "don't ask again for this exercise today"), then Undo.
+// AFS Lift UI: swipe a set row (list view). Right: plate calculator at that set's weight.
+// Left: delete it, after "Are you sure?" (with "don't ask again for this exercise today"), then Undo.
 // The row follows your finger once the move is clearly sideways; past ~35% of its width it counts.
 import * as S from '../store.js';
 import * as C from '../calc.js';
@@ -54,8 +54,8 @@ document.addEventListener('pointermove', (ev) => {
   g.dx = dx;
   g.row.style.translate = `${dx}px 0`;
   const past = Math.abs(dx) > g.row.offsetWidth * 0.35;
-  g.row.classList.toggle('swdel', past && dx > 0);
-  g.row.classList.toggle('swplates', past && dx < 0);
+  g.row.classList.toggle('swdel', past && dx < 0);
+  g.row.classList.toggle('swplates', past && dx > 0);
   g.row.dataset.dir = dx < 0 ? 'l' : 'r';
 }, { passive: true });
 
@@ -76,8 +76,8 @@ const end = async (ev) => {
   const set = S.get('sets', id);
   const back = () => { row.classList.remove('swiping', 'swdel', 'swplates'); row.style.translate = ''; };
   if (!set) return render();
-  if (dx < 0) { back(); openPlates(set.exerciseId, rowKg(row, set), set.id); return; }
-  row.style.translate = '110% 0';
+  if (dx > 0) { back(); openPlates(set.exerciseId, rowKg(row, set), set.id); return; }
+  row.style.translate = '-110% 0';
   if (!(await askDelete(set))) { back(); return; }
   row.classList.add('gone');
   await new Promise((r) => setTimeout(r, 160));
