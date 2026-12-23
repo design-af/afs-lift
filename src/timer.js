@@ -55,7 +55,7 @@ export function start(secs) {
   total = secs;
   end = Date.now() + secs * 1000;
   save();
-  scheduleRestEnd(end);
+  scheduleRestEnd(end, label);
   live(() => liveRest(end, label, action));
   loop();
   listener(state());
@@ -66,7 +66,7 @@ export function adjust(delta) {
   end = Math.max(Date.now() + 1000, end + delta * 1000);
   total = Math.max(total + delta, 1);
   save();
-  scheduleRestEnd(end);
+  scheduleRestEnd(end, label);
   live(() => liveRest(end, label, action));
   listener(state());
 }

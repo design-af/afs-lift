@@ -55,11 +55,12 @@ async function prepNotifications() {
   return notifReady;
 }
 
-export async function scheduleRestEnd(at) {
+// A normal (not pinned) notification, so a paired watch shows it like a text: it says what's next.
+export async function scheduleRestEnd(at, next = '') {
   if (!(await prepNotifications())) return;
   await cancelRestEnd();
   await LocalNotifications.schedule({
-    notifications: [{ id: REST_ID, title: 'Rest is over', body: 'Time for your next set.', channelId: 'rest', schedule: { at: new Date(at), allowWhileIdle: true } }],
+    notifications: [{ id: REST_ID, title: 'Rest is over', body: next || 'Time for your next set.', channelId: 'rest', schedule: { at: new Date(at), allowWhileIdle: true } }],
   }).catch(() => {});
 }
 

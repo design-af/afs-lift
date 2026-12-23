@@ -53,6 +53,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- rest-is-over alert on the second, even with the screen off (granted at install; not a Play Store app) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- backups in Documents on Android 8-9; newer versions need no permission for the app's own files -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
