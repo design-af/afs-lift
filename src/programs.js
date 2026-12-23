@@ -452,6 +452,22 @@ export function maxOf(exId, beforeDate, opts = {}) {
 export const maxFor = (exId) => maxOf(exId).value;
 export const maxInfo = (exId) => maxOf(exId);
 
+// An extra (an exercise not in the program day) aims from its own past: the last time you did it as an
+// extra on this same program day; else the last time it wasn't a program slot; else the last time at all.
+// So cable crunches added to day 2 don't copy day 4's programmed crunches (or the other way round).
+export function lastFreeDay(exId, date) {
+  const onDay = (d) => S.data.sets.filter((s) => s.date === d);
+  const days = [...new Set(S.data.sets.filter((s) => s.exerciseId === exId && s.date < date && C.isDone(s)).map((s) => s.date))].sort().reverse();
+  const slotOn = (d) => onDay(d).some((s) => s.exerciseId === exId && s.prog && s.item);
+  const here = onDay(date).find((s) => s.prog && s.item);
+  if (here) for (const d of days) {
+    if (slotOn(d)) continue;
+    const t = onDay(d).find((s) => s.prog && s.item);
+    if (t && t.prog === here.prog && t.dy === here.dy) return d;
+  }
+  return days.find((d) => !slotOn(d)) || days[0] || null;
+}
+
 // ---------- the slot's own history ----------
 // Last session of this program slot (item, optionally block) before a date, across runs of the program.
 export function lastSlotSession(progId, itemId, beforeDate, blockId) {

@@ -14,7 +14,7 @@ import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
-import { dayGroups, dayOrder, lastWorkoutBefore } from './log.js';
+import { dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
@@ -51,8 +51,7 @@ export async function addToWorkout(exId) {
   const date = ui.date;
   if (setsOn(date, exId).length) { render(); document.getElementById('wx-' + exId)?.scrollIntoView({ block: 'center' }); return; }
   await ensureStarted(date); // first exercise of an empty workout starts the clock
-  let prevDay = null;
-  for (const s of setsFor(exId)) if (s.date < date && C.isDone(s) && (!prevDay || s.date > prevDay)) prevDay = s.date;
+  const prevDay = lastFreeDay(exId, date);
   const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
   const sg = e.type === 'weight_reps' && prev.length ? F.adjustFree(C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(uOf(e))), e.id, date) : null;
   const n = Math.max(1, Math.min(prev.length || 3, 6));

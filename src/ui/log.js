@@ -39,6 +39,7 @@ export function dayGroups(date) {
 }
 
 // What each set is compared against: same slot + block + position last time (programs), else the exercise's last session.
+export const lastFreeDay = (exId, date) => P.lastFreeDay(exId, date);
 export function previousFor(list, e, date) {
   const tagged = list.find((s) => s.prog && s.item);
   let prev = [];
@@ -50,7 +51,8 @@ export function previousFor(list, e, date) {
   // Only sets logged in AFS Lift: imported history can't tell warm-ups from working sets.
   if (!prev.length) {
     let d = null;
-    for (const s of setsFor(e.id)) if (s.date < date && C.isDone(s) && !C.isImported(s) && (!d || s.date > d)) d = s.date;
+    if (!tagged) { d = lastFreeDay(e.id, date); if (d && setsOn(d, e.id).every((x) => C.isImported(x))) d = null; }
+    if (!d) for (const s of setsFor(e.id)) if (s.date < date && C.isDone(s) && !C.isImported(s) && (!d || s.date > d)) d = s.date;
     if (d) prev = setsOn(d, e.id).filter((x) => C.isDone(x) && !C.isImported(x));
   }
   const key = (s) => `${s.kind === 'warm' ? 'w' : 'k'}|${s.block || s.item || ''}`;
@@ -285,7 +287,7 @@ export function exerciseSection(exId, list, n, focus = null) {
   const cue = [...new Set(list.filter((s) => s.prog && s.item).map((s) => { const it0 = P.findItem(S.get('programs', s.prog) || { days: [] }, s.item); return it0 ? P.itemAt(it0, s.wk).note || '' : ''; }).filter(Boolean))].join('\n') || item?.note || '';
   let free = null;
   if (!tagged && e?.type === 'weight_reps') {
-    const prevDay = (() => { let d = null; for (const s of setsFor(e.id)) if (s.date < ui.date && C.isDone(s) && (!d || s.date > d)) d = s.date; return d; })();
+    const prevDay = lastFreeDay(e.id, ui.date);
     if (prevDay) free = F.adjustFree(C.suggestFree(setsOn(prevDay, e.id), e.increment > 0 ? e.increment : C.defaultStepKg(unit())), e.id, ui.date);
   }
   // what last time's feedback did to today's plan

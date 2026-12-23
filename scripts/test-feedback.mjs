@@ -35,4 +35,14 @@ assert.equal(plan().fb?.act, 'push');
 await S.put('notes', { ...S.get('notes', '2026-12-14'), text: 'Great session\n\n— Feedback —\nold' });
 await F.saveFeedback('2026-12-14', { muscles: { chest: { work: 2 } }, joints: {}, note: 'tired' });
 assert.equal(S.get('notes', '2026-12-14').text, 'Great session\n\n— Feedback —\nChest: workload pushed my limits\ntired');
-console.log('feedback checks passed (7)');
+// an extra on program day A aims from the last time it was an extra on day A, not day B's program slot
+await S.put('exercises', { id: 'cc', name: 'Cable Crunch', categoryId: 'c1', type: 'weight_reps' });
+const put = (id, date, extra) => S.put('sets', { id, date, exerciseId: 'cc', kg: 30, reps: 8, done: true, ...extra });
+await S.put('sets', { id: 'a1', date: '2026-12-02', exerciseId: 'bp', kg: 60, reps: 8, done: true, prog: 'p1', run: 'r1', wk: 1, dy: 0, item: 'it1' });
+await put('c1', '2026-12-02', {}); // extra on day A
+await S.put('sets', { id: 'b1', date: '2026-12-04', exerciseId: 'bp', kg: 60, reps: 8, done: true, prog: 'p1', run: 'r1', wk: 1, dy: 1, item: 'it2' });
+await put('c2', '2026-12-04', { prog: 'p1', run: 'r1', wk: 1, dy: 1, item: 'it3' }); // program slot on day B
+await S.put('sets', { id: 'a2', date: '2026-12-09', exerciseId: 'bp', kg: 60, reps: 8, done: false, prog: 'p1', run: 'r1', wk: 2, dy: 0, item: 'it1' });
+assert.equal(P.lastFreeDay('cc', '2026-12-09'), '2026-12-02', 'extra follows its own program day');
+assert.equal(P.lastFreeDay('cc', '2026-12-30'), '2026-12-02', 'a free workout skips program slots when it can');
+console.log('feedback checks passed (9)');
