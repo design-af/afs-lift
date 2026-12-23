@@ -508,6 +508,23 @@ export function warmupSets(workKg, barKg, stepKg) {
 // Sets brought in from FitNotes (CSV ids start "csv", backup ids "fn").
 export const isImported = (s) => !!s.imported || /^(csv|fn)/.test(s.id || '');
 
+// One exercise's sets from one day, from an app that doesn't mark warm-ups (FitNotes): the ramp before the
+// first heaviest set. A set before it counts as a warm-up if it's at most 85% of that weight, or lighter
+// with fewer reps (100×8, 140×5, 180×3 → 195×6, 195×6). Later lighter sets (back-offs) never count.
+export function likelyWarmups(list) {
+  const xs = list.filter((s) => s.kind !== 'warm' && s.kg > 0).sort(setOrder);
+  const out = new Set();
+  if (xs.length < 2) return out;
+  const max = Math.max(...xs.map((s) => s.kg));
+  const i0 = xs.findIndex((s) => s.kg >= max - 1e-6);
+  const first = xs[i0];
+  for (let i = 0; i < i0; i++) {
+    const s = xs[i];
+    if (s.kg <= 0.85 * max + 1e-6 || ((s.reps || 0) < (first.reps || 0) && s.kg < max)) out.add(s.id);
+  }
+  return out;
+}
+
 // Warm-up template: [[% of the heaviest working set (0 = empty bar), reps], ...]
 export const DEFAULT_WARMUPS = {
   1: [[60, 5]],

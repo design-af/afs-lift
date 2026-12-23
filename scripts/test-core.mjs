@@ -148,6 +148,11 @@ t('skipped and extra sets', () => {
 t('warm-up templates', () => {
   assert.deepEqual(C.warmupFromTemplate(100, [[50, 5], [75, 3]], 20, 2.5).map((x) => x.kg), [50, 75]);
   assert.deepEqual(C.warmupFromTemplate(30, [[0, 10], [40, 5]], 20, 2.5).map((x) => x.kg), [20, 20]);
+  // FitNotes days have no warm-up marks: the ramp before the first heaviest set is warm-up, back-offs aren't
+  const day = [[100, 8], [140, 5], [180, 3], [195, 6], [195, 6], [120, 20]].map(([kg, reps], i) => ({ id: 'w' + i, kg, reps, t: i }));
+  assert.deepEqual([...C.likelyWarmups(day)].sort(), ['w0', 'w1', 'w2']);
+  assert.equal(C.likelyWarmups([[140, 15], [125, 15], [125, 15]].map(([kg, reps], i) => ({ id: 'd' + i, kg, reps, t: i }))).size, 0);
+  assert.deepEqual([...C.likelyWarmups([[185, 5], [195, 5], [205, 5], [215, 5]].map(([kg, reps], i) => ({ id: 'p' + i, kg, reps, t: i })))], [], 'a working ramp of equal reps above 85% stays work');
   // no bar (dumbbells, cables): no 'bar' set, and the lightest is one step, not 45 lb
   assert.deepEqual(C.warmupFromTemplate(20, [[0, 10], [50, 10]], 0, 1).map((x) => x.kg), [10]);
   assert.deepEqual(C.warmupFromTemplate(4, [[25, 10]], 0, 2).map((x) => x.kg), [2]);

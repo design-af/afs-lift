@@ -112,7 +112,8 @@ export async function tagDay(p0, date, wk, dy) {
   for (const item0 of P.itemsFor(p, dy, wk)) {
     const item = P.itemAt(item0, wk);
     const exId = exFor(p, item);
-    const mine = sets.filter((s) => s.exerciseId === exId && !used.has(s.id));
+    const ramp = C.likelyWarmups(sets.filter((s) => s.exerciseId === exId && !used.has(s.id) && C.isImported(s)));
+    const mine = sets.filter((s) => s.exerciseId === exId && !used.has(s.id)).map((s) => (ramp.has(s.id) ? { ...s, kind: 'warm' } : s)).sort(C.setOrder);
     if (!mine.length) continue;
     linked++;
     const blocks = P.blocksOf(item).map((b) => P.blockAt(b, wk));

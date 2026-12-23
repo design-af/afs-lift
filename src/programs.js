@@ -343,9 +343,11 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
   if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
 
-  // this block's history: current run first, then earlier runs of the same program
+  // this block's history: current run first, then earlier runs of the same program. Only sets logged in the
+  // app count: imported days linked to the program (FitNotes has no warm-ups or blocks, so its sets can't be
+  // split into this block's sets) feed your max instead, so a slot's first session here starts from the 1RM.
   const allowed = new Set([exId, ...(item.carry || [])]);
-  const mine = S.data.sets.filter((s) => s.prog === p.id && allowed.has(s.exerciseId) && inBlock(s, b) && (C.isDone(s) || s.skipped) && (!item.historyFrom || s.date >= item.historyFrom));
+  const mine = S.data.sets.filter((s) => s.prog === p.id && allowed.has(s.exerciseId) && inBlock(s, b) && (C.isDone(s) || s.skipped) && !C.isImported(s) && (!item.historyFrom || s.date >= item.historyFrom));
   const groups = new Map();
   for (const s of mine) {
     const k = s.run + '|' + s.wk + '|' + s.dy;

@@ -45,4 +45,19 @@ await put('c2', '2026-12-04', { prog: 'p1', run: 'r1', wk: 1, dy: 1, item: 'it3'
 await S.put('sets', { id: 'a2', date: '2026-12-09', exerciseId: 'bp', kg: 60, reps: 8, done: false, prog: 'p1', run: 'r1', wk: 2, dy: 0, item: 'it1' });
 assert.equal(P.lastFreeDay('cc', '2026-12-09'), '2026-12-02', 'extra follows its own program day');
 assert.equal(P.lastFreeDay('cc', '2026-12-30'), '2026-12-02', 'a free workout skips program slots when it can');
-console.log('feedback checks passed (9)');
+// imported days linked to the program don't drive progression: a slot's first session here comes from the 1RM
+await S.put('exercises', { id: 'vcp', name: 'Vertical Chest Press', categoryId: 'c1', type: 'weight_reps' });
+const vItem = { id: 'v1', exerciseId: 'vcp', blocks: [
+  { id: 'vb1', name: 'Working sets', sets: 2, reps: 4, repMax: 6, rule: 'double', mode: 'progress', rpe: 10, inc: 2.27 },
+  { id: 'vb2', name: 'Back-off', sets: 1, reps: 20, mode: 'progress', rule: 'linear', rpe: 10, inc: 2.27 }] };
+const vp = { id: 'p2', name: 'MM', run: { id: 'r2', start: '2026-12-01' }, days: [{ name: 'Upper', items: [vItem] }], deloadWeeks: [] };
+await S.put('programs', vp);
+const lb = (x) => x / 2.20462;
+const dec18 = [[100, 8, 'vb1'], [140, 5, 'vb1'], [180, 3, 'vb2'], [195, 6, 'vb2'], [195, 6, 'vb2'], [120, 20, 'vb2']];
+for (const [i, [w, r, b]] of dec18.entries()) await S.put('sets', { id: 'fn' + i, date: '2026-12-18', exerciseId: 'vcp', kg: lb(w), reps: r, done: true, imported: true, t: i, prog: 'p2', run: 'r2', wk: 3, dy: 0, item: 'v1', block: b });
+const work = P.plannedBlock(vp, vItem, vItem.blocks[0], 4, '2026-12-24');
+const back = P.plannedBlock(vp, vItem, vItem.blocks[1], 4, '2026-12-24');
+assert.equal(work.source, 'e1rm', 'working sets start from the 1RM');
+assert.ok(work.kg > lb(180) && back.kg < work.kg, `working ${work.kg * 2.20462} lb, back-off ${back.kg * 2.20462} lb`);
+console.log('vcp plan:', Math.round(work.kg * 2.20462), 'x', work.reps, '| back-off', Math.round(back.kg * 2.20462), 'x', back.reps);
+console.log('feedback checks passed (11)');
