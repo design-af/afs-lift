@@ -68,7 +68,6 @@ export async function addToWorkout(exId) {
   const e = ex(exId);
   const date = ui.date;
   if (setsOn(date, exId).length) { render(); document.getElementById('wx-' + exId)?.scrollIntoView({ block: 'center' }); return; }
-  await ensureStarted(date); // first exercise of an empty workout starts the clock
   const prevDay = lastFreeDay(exId, date);
   const prev = prevDay ? setsOn(prevDay, exId).filter((s) => C.isWork(s)) : [];
   const sg = e.type === 'weight_reps' && prev.length ? F.adjustFree(C.suggestFree(prev, e.increment > 0 ? e.increment : C.defaultStepKg(uOf(e))), e.id, date) : null;
@@ -242,7 +241,7 @@ A.saveset = async () => {
   const wasEdit = sel && C.isDone(sel);
   if (!wasEdit) set.at = Date.now();
   await S.put('sets', set);
-  if (!wasEdit) await ensureStarted(set.date, 60000);
+  if (!wasEdit) await ensureStarted(set.date);
   st.sel = null;
   st.effort = undefined;
   st.kind = undefined;
@@ -796,7 +795,6 @@ A.startday = async (d) => {
   }
   ui.tab = 'log';
   ui.stack = [];
-  await ensureStarted(ui.date); // the workout clock starts with the day
   // remember the day's exercise order now, so later edits (re-planning, new 1RM, swaps) can't reshuffle it
   if (!S.get('notes', 'ord|' + ui.date)) { const order = dayOrder(ui.date, dayGroups(ui.date)); if (order.length) await S.put('notes', { id: 'ord|' + ui.date, order }); }
   const day = p.days[st.next.dy];
