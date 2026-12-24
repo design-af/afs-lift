@@ -208,7 +208,7 @@ export function sheetNote(st) {
 }
 export function sheetDatePick() {
   return `${sheetHead('Go to date')}
-    <div class="scroll form"><input id="dp" type="date" value="${ui.date}"><div class="btns"><button class="primary" data-act="godate">Go</button><button data-act="today">Today</button></div></div>`;
+    <div class="scroll form"><input id="dp" type="date" value="${ui.date}"><div class="btns"><button class="primary" data-act="godate">Go</button><button data-act="today">Today</button><button data-act="tomorrow">Tomorrow</button></div></div>`;
 }
 
 A.impex = (d) => { const st = top(); d.checked ? st.sel.add(d.n) : st.sel.delete(d.n); renderLayer(); };

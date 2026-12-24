@@ -24,7 +24,19 @@ import { applyAccent } from './theme.js';
 import { assignMuscles, categoryFor } from '../muscles.js';
 
 A.tab = (d) => { ui.tab = d.tab; ui.stack = []; render(); $('#main .scroll')?.scrollTo(0, 0); };
-A.day = (d) => { ui.date = C.addDays(ui.date, Number(d.d)); render(); };
+// the day arrows step over rest days, but always stop at today and tomorrow
+A.day = (d) => { ui.date = P.stepDay(ui.date, Number(d.d), today()); render(); };
+A.tomorrow = () => { ui.date = C.addDays(today(), 1); ui.stack = []; ui.tab = 'log'; render(); };
+A.restday = async (d) => {
+  const on = !!d.on;
+  const open = setsOn(ui.date).filter((s) => !C.isDone(s));
+  if (on && setsOn(ui.date).some(C.isDone)) return toast('This day has logged sets');
+  if (on && open.length && !(await confirmBox(`Clear the ${open.length} planned set${open.length === 1 ? '' : 's'} and make this a rest day?`, 'Rest day'))) return;
+  if (on && open.length) await S.delMany('sets', open.map((s) => s.id));
+  await P.setRestDay(ui.date, on);
+  ui.stack = []; render();
+  toast(on ? 'Rest day · the day arrows step over it' : 'Not a rest day');
+};
 A.today = () => { ui.date = today(); ui.stack = []; ui.tab = 'log'; render(); };
 A.pickdate = () => push({ type: 'datepick' });
 A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []; ui.tab = 'log'; render(); } };
@@ -340,7 +352,7 @@ A.addwarm = async () => {
   if (!ramp.length) return toast('Enter a working weight well above the bar first.');
   const existing = setsOn(st.date, e.id);
   const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
-  const tagged = existing.find((s) => s.prog);
+  const tagged = P.dayTag(existing);
   const tag = tagged ? { prog: tagged.prog, run: tagged.run, wk: tagged.wk, dy: tagged.dy, item: tagged.item } : {};
   await S.putMany('sets', ramp.map((w, i) => ({ id: S.uid() + 'w' + i, date: st.date, exerciseId: e.id, kg: w.kg, reps: w.reps, dist: 0, secs: 0, note: '', t: t0 + i, done: false, kind: 'warm', ...tag })));
   toast(`${ramp.length} warm-up sets added`);
@@ -374,9 +386,10 @@ export async function endWorkout(date, msg = 'Workout finished') {
   const rec = { id: 'w|' + date, start, end, pausedMs, hc: false };
   if (S.settings.hcWorkouts && start && end > start) {
     const exNames = [...new Set(done.map((s) => ex(s.exerciseId)?.name).filter(Boolean))];
-    const prog = done.find((s) => s.prog) && S.get('programs', done.find((s) => s.prog).prog);
+    const dt = P.dayTag(done);
+    const prog = dt && S.get('programs', dt.prog);
     try {
-      await hcSaveWorkout({ start, end, title: prog ? `${prog.name}: ${prog.days[done.find((s) => s.prog).dy]?.name || 'Workout'}` : 'Strength training', notes: `${exNames.join(', ')} · ${done.length} sets` });
+      await hcSaveWorkout({ start, end, title: prog ? `${prog.name}: ${prog.days[dt.dy]?.name || 'Workout'}` : 'Strength training', notes: `${exNames.join(', ')} · ${done.length} sets` });
       rec.hc = true;
     } catch (e) { toast(`Health Connect: ${e.message || e}`); }
   }

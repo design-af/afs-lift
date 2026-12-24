@@ -308,6 +308,8 @@ A.wmenu = async (d) => {
     ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
     { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
     ...(order.length > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
+    ...(list.some((x) => x.prog && !C.isDone(x) && !x.skipped) ? [{ k: 'skipex', label: list.some(C.isDone) ? 'Skip the sets left' : 'Skip this exercise today', value: list.some(C.isDone) ? '' : 'make it up next workout', icon: 'x' }] : []),
+    ...(list.some((x) => x.skipped && !C.isDone(x)) && !list.some((x) => !C.isDone(x) && !x.skipped) ? [{ k: 'unskipex', label: 'Un-skip this exercise', icon: 'undo' }] : []),
     { k: 'info', label: 'How to, history and graphs', icon: 'info' },
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
@@ -333,12 +335,35 @@ A.wmenu = async (d) => {
   if (k === 'ss') push({ type: 'picker', purpose: 'superset', ssFor: d.id, date: ui.date });
   if (k === 'reorder') return A.wreorder();
   if (k === 'info') A.exinfo({ id: d.id });
+  if (k === 'skipex') return A.wskipex({ id: d.id });
+  if (k === 'unskipex') return A.wunskipex({ id: d.id });
   if (k === 'remove') {
     if (list.some(C.isDone) && !(await confirmBox(`Remove ${esc(e.name)} and its logged sets from this workout?`, 'Remove', true))) return;
     await S.delMany('sets', list.map((s) => s.id));
   }
   render();
 };
+// Skip a whole program exercise today: it's offered at your next workout (first or last) so its progression goes on.
+A.wskipex = async (d) => {
+  const r = await P.skipExercise(ui.date, d.id);
+  if (!r) return;
+  if (ui.focus?.unit === d.id) ui.focus.sel = null;
+  await checkWorkoutDone(ui.date);
+  refreshNext(ui.date);
+  render();
+  toast(r === 'carry' ? `${ex(d.id)?.name || 'Exercise'} skipped · your next workout offers to fit it in` : 'Sets skipped');
+};
+A.wunskipex = async (d) => { await P.unskipExercise(ui.date, d.id); refreshNext(ui.date); render(); };
+// From the "Skipped last time" card: bring it into this workout, first or last, or let it go.
+A.carryin = async (d) => {
+  const n = await P.bringBack(d.from, d.id, ui.date, d.w);
+  if (!n) return;
+  if (S.settings.wview === 'focus' && d.w === 'start') ui.focus = {};
+  refreshNext(ui.date);
+  render();
+  toast(`${ex(d.id)?.name || 'Exercise'} added ${d.w === 'start' ? 'first' : 'last'}`);
+};
+A.carrydrop = async (d) => { await P.dropCarry(d.from, d.id); render(); toast('Left as skipped'); };
 A.wexnote = async (d) => {
   const id = `${ui.date}|${d.id}`;
   const t = await promptBox(`Note for ${esc(ex(d.id)?.name)} today`, S.get('notes', id)?.text || '');
@@ -373,10 +398,12 @@ A.wdaymenu = async () => {
     { k: 'move', label: 'Move this workout to another day', icon: 'cal' },
     { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
     { k: 'progtag', label: setsOn(ui.date).some((s) => s.prog) ? 'Change program day' : 'Tag as a program day', icon: 'programs' },
+    ...(!setsOn(ui.date).some(C.isDone) ? [{ k: 'rest', label: 'Make this a rest day', icon: 'moon' }] : []),
     { k: 'discard', label: groups.size ? 'Clear unlogged sets' : 'Nothing to clear', icon: 'trash', danger: true },
     { k: 'clearday', label: 'Clear this whole day', icon: 'trash', danger: true },
   ]);
   if (k === 'time') return A.wtime();
+  if (k === 'rest') return A.restday({ on: '1' });
   if (k === 'reorder') return A.wreorder();
   if (k === 'clearday') return clearDay(ui.date);
   if (k === 'copy' || k === 'move') return A.copyout({ m: k });

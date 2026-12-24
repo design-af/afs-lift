@@ -29,12 +29,15 @@ export function viewCalendar() {
   const sel = ui.calSel;
   const head = Array.from({ length: 7 }, (_, i) => `<div class="dow">${names[(i + S.settings.weekStart) % 7]}</div>`).join('');
   let cells = '';
+  let nRest = 0;
   for (let i = 0; i < lead; i++) cells += '<div></div>';
   for (let d = 1; d <= days; d++) {
     const iso = `${ui.month}-${String(d).padStart(2, '0')}`;
     const cols = [...(byDate.get(iso) || [])].slice(0, 4);
-    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${cols.length ? 'has' : ''}" data-act="calday" data-date="${iso}">
-      <span>${d}</span><i>${cols.map((c) => `<b style="background:${c}"></b>`).join('')}</i></button>`;
+    const rest = !cols.length && P.isRestDay(iso);
+    if (rest) nRest++;
+    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${cols.length ? 'has' : ''} ${rest ? 'rest' : ''}" data-act="calday" data-date="${iso}" ${rest ? 'aria-label="Rest day"' : ''}>
+      <span>${d}</span><i>${rest ? icon('moon') : cols.map((c) => `<b style="background:${c}"></b>`).join('')}</i></button>`;
   }
   const monthLabel = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const usedCats = new Map();
@@ -46,7 +49,7 @@ export function viewCalendar() {
     </header>
     <div class="scroll">
       <div class="calgrid">${head}${cells}</div>
-      <p class="muted center small">${byDate.size} workout${byDate.size === 1 ? '' : 's'} this month</p>
+      <p class="muted center small">${byDate.size} workout${byDate.size === 1 ? '' : 's'}${nRest ? ` · ${nRest} rest day${nRest === 1 ? '' : 's'}` : ''} this month</p>
       ${sel ? calDayCard(sel) : ''}
     </div>`;
 }
@@ -55,7 +58,7 @@ function calDayCard(date) {
   const sets = S.data.sets.filter((s) => s.date === date).sort(C.setOrder);
   const done = sets.filter(C.isDone);
   const note = S.get('notes', date)?.text?.split('— Feedback —')[0].trim();
-  const tagged = sets.find((s) => s.prog);
+  const tagged = P.dayTag(sets);
   const prog = tagged && S.get('programs', tagged.prog);
   const day = prog && prog.days?.[tagged.dy];
   const exIds = [...new Set(done.map((s) => s.exerciseId))];
@@ -66,9 +69,9 @@ function calDayCard(date) {
     return `<div class="caldex" style="--cat:${cat(e).color}"><b>${esc(e?.name || 'Deleted exercise')}</b><span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}`).join(' · ') || '<span class="muted">warm-ups only</span>'}</span></div>`;
   };
   return `<section class="card calday">
-    <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : 'Rest day'}</h3></div>
+    <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : P.isRestDay(date) ? 'Rest day' : 'No workout'}</h3></div>
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
-    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : '<p class="muted small">Nothing logged.</p>'}
+    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : P.isRestDay(date) ? '<p class="muted small">Marked as a rest day.</p>' : '<p class="muted small">Nothing logged.</p>'}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
   </section>`;
 }

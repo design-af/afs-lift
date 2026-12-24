@@ -11,7 +11,7 @@ import { liveWorkoutClear } from '../native.js';
 const dayName = (p, dy) => esc(p.days[dy]?.name || `Day ${dy + 1}`);
 const slotLabel = (p, wk, dy) => `Week ${wk} · ${dayName(p, dy)}`;
 const exNames = (ids, n = 4) => { const names = ids.map((id) => esc(ex(id)?.name || 'Deleted')); return names.slice(0, n).join(', ') + (names.length > n ? ` +${names.length - n}` : ''); };
-const tagOf = (date) => { const s = setsOn(date).find((x) => x.prog); const p = s && S.get('programs', s.prog); return p ? { p, wk: s.wk, dy: s.dy } : null; };
+const tagOf = (date) => { const s = P.dayTag(setsOn(date)); const p = s && S.get('programs', s.prog); return p ? { p, wk: s.wk, dy: s.dy } : null; };
 const exIdsOn = (date) => [...new Set(setsOn(date).map((s) => s.exerciseId))];
 
 // ---------- copy / move: { type: 'copy', mode: 'copy' | 'move' | 'here', from, to } ----------

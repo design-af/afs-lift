@@ -86,16 +86,30 @@ export function viewLog() {
   const note = S.get('notes', ui.date);
   const dateBar = `<header class="top daybar">
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">${icon('back')}</button>
-      <button class="title" data-act="pickdate"><span>${dateLabel(ui.date, true)}</span>${ui.date !== today() ? `<small>${shortDate(ui.date)}</small>` : ''}</button>
+      <button class="title" data-act="pickdate"><span>${dateLabel(ui.date, true)}</span>${ui.date !== today() || P.isRestDay(ui.date) ? `<small>${ui.date !== today() ? shortDate(ui.date) : ''}${P.isRestDay(ui.date) ? `${ui.date !== today() ? ' · ' : ''}<b class="restbadge">Rest day</b>` : ''}</small>` : ''}</button>
       <button class="icon flip" data-act="day" data-d="1" aria-label="Next day">${icon('back')}</button>
     </header>`;
+  const jump = () => {
+    const tm = C.addDays(today(), 1);
+    const b = [ui.date !== today() ? `<button class="textbtn" data-act="today">Today</button>` : '', ui.date !== tm ? `<button class="textbtn" data-act="tomorrow">Tomorrow</button>` : ''].filter(Boolean);
+    return b.length ? `<div class="jumprow">${b.join('')}</div>` : '';
+  };
+  if (!groups.size && P.isRestDay(ui.date)) {
+    return `${dateBar}<div class="scroll">
+      ${jump()}
+      <section class="card restcard"><div class="restmoon">${icon('moon')}</div><h3>Rest day</h3>
+        <p class="muted">You marked ${ui.date === today() ? 'today' : 'this day'} as a rest day. The day arrows step over it${ui.date === today() || ui.date === C.addDays(today(), 1) ? ' (except today and tomorrow)' : ''}.</p>
+        <div class="btns"><button data-act="restday" data-on="">Not a rest day</button></div></section>
+    </div>`;
+  }
   if (!groups.size) {
     const last = lastWorkoutBefore(ui.date);
     return `${dateBar}<div class="scroll">
-      ${ui.date !== today() ? `<button class="textbtn" data-act="today">Back to today</button>` : ''}
+      ${jump()}
       ${upNextCard()}
       <div class="empty"><p class="big">${ui.date === today() ? 'No workout yet today' : 'Nothing logged this day'}</p>
         <button class="primary wide" data-act="add">Start an empty workout</button>
+        <button class="wide" data-act="restday" data-on="1">${icon('moon')} Mark as a rest day</button>
         ${S.data.programs.length && !P.active() ? `<button class="wide" data-act="tab" data-tab="programs">Start a program</button>` : ''}
         ${last ? `<div class="row2 copyrow"><button data-act="repeat">Repeat ${shortDate(last)}</button><button data-act="copyfrom">Copy a workout…</button></div>` : ''}</div>
     </div>`;
@@ -103,7 +117,7 @@ export function viewLog() {
   const order = dayOrder(ui.date, groups);
   const all = setsOn(ui.date);
   retargetEmpty(all);
-  const tagged = all.find((s) => s.prog);
+  const tagged = P.dayTag(all);
   const prog = tagged && S.get('programs', tagged.prog);
   const fin = S.get('notes', 'w|' + ui.date);
   const title = prog ? esc(prog.name) : 'Workout';
@@ -122,6 +136,9 @@ export function viewLog() {
     blocks.push(members.length > 1 ? `<div class="wss"><div class="wsslabel">Superset · alternate sets</div>${html}</div>` : html);
   }
   const focusView = S.settings.wview === 'focus' && units.length;
+  const carry = carryCard();
+  const moved = P.movedOut(ui.date);
+  const movedLine = moved.length ? `<p class="movedout muted small">${moved.map((m) => `${esc(ex(m.exId)?.name || 'Exercise')} → done ${m.to === ui.date ? 'here' : `<button class="linkbtn" data-act="gotodate" data-date="${m.to}">${esc(shortDate(m.to))}</button>`}`).join(' · ')}</p>` : '';
   const elapsed = workoutElapsed(ui.date);
   syncLiveWorkout(ui.date, title, fin);
   const what = prog ? `${title} · Wk ${tagged.wk} · ${esc(prog.days[tagged.dy]?.name || `Day ${tagged.dy + 1}`)}` : 'Workout';
@@ -139,10 +156,12 @@ export function viewLog() {
       <button data-act="note" class="${note?.text ? 'hasdot' : ''}" aria-label="${note?.text ? 'Day note (has a note)' : 'Day note'}">${icon('note')}<span>Note</span></button>
       <button data-act="wdaymenu" aria-label="Workout options">${icon('more')}</button>
     </div>
-    ${focusView ? focusBody(units, groups) : `<div class="scroll wscroll">
+    ${focusView ? carry + focusBody(units, groups) : `<div class="scroll wscroll">
+      ${carry}
       ${note?.text ? `<div class="wnote ${ui.wnoteOpen ? 'open' : ''}"><button class="wnotehead" data-act="wnotetoggle" aria-expanded="${ui.wnoteOpen ? 'true' : 'false'}"><em>Note</em><span>${esc(note.text.split('\n')[0])}</span>${icon('down')}</button>${ui.wnoteOpen ? `<p data-act="note">${esc(note.text)}</p>` : ''}</div>` : ''}
       ${blocks.join('')}
       <button class="waddex" data-act="add">+ Add exercise</button>
+      ${movedLine}
     </div>`}`;
 }
 
@@ -277,7 +296,8 @@ export function exerciseSection(exId, list, n, focus = null) {
   // a finished exercise rolls up in the list (tap the arrow to open it again)
   const open = list.filter((s) => !C.isDone(s) && !s.skipped);
   const finished = list.length > 0 && !open.length && list.some(C.isDone);
-  const collapsed = (ui.collapsed || {})[ui.date + exId] ?? finished;
+  const allSkipped = list.length > 0 && !open.length && !list.some(C.isDone);
+  const collapsed = (ui.collapsed || {})[ui.date + exId] ?? (finished || allSkipped);
   const weighted = e?.type === 'weight_reps' || e?.type === 'reps';
   const cardio = e?.type === 'distance_time' || e?.type === 'time';
   // the plan line: what to do, intentionally placed; the how-to cue sits on its own below
@@ -387,9 +407,9 @@ export function exerciseSection(exId, list, n, focus = null) {
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${soreTag(e, ui.date, true)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${maxTag}
-      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
+      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished || allSkipped ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
-    ${collapsed ? rollup(list, e, finished, prs, allBtn) : `
+    ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}" data-f="1">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${setupLine}
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
@@ -473,6 +493,20 @@ export function recoveryCard() {
     <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
     ${staleLine}
     <p class="muted small">Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+}
+// Exercises you skipped on an earlier program day: fit them in first or last today, or leave them skipped.
+function carryCard() {
+  if (ui.date < today()) return '';
+  const list = P.carried(ui.date);
+  if (!list.length) return '';
+  const rows = list.map((c) => {
+    const p = S.get('programs', c.prog);
+    const work = c.sets.filter((s) => s.kind !== 'warm').length;
+    const ds = `data-from="${c.from}" data-id="${c.exId}"`;
+    return `<div class="carryrow"><div class="carrywhat"><b>${esc(ex(c.exId)?.name || 'Exercise')}</b><span class="muted small">${esc(p?.days?.[c.dy]?.name || `Day ${c.dy + 1}`)} · Wk ${c.wk} · ${esc(shortDate(c.from))} · ${work} set${work === 1 ? '' : 's'}</span></div>
+      <div class="carrybtns"><button class="chip" data-act="carryin" data-w="start" ${ds}>Do first</button><button class="chip" data-act="carryin" data-w="end" ${ds}>Do last</button><button class="icon" data-act="carrydrop" ${ds} aria-label="Leave it skipped">${icon('x')}</button></div></div>`;
+  }).join('');
+  return `<section class="card carry"><span class="muted small">SKIPPED LAST TIME</span>${rows}</section>`;
 }
 export function upNextCard() {
   const p = P.active();

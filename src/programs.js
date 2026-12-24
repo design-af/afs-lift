@@ -561,3 +561,86 @@ export async function refreshSession(p, wk, dy, date, onlyEx = null) {
   await S.putMany('sets', out);
   return out.length;
 }
+
+// ---------- skipping a whole exercise and making it up later ----------
+// The day's tag: the program day this workout is, not a skipped exercise brought in from another day.
+export const dayTag = (sets) => sets.find((s) => s.prog && !s.movedFrom) || sets.find((s) => s.prog) || null;
+
+// Skip an exercise for today. With nothing logged yet it's carried: your next workout offers to fit it in,
+// first or last, so its progression goes on. Returns 'carry' | 'rest' (only the sets left) | null.
+export async function skipExercise(date, exId) {
+  const list = S.data.sets.filter((s) => s.date === date && s.exerciseId === exId);
+  const open = list.filter((s) => !C.isDone(s));
+  if (!open.length) return null;
+  const carry = !list.some(C.isDone) && open.some((s) => s.prog && s.run);
+  await S.putMany('sets', open.map((s) => ({ ...s, skipped: true, carry: carry || undefined })));
+  return carry ? 'carry' : 'rest';
+}
+export async function unskipExercise(date, exId) {
+  const list = S.data.sets.filter((s) => s.date === date && s.exerciseId === exId && s.skipped && !C.isDone(s));
+  await S.putMany('sets', list.map((s) => ({ ...s, skipped: undefined, carry: undefined })));
+  return list.length;
+}
+// Exercises skipped on an earlier day of the running program, waiting to be made up: [{from, exId, item, wk, dy, sets}]
+export function carried(date) {
+  const p = active();
+  if (!p?.run) return [];
+  const m = new Map();
+  for (const s of S.data.sets) {
+    if (!s.carry || !s.skipped || C.isDone(s) || s.date >= date || s.run !== p.run.id) continue;
+    const k = s.date + '|' + s.exerciseId;
+    if (!m.has(k)) m.set(k, { from: s.date, exId: s.exerciseId, item: s.item, wk: s.wk, dy: s.dy, prog: s.prog, sets: [] });
+    m.get(k).sets.push(s);
+  }
+  return [...m.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+}
+// Move a skipped exercise into another day, first or last. Its sets keep their program day, so the
+// make-up counts as that session (progression carries on from it), and its targets are planned again.
+export async function bringBack(from, exId, toDate, where) {
+  const sets = S.data.sets.filter((s) => s.date === from && s.exerciseId === exId && s.carry && s.skipped && !C.isDone(s)).sort(C.setOrder);
+  if (!sets.length) return 0;
+  const ts = S.data.sets.filter((s) => s.date === toDate).map((s) => s.t || 0);
+  const lo = ts.length ? Math.min(...ts) : Date.now(), hi = ts.length ? Math.max(...ts) : Date.now();
+  await S.putMany('sets', sets.map((s, i) => ({ ...s, date: toDate, skipped: undefined, carry: undefined, movedFrom: from, t: where === 'start' ? lo - sets.length + i : hi + 1 + i })));
+  const ord = S.get('notes', 'ord|' + toDate)?.order;
+  if (ord?.length) {
+    const rest = ord.filter((x) => x !== exId);
+    await S.put('notes', { id: 'ord|' + toDate, order: where === 'start' ? [exId, ...rest] : [...rest, exId] });
+  }
+  await replanExercise(toDate, exId);
+  // re-planned sets are new records: mark them as brought in from that day too
+  const slot = new Set(sets.map((s) => `${s.run}|${s.wk}|${s.dy}|${s.item}`));
+  const fresh = S.data.sets.filter((s) => s.date === toDate && !s.movedFrom && slot.has(`${s.run}|${s.wk}|${s.dy}|${s.item}`));
+  if (fresh.length) await S.putMany('sets', fresh.map((s) => ({ ...s, movedFrom: from })));
+  return sets.length;
+}
+// Don't make it up after all: the sets stay skipped on their day.
+export async function dropCarry(from, exId) {
+  const sets = S.data.sets.filter((s) => s.date === from && s.exerciseId === exId && s.carry);
+  await S.putMany('sets', sets.map((s) => ({ ...s, carry: undefined })));
+}
+// Exercises from this day done on a later day: [{exId, to}]
+export function movedOut(date) {
+  const m = new Map();
+  for (const s of S.data.sets) if (s.movedFrom === date && !m.has(s.exerciseId)) m.set(s.exerciseId, { exId: s.exerciseId, to: s.date });
+  return [...m.values()];
+}
+
+// ---------- rest days ----------
+// A rest day is one you marked with nothing logged on it; the day arrows step over it.
+export const isRestDay = (date) => !!S.settings.restDays?.[date] && !S.data.sets.some((s) => s.date === date && C.isDone(s));
+export async function setRestDay(date, on) {
+  const r = { ...(S.settings.restDays || {}) };
+  if (on) r[date] = 1; else delete r[date];
+  await S.saveSettings({ restDays: r });
+}
+// The next day in a direction, stepping over rest days but never past today or tomorrow.
+export function stepDay(from, dir, todayIso) {
+  const keep = new Set([todayIso, C.addDays(todayIso, 1)]);
+  let d = from;
+  for (let i = 0; i < 400; i++) {
+    d = C.addDays(d, dir);
+    if (keep.has(d) || !isRestDay(d)) return d;
+  }
+  return C.addDays(from, dir);
+}
