@@ -1206,3 +1206,34 @@ details.moresteps[open] > summary { display: none; }
 .wroll.wskipped svg { opacity: .7; }
 .movedout { margin: 6px 4px 0; }
 .restmoon { display: flex; justify-content: center; }
+
+/* a day with nothing on it yet */
+.jchips { display: flex; gap: 8px; padding: 0 16px 10px; }
+.jchips .jchip { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--bg3); color: var(--fg); font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.jchips .jchip svg { width: 16px; height: 16px; flex: none; }
+.jchips .jchip.on { background: color-mix(in srgb, var(--accent) 22%, var(--bg2)); border-color: var(--accent); color: var(--accent); }
+.newday .nhead { margin: 18px 4px 8px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.plan .pstats { display: flex; gap: 16px; margin: 10px 0 6px; }
+.plan .pstats span { color: var(--muted); font-size: .9rem; }
+.plan .pstats b { color: var(--fg); font-size: 1.15rem; margin-right: 3px; }
+.plan .pcats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.plan .pcats span { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--bg3); font-size: .8rem; }
+.plan .pcats i { width: 7px; height: 7px; border-radius: 50%; }
+.plan .plist { list-style: none; margin: 4px 0 10px; padding: 0; }
+.plan .plist li + li { border-top: 1px solid color-mix(in srgb, var(--bg3) 70%, transparent); }
+.plan .pexrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 9px 0 9px 12px; background: none; text-align: left; border-left: 3px solid var(--cat); border-radius: 0; }
+.plan .pexname { font-weight: 600; color: var(--fg); }
+.plan .pextgt { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan .ppend { margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 14%, var(--bg2)); }
+.plan .pcarry { margin: 0 0 10px; color: var(--muted); }
+.plan .pcarry em { font-style: normal; font-weight: 700; color: var(--accent); margin-right: 4px; }
+.ntiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ntile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; min-height: 96px; border-radius: 16px; background: var(--bg2); border: 1px solid var(--bg3); text-align: left; color: var(--fg); }
+.ntile svg { width: 22px; height: 22px; color: var(--accent); margin-bottom: 4px; }
+.ntile b { font-size: 1rem; }
+.ntile span { font-size: .8rem; color: var(--muted); }
+.ntile:first-child:only-child, .ntiles > .ntile:nth-child(odd):last-child { grid-column: span 2; }
+.nnote { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; margin-top: 10px; }
+.nnote em { font-style: normal; font-weight: 700; color: var(--accent); }
+.nnote span { white-space: pre-wrap; }
+.plan .ppend .linkbtn { padding: 0; font: inherit; font-weight: 700; color: var(--accent); background: none; }

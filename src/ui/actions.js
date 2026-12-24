@@ -14,7 +14,7 @@ import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
-import { dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore } from './log.js';
+import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
@@ -813,6 +813,37 @@ A.startday = async (d) => {
   const day = p.days[st.next.dy];
   toast(`${day.name} loaded. Tap a set when it's done.`);
   render();
+};
+// A program day set up on another day with nothing logged: bring it here and start it.
+A.pendhere = async (d) => {
+  const p = S.get('programs', d.id);
+  const n = P.status(p)?.next;
+  if (!n?.pending) return A.startday(d);
+  const from = n.pending.date;
+  const sets = n.pending.sets.filter((s) => s.date === from && !C.isDone(s));
+  await S.putMany('sets', sets.map((s) => ({ ...s, date: ui.date })));
+  if (!setsOn(from).length) {
+    for (const k of ['ord|', 'ss|']) { const old = S.get('notes', k + from); if (old && !S.get('notes', k + ui.date)) { await S.put('notes', { ...old, id: k + ui.date }); await S.del('notes', k + from); } }
+  }
+  return A.startday(d);
+};
+// The ⋯ menu on a day with nothing on it yet.
+A.newdaymenu = async () => {
+  const rest = P.isRestDay(ui.date);
+  const k = await actionSheet(ui.date === today() ? 'Today' : shortDate(ui.date), [
+    { k: 'note', label: S.get('notes', ui.date) ? 'Edit day note' : 'Add a day note', icon: 'note' },
+    { k: 'add', label: 'Start an empty workout', icon: 'plus' },
+    { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
+    { k: 'rest', label: rest ? 'Not a rest day' : 'Make this a rest day', icon: 'moon' },
+    { k: 'cal', label: 'Open the calendar', icon: 'cal' },
+    { k: 'report', label: 'Weekly report', icon: 'prog' },
+  ]);
+  if (k === 'note') A.note();
+  if (k === 'add') A.add();
+  if (k === 'copyfrom') A.copyfrom();
+  if (k === 'rest') A.restday({ on: rest ? '' : '1' });
+  if (k === 'cal') { ui.tab = 'cal'; ui.month = ui.date.slice(0, 7); render(); }
+  if (k === 'report') push({ type: 'report' });
 };
 A.skipday = async (d) => {
   const p = S.get('programs', d.id);

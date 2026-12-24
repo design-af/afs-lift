@@ -54,7 +54,7 @@ export function viewCalendar() {
     </div>`;
 }
 // What you did on the selected day: each exercise's sets in one line, the note, and a way in.
-function calDayCard(date) {
+export function calDayCard(date) {
   const sets = S.data.sets.filter((s) => s.date === date).sort(C.setOrder);
   const done = sets.filter(C.isDone);
   const note = S.get('notes', date)?.text?.split('— Feedback —')[0].trim();
