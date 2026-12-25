@@ -629,11 +629,30 @@ export function movedOut(date) {
 }
 
 // ---------- rest days ----------
-// A rest day is one you marked with nothing logged on it; the day arrows step over it.
-export const isRestDay = (date) => !!S.settings.restDays?.[date] && !S.data.sets.some((s) => s.date === date && C.isDone(s));
+// A rest day has nothing logged on it and is one you marked, or a past day that ended with nothing
+// logged (unless you said it wasn't one). The day arrows step over rest days.
+export function isRestDay(date) {
+  if (S.data.sets.some((s) => s.date === date && C.isDone(s))) return false;
+  const v = S.settings.restDays?.[date];
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return date < C.isoDate(new Date()) && date > firstLogged(); // not the days before you started logging
+}
+let firstMemo = { n: -1, d: '' };
+function firstLogged() {
+  if (firstMemo.n !== S.data.sets.length) {
+    let d = '9999';
+    for (const s of S.data.sets) if (s.date < d && C.isDone(s)) d = s.date;
+    firstMemo = { n: S.data.sets.length, d };
+  }
+  return firstMemo.d;
+}
+export const autoRest = (date) => S.settings.restDays?.[date] !== 1 && isRestDay(date);
 export async function setRestDay(date, on) {
   const r = { ...(S.settings.restDays || {}) };
-  if (on) r[date] = 1; else delete r[date];
+  if (on) r[date] = 1;
+  else if (date < C.isoDate(new Date())) r[date] = 0; // a past day: keep it from counting as rest again
+  else delete r[date];
   await S.saveSettings({ restDays: r });
 }
 // The next day in a direction, stepping over rest days but never past today or tomorrow.

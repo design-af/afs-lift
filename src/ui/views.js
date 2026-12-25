@@ -71,7 +71,7 @@ export function calDayCard(date) {
   return `<section class="card calday">
     <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : P.isRestDay(date) ? 'Rest day' : 'No workout'}</h3></div>
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
-    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : P.isRestDay(date) ? '<p class="muted small">Marked as a rest day.</p>' : '<p class="muted small">Nothing logged.</p>'}
+    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : P.isRestDay(date) ? `<p class="muted small">${P.autoRest(date) ? 'Nothing logged, so it counts as a rest day.' : 'Marked as a rest day.'}</p>` : '<p class="muted small">Nothing logged.</p>'}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
   </section>`;
 }

@@ -485,8 +485,8 @@ function newDayView() {
   if (P.isRestDay(ui.date)) {
     return `${dayHead('Rest day')}<div class="scroll newday fit">
       <section class="card restcard"><div class="restmoon">${icon('moon')}</div><h3>Rest day</h3>
-        <p class="muted">The day arrows step over rest days, except today and tomorrow.</p>
-        <div class="btns"><button data-act="restday" data-on="">Not a rest day</button></div></section>
+        <p class="muted">${P.autoRest(ui.date) ? 'Nothing was logged this day, so it counts as a rest day. ' : ''}The day arrows step over rest days, except today and tomorrow.</p>
+        <div class="btns"><button class="primary" data-act="add">Log a workout</button><button data-act="restday" data-on="">Not a rest day</button></div></section>
       ${noteHtml}
     </div>`;
   }
