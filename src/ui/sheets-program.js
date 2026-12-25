@@ -72,11 +72,30 @@ export function progOverview(p, running) {
     head = `<section class="card pohero"><span class="muted small">${esc(meta).toUpperCase()}</span>
       <button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button></section>`;
   }
-  return `${head}${progGrid(p, running, st)}
-    <p class="muted small pometa">${running ? `${esc(meta)} · ` : ''}Tap a day's name for its exercises${running ? ', any square to log it' : ''}.</p>`;
+  const ps = top()?.type === 'program' ? top() : {};
+  return `${head}${progGrid(p, running, st, ps.sel)}
+    ${running && ps.sel ? selPanel(p, st, ps.sel) : `<p class="muted small pometa">${running ? `${esc(meta)} · ` : ''}Tap a day's name for its exercises${running ? ', a square to see that day' : ''}.</p>`}`;
 }
+// What the selected square is, and what you can do with it — so you see your pick before anything opens.
+function selPanel(p, st, sel) {
+  const { wk, dy } = sel;
+  const d = p.days[dy];
+  const g = P.sessions(p).get(P.key(wk, dy));
+  const isNext = st.next && st.next.wk === wk && st.next.dy === dy;
+  const skipped = (p.run.skipped || []).includes(P.key(wk, dy));
+  const items = P.itemsFor(p, dy, wk);
+  const names = items.map((it) => ex(P.itemAt(it, wk).exerciseId)?.name || '?');
+  const state = P.sessionDone(g) ? `done ${esc(shortDate(g.date))}` : g ? `set up ${esc(shortDate(g.date))}` : isNext ? 'next up' : skipped ? 'skipped' : 'not done yet';
+  const act = P.sessionDone(g) || g ? `<button class="primary" data-act="gotodate" data-date="${g.date}">Open ${esc(shortDate(g.date))}</button>`
+    : isNext ? `<button class="primary" data-act="startday" data-id="${p.id}">Start</button>`
+    : `<button class="primary" data-act="startslot" data-id="${p.id}" data-wk="${wk}" data-dy="${dy}">Log it…</button>`;
+  return `<section class="card posel"><div class="poselhead"><div><b>${esc(d.name)} · week ${wk}</b><span class="muted small">${state}${p.weekLabels?.[wk] ? ` · ${esc(p.weekLabels[wk])}` : ''}</span></div>${act}<button data-act="pdayview" data-id="${p.id}" data-dy="${dy}" data-wk="${wk}">Exercises</button></div>
+    <p class="muted small poselex">${items.length} ex · ${esc(names.join(', '))}</p></section>`;
+}
+// tap a square to select it (again to unselect)
+A.pgsel = (d) => { const st = top(); const wk = Number(d.wk), dy = Number(d.dy); st.sel = st.sel && st.sel.wk === wk && st.sel.dy === dy ? null : { wk, dy }; renderLayer(); };
 // The schedule grid: weeks down, days across. Done ✓ (tap: that day), next, skipped, set up (dot), or open.
-function progGrid(p, running, st) {
+function progGrid(p, running, st, sel) {
   const m = running ? P.sessions(p) : new Map();
   const skipped = new Set(p.run?.skipped || []);
   const lastW = p.weeks > 0 ? p.weeks : Math.max((st?.week || 1) + 1, 4);
@@ -92,10 +111,12 @@ function progGrid(p, running, st) {
       if (!running) return `<span class="pgc"></span>`;
       const g = m.get(k);
       const isNext = st.next && st.next.wk === w && st.next.dy === di;
-      if (P.sessionDone(g)) return `<button class="pgc done" data-act="gotodate" data-date="${g.date}" aria-label="Week ${w} ${esc(d.name)}, done ${shortDate(g.date)}">${icon('check')}</button>`;
-      if (isNext) return `<button class="pgc next" data-act="startday" data-id="${p.id}" aria-label="Next: week ${w} ${esc(d.name)}">${g ? 'on' : 'next'}</button>`;
-      if (g) return `<button class="pgc setup" data-act="gotodate" data-date="${g.date}" aria-label="Set up ${shortDate(g.date)}"><i></i></button>`;
-      return `<button class="pgc ${skipped.has(k) ? 'skip' : ''}" data-act="startslot" data-id="${p.id}" data-wk="${w}" data-dy="${di}" aria-label="Week ${w} ${esc(d.name)}${skipped.has(k) ? ', skipped' : ''}">${skipped.has(k) ? '–' : ''}</button>`;
+      const on = sel && sel.wk === w && sel.dy === di ? ' sel' : '';
+      const a = `data-act="pgsel" data-wk="${w}" data-dy="${di}"`;
+      if (P.sessionDone(g)) return `<button class="pgc done${on}" ${a} aria-label="Week ${w} ${esc(d.name)}, done ${shortDate(g.date)}">${icon('check')}</button>`;
+      if (isNext) return `<button class="pgc next${on}" ${a} aria-label="Next: week ${w} ${esc(d.name)}">${g ? 'on' : 'next'}</button>`;
+      if (g) return `<button class="pgc setup${on}" ${a} aria-label="Set up ${shortDate(g.date)}"><i></i></button>`;
+      return `<button class="pgc ${skipped.has(k) ? 'skip' : ''}${on}" ${a} aria-label="Week ${w} ${esc(d.name)}${skipped.has(k) ? ', skipped' : ''}">${skipped.has(k) ? '–' : ''}</button>`;
     }).join('');
     const cur = running && st.next?.wk === w;
     rows += `<span class="pgw ${cur ? 'on' : ''} ${pi >= 0 ? 'ph' + (pi % 4) : ''}">${w}${deload.has(w) ? '<i>D</i>' : ''}</span>${cells}`;
@@ -126,7 +147,7 @@ export function sheetPDay(st) {
       ${running ? `<button class="wide" data-act="startslot" data-id="${p.id}" data-wk="${st.wk}" data-dy="${st.dy}">Log this day…</button>` : ''}
     </div>`;
 }
-A.pdayview = (d) => push({ type: 'pday', id: d.id, dy: Number(d.dy) });
+A.pdayview = (d) => push({ type: 'pday', id: d.id, dy: Number(d.dy), ...(d.wk ? { wk: Number(d.wk) } : {}) });
 A.pdvwk = (d) => { const st = top(); st.wk += Number(d.d); renderLayer(); };
 // The program's ⋯: the less-used actions that used to sit on the Overview.
 A.progmenu = async (d) => {
