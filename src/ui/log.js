@@ -475,7 +475,7 @@ function dayHead(sub) {
       <button class="icon wday" data-act="day" data-d="-1" aria-label="Previous day">${icon('back')}</button>
       <button class="wtitle" data-act="pickdate" aria-label="Pick a date"><b>${dateLabel(ui.date)}</b><span>${sub}</span></button>
       <button class="icon wday flip" data-act="day" data-d="1" aria-label="Next day">${icon('back')}</button>
-      <button class="icon" data-act="newdaymenu" aria-label="Day options">${icon('more')}</button>
+      <button class="icon ${S.get('notes', ui.date)?.text ? 'hasdot' : ''}" data-act="note" aria-label="Day note">${icon('note')}</button>
     </header>
     <nav class="jchips" aria-label="Jump to">${chip('today', 'Today', ui.date === today())}${chip('tomorrow', 'Tomorrow', ui.date === tm)}${chip('opencal', `${icon('cal')}<span>Calendar</span>`, false)}</nav>`;
 }

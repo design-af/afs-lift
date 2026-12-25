@@ -293,48 +293,18 @@ A.wmenu = async (d) => {
   const list = setsOn(ui.date, d.id);
   const tagged = list.find((s) => s.prog && s.item);
   const p = tagged && S.get('programs', tagged.prog);
-  const item = p && P.itemAt(P.findItem(p, tagged.item) || {}, tagged.wk);
-  const rest = restFor(e, tagged);
-  const step = tagged && item?.id ? P.stepKg(P.findItem(p, tagged.item)) : e.increment > 0 ? e.increment : C.defaultStepKg(unit());
-  const order = dayOrder(ui.date, dayGroups(ui.date));
-  const i = order.indexOf(d.id);
   const k = await actionSheet(e.name, [
-    { k: 'warm', label: 'Warm-up sets… (choose how many)', icon: 'plus' },
     { k: 'note', label: S.get('notes', `${ui.date}|${d.id}`) ? 'Edit today’s note' : 'Add a note for today', icon: 'note' },
-    ...(e.type === 'weight_reps' ? [{ k: 'plates', label: 'Plate calculator', icon: 'plates' }] : []),
-    { k: 'rest', label: 'Rest timer', value: C.fmtDuration(rest) + (tagged && item?.rest ? ' (program)' : e.rest ? '' : ' (default)'), icon: 'timer' },
-    { k: 'step', label: 'Weight step', value: `${W(step)} ${unit()}`, icon: 'up' },
-    { k: 'setup', label: 'Machine settings', value: e.setup || 'seat, pins, handles…', icon: 'edit' },
     ...(tagged ? [{ k: 'adjust', label: 'Adjust plan (today or from now on)', icon: 'edit' }] : []),
     { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
-    ...(order.length > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
     ...(list.some((x) => x.prog && !C.isDone(x) && !x.skipped) ? [{ k: 'skipex', label: list.some(C.isDone) ? 'Skip the sets left' : 'Skip this exercise today', value: list.some(C.isDone) ? '' : 'make it up next workout', icon: 'x' }] : []),
     ...(list.some((x) => x.skipped && !C.isDone(x)) && !list.some((x) => !C.isDone(x) && !x.skipped) ? [{ k: 'unskipex', label: 'Un-skip this exercise', icon: 'undo' }] : []),
-    { k: 'info', label: 'How to, history and graphs', icon: 'info' },
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
   if (!k) return;
-  if (k === 'plates') { const work = list.filter((x) => x.kind !== 'warm'); return openPlates(d.id, Math.max(0, ...work.map((x) => x.kg || x.tkg || 0))); }
-  if (k === 'warm') await A.waddwarm({ id: d.id }, null, true);
   if (k === 'note') A.wexnote({ id: d.id });
-  if (k === 'rest') {
-    const v = await promptBox(`Rest for ${e.name} (seconds or m:ss)${tagged && item?.rest ? ' — sets the exercise default; the program’s rest still applies in this program' : ''}`, C.fmtDuration(rest));
-    if (v !== null && C.parseDuration(v) > 0) { await S.put('exercises', { ...e, rest: C.parseDuration(v) }); toast('Rest saved for this exercise'); }
-  }
-  if (k === 'setup') return A.wsetup({ id: d.id });
-  if (k === 'step') {
-    const v = await promptBox(`Weight step for ${e.name} (${uOf(e)})`, We(step, e), 'text');
-    if (v !== null && parseFloat(v) > 0) {
-      const kg = C.fromUnit(parseFloat(v), uOf(e));
-      if (tagged && item?.id) { const pp = structuredClone(p); P.findItem(pp, tagged.item).inc = kg; await S.put('programs', pp); }
-      else await S.put('exercises', { ...e, increment: kg });
-      toast('Saved');
-    }
-  }
   if (k === 'adjust') { ui.stack.push({ type: 'exercise', exId: d.id, date: ui.date, hidden: true }); A.adjust(); ui.stack.splice(ui.stack.length - 2, 1); renderLayer(); }
   if (k === 'ss') push({ type: 'picker', purpose: 'superset', ssFor: d.id, date: ui.date });
-  if (k === 'reorder') return A.wreorder();
-  if (k === 'info') A.exinfo({ id: d.id });
   if (k === 'skipex') return A.wskipex({ id: d.id });
   if (k === 'unskipex') return A.wunskipex({ id: d.id });
   if (k === 'remove') {
@@ -388,12 +358,8 @@ A.wmuscles = () => push({ type: 'weekly', date: ui.date });
 A.wdaymenu = async () => {
   const groups = dayGroups(ui.date);
   const k = await actionSheet('Workout', [
-    { k: 'add', label: 'Add exercise', icon: 'plus' },
     ...(groups.size > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
-    { k: 'note', label: S.get('notes', ui.date) ? 'Edit workout note' : 'Add a workout note', icon: 'note' },
     { k: 'fb', label: (S.get('notes', 'fb|' + ui.date) ? 'Edit' : 'Give') + ' workout feedback', icon: 'muscle' },
-    { k: 'report', label: 'Weekly report', icon: 'prog' },
-    { k: 'time', label: 'Workout time, pause, date', icon: 'timer' },
     { k: 'copy', label: 'Copy this workout to another day', icon: 'copy' },
     { k: 'move', label: 'Move this workout to another day', icon: 'cal' },
     { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },

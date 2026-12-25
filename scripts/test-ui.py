@@ -593,8 +593,15 @@ async def run():
         if not await pg.locator('#main [data-act=wmenu]:visible').count():
             await pg.locator('#main .wroll').first.click(); await T(400)
         await pg.locator('#main [data-act=wmenu]:visible').first.click(); await T(300)
-        await pg.click('[data-k=setup]'); await T(300)
-        await pg.locator('#modal input, .modal input').first.fill('Seat 4, pad 2'); await pg.click('[data-m=ok]'); await T(500)
+        mk = await pg.locator('.asrow').evaluate_all('els => els.map(e => e.dataset.k)')
+        check('exercise ⋯ menu has no repeats of the card or exercise page', not ({'plates', 'rest', 'step', 'setup', 'info', 'warm', 'reorder'} & set(mk)), str(mk))
+        await pg.keyboard.press('Escape'); await T(200)
+        if await pg.locator('.asheet').count(): await pg.locator('.asheet .scrim, .ascrim, .asheet [data-k=""]').first.click(force=True) if await pg.locator('.asheet .scrim, .ascrim').count() else await pg.mouse.click(5, 5)
+        await T(300)
+        await pg.locator('#main .wname:visible').first.click(); await T(400)
+        await pg.click('#layer.open [data-act=editex]'); await T(400)
+        await pg.fill('#ee-setup', 'Seat 4, pad 2'); await pg.click('[data-act=saveex]'); await T(500)
+        while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(200)
         check('machine settings show on the set card', await pg.locator('#main .wsetup:has-text("Seat 4, pad 2")').count() >= 1, '')
         qa = await pg.evaluate("() => { const t = new Date(); const iso = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; return window.__afsQuick.quickAction(iso); }")
         if qa:
