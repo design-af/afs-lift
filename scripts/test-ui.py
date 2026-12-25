@@ -96,9 +96,10 @@ async def run():
         await pg.click('[data-act=back]'); await T()
         await pg.click('[data-tab=home]'); await T()
         rtxt = await pg.inner_text('.recovery') if await pg.locator('.recovery').count() else ''
+        rn = [await pg.locator('.recovery .rgrid li').count(), await pg.locator('.recovery .rgrid li.stale').count()]
         await pg.click('[data-tab=log]'); await T()
         check('Workout tab before starting has no duplicate recovery card', await pg.locator('#main .recovery').count() == 0, '')
-        check('Home shows muscle recovery, months-old muscles listed as not trained lately', 'Not trained lately' in rtxt or 'Nothing trained in the last 4 weeks' in rtxt, rtxt[:200])
+        check('Home recovery shows every muscle group, old ones greyed', rn[0] == 20 and rn[1] >= 1, str(rn))
         await pg.click('[data-act=startday]'); await T(800)
         if await pg.locator('#layer [data-nm]').count():
             await pg.click('[data-act=needmaxskip]'); await T(800)

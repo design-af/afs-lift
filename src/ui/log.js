@@ -7,7 +7,7 @@ import { quickAction } from './actions-workout.js';
 import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
-import { MUSCLE, musclesOf } from '../muscles.js';
+import { MUSCLE, MUSCLES, musclesOf } from '../muscles.js';
 import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
@@ -454,10 +454,11 @@ A.soremenu = async (d) => {
   render();
 };
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
-A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">${RINFO}</p><div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
+A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">Grey: not trained in 4 weeks. Tap the title for the body map.</p><p class="muted small">${RINFO}</p><div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
 const RKEY = `<div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>`;
 const RINFO = "Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.";
 export function recoveryCard(opt = {}) {
+  if (opt.compact) return recoveryGrid();
   const all = recoveryData();
   const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
   const stale = all.filter((r) => r.hours >= C.NOT_TRAINED_H);
@@ -494,6 +495,24 @@ export function recoveryCard(opt = {}) {
     ${RKEY}
     ${staleLine}
     <p class="muted small">${RINFO}</p></section>`;
+}
+// Home: every muscle group in a fixed grid (same place every time), coloured by how recovered it is.
+// Trained in the last 4 weeks: tap to mark still sore. Older or never: muted, tap for the body map.
+function recoveryGrid() {
+  const by = new Map(recoveryData().map((r) => [r.c.key, r]));
+  const recent = (r) => r && r.hours < C.NOT_TRAINED_H;
+  const keys = MUSCLES.map(([k]) => k).filter((k) => k !== 'cardio');
+  const rec = keys.map((k) => by.get(k)).filter(recent);
+  const ready = rec.filter((r) => r.state !== 'recovering').length;
+  const chips = keys.map((k) => {
+    const r = by.get(k), name = esc(MUSCLE[k].label);
+    if (!recent(r)) return `<li class="stale"><button class="rchip" data-act="open" data-sheet="hub:muscles:bodymap" aria-label="${name}: not trained in 4 weeks"><i></i><span>${name}</span></button></li>`;
+    const left = Math.max(1, Math.ceil(r.restedH - r.effHours));
+    const right = r.state === 'recovering' ? `<b>${left}h</b>` : '';
+    return `<li class="${r.state}"><button class="rbtn rchip" data-act="soremenu" data-k="${k}" aria-label="${name}: ${r.state === 'recovering' ? `${left} hours left` : 'ready'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span>${name}${r.sore ? '<sup class="soremark">sore</sup>' : ''}</span>${right}</button></li>`;
+  }).join('');
+  return `<section class="card recovery rcompact"><div class="rhead"><button class="rtitle" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted small">MUSCLE RECOVERY</span></button><span class="small">${rec.length ? `${ready} of ${rec.length} ready` : 'none in 4 weeks'}</span><button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button></div>
+    <ul class="rlist rgrid">${chips}</ul></section>`;
 }
 // ---------- plates to load for each set, and what changes from the set before ----------
 // For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is

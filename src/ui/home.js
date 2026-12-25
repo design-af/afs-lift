@@ -24,11 +24,11 @@ export function viewHome() {
   const goal = C.CLUBS_LB.find((lb) => total < lb * C.KG_PER_LB) || C.CLUBS_LB[C.CLUBS_LB.length - 1];
   const tot = C.num(C.toUnit(total, unit()), unit() === 'lb' ? 0 : 1);
   const clubPct = total ? Math.min(100, (total / (goal * C.KG_PER_LB)) * 100) : 0;
-  const tile = (attrs, label, val, sub, extra = '') => `<button class="htile" ${attrs}><span class="muted small">${label}</span><b>${val}</b><span class="muted small">${sub}</span>${extra}</button>`;
+  const tile = (attrs, label, val, sub, extra = '') => `<button class="htile" ${attrs}><span class="muted small">${label}</span><span class="hval"><b>${val}</b><small>${sub}</small></span>${extra}</button>`;
   const stats = `<div class="hstats">
       ${tile('data-act="tab" data-tab="cal"', 'This week', days, days === 1 ? 'workout' : 'workouts')}
       ${tile('data-act="tab" data-tab="prog"', 'Streak', streak, streak === 1 ? 'week' : 'weeks')}
-      ${total ? tile('data-act="open" data-sheet="hub:strength:club"', `${goal} lb club`, tot, `of ${goal} lb`, `<div class="clbar"><i style="width:${clubPct}%"></i></div>`) : tile('data-act="open" data-sheet="hub:strength:club"', 'Club', '—', 'squat · bench · dead')}
+      ${total ? tile('data-act="open" data-sheet="hub:strength:club"', `${goal} lb club`, tot, `/ ${goal}`, `<div class="clbar"><i style="width:${clubPct}%"></i></div>`) : tile('data-act="open" data-sheet="hub:strength:club"', 'Club', '—', 'S·B·D')}
     </div>`;
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home homefit">
@@ -37,8 +37,8 @@ export function viewHome() {
       ${recoveryCard({ compact: true })}
     </div>`;
 }
-// Home fits one screen: on a short screen the next workout lists fewer exercises (down to two), then the
-// recovery list shows as many muscles as fit, the rest behind "+N more".
+// Home fits one screen: on a short screen the next workout lists fewer exercises (down to none), then the
+// recovery grid fills what's left.
 export function fitHome() {
   const box = document.querySelector('#main .homefit');
   if (!box) return;
@@ -54,20 +54,7 @@ export function fitHome() {
     const its = [...ul.querySelectorAll('li:not(.unmore)')], more = ul.querySelector('.unmore'), n = Number(ul.dataset.n) || its.length;
     its.forEach((li) => { li.hidden = false; });
     more.hidden = n <= its.length; more.textContent = `+${n - its.length} more`;
-    for (let k = its.length - 1; k >= 2 && tooTall(); k--) { its[k].hidden = true; more.hidden = false; more.textContent = `+${n - k} more`; }
-  }
-  const list = box.querySelector('.rcompact .rlist');
-  if (list) {
-    const rows = [...list.querySelectorAll('li:not(.rmore)')], more = list.querySelector('.rmore'), btn = more.querySelector('button');
-    rows.forEach((r) => { r.hidden = false; });
-    more.hidden = true;
-    const over = (el) => el.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom + 1;
-    let hid = 0;
-    for (let i = rows.length - 1; i > 0 && over(rows[i]); i--) { rows[i].hidden = true; hid++; }
-    if (hid) {
-      more.hidden = false; btn.textContent = `+${hid} more on the body map`;
-      for (let i = rows.length - 1 - hid; i > 0 && over(more); i--) { rows[i].hidden = true; hid++; btn.textContent = `+${hid} more on the body map`; }
-    }
+    for (let k = its.length - 1; k >= 0 && tooTall(); k--) { its[k].hidden = true; more.hidden = false; more.textContent = `+${n - k} more`; }
   }
   box.classList.toggle('over', tooTall());
 }
