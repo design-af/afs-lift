@@ -814,6 +814,7 @@ A.startday = async (d) => {
   toast(`${day.name} loaded. Tap a set when it's done.`);
   render();
 };
+A.opencal = () => { ui.tab = 'cal'; ui.month = ui.date.slice(0, 7); ui.calSel = ui.date; ui.stack = []; render(); };
 // A program day set up on another day with nothing logged: bring it here and start it.
 A.pendhere = async (d) => {
   const p = S.get('programs', d.id);
@@ -842,7 +843,7 @@ A.newdaymenu = async () => {
   if (k === 'add') A.add();
   if (k === 'copyfrom') A.copyfrom();
   if (k === 'rest') A.restday({ on: rest ? '' : '1' });
-  if (k === 'cal') { ui.tab = 'cal'; ui.month = ui.date.slice(0, 7); render(); }
+  if (k === 'cal') A.opencal();
   if (k === 'report') push({ type: 'report' });
 };
 A.skipday = async (d) => {

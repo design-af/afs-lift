@@ -467,7 +467,7 @@ export function recoveryCard() {
     <p class="muted small">Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
 }
 // ---------- a day with nothing on it yet: the plan, other ways to train, and the last workout ----------
-// Day header shared by the empty and rest-day pages (same shape as the workout header) plus quick jumps.
+// One screen, no scrolling: the plan's exercises in two columns, a row of other ways to train, the last workout.
 function dayHead(sub) {
   const tm = C.addDays(today(), 1);
   const chip = (act, label, on, extra = '') => `<button class="jchip ${on ? 'on' : ''}" data-act="${act}" ${extra} ${on ? 'aria-current="date"' : ''}>${label}</button>`;
@@ -477,13 +477,13 @@ function dayHead(sub) {
       <button class="icon wday flip" data-act="day" data-d="1" aria-label="Next day">${icon('back')}</button>
       <button class="icon" data-act="newdaymenu" aria-label="Day options">${icon('more')}</button>
     </header>
-    <nav class="jchips" aria-label="Jump to">${chip('today', 'Today', ui.date === today())}${chip('tomorrow', 'Tomorrow', ui.date === tm)}${chip('pickdate', `${icon('cal')}<span>${ui.date !== today() && ui.date !== tm ? esc(C.parseIso(ui.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })) : 'Date'}</span>`, ui.date !== today() && ui.date !== tm)}</nav>`;
+    <nav class="jchips" aria-label="Jump to">${chip('today', 'Today', ui.date === today())}${chip('tomorrow', 'Tomorrow', ui.date === tm)}${chip('opencal', `${icon('cal')}<span>Calendar</span>`, false)}</nav>`;
 }
 function newDayView() {
   const note = S.get('notes', ui.date);
-  const noteHtml = note?.text ? `<button class="card nnote" data-act="note"><em>Note</em><span>${esc(note.text)}</span></button>` : '';
+  const noteHtml = note?.text ? `<button class="nnote" data-act="note"><em>Note</em><span>${esc(note.text.split('\n')[0])}</span></button>` : '';
   if (P.isRestDay(ui.date)) {
-    return `${dayHead('Rest day')}<div class="scroll">
+    return `${dayHead('Rest day')}<div class="scroll newday fit">
       <section class="card restcard"><div class="restmoon">${icon('moon')}</div><h3>Rest day</h3>
         <p class="muted">The day arrows step over rest days, except today and tomorrow.</p>
         <div class="btns"><button data-act="restday" data-on="">Not a rest day</button></div></section>
@@ -495,21 +495,41 @@ function newDayView() {
   const plan = planCard(p, st);
   const last = lastWorkoutBefore(ui.date);
   const sub = plan && st?.next ? `Up next · ${esc(p.days[st.next.dy].name)}` : st?.finished ? 'Program complete' : ui.date < today() ? 'Nothing logged' : 'No workout yet';
-  const tile = (act, ic, title, desc, extra = '') => `<button class="ntile" data-act="${act}" ${extra}>${icon(ic)}<b>${title}</b><span>${desc}</span></button>`;
+  const tile = (act, ic, title, extra = '') => `<button class="ntile" data-act="${act}" ${extra}>${icon(ic)}<b>${title}</b></button>`;
   const tiles = [
-    tile('add', 'plus', 'Empty workout', 'Add exercises as you go'),
-    last ? tile('repeat', 'copy', 'Repeat last', esc(shortDate(last))) : '',
-    tile('copyfrom', 'cal', 'Copy a workout', 'From any day'),
-    ui.date >= today() ? tile('restday', 'moon', 'Rest day', 'The arrows skip it', 'data-on="1"') : '',
-    S.data.programs.length && !p ? tile('tab', 'programs', 'Start a program', `${S.data.programs.length} saved`, 'data-tab="programs"') : '',
-  ].filter(Boolean).join('');
-  return `${dayHead(sub)}<div class="scroll newday">
+    tile('add', 'plus', plan ? 'Empty' : 'Empty workout'),
+    last ? tile('repeat', 'copy', plan ? 'Repeat last' : `Repeat ${esc(shortDate(last))}`) : '',
+    tile('copyfrom', 'cal', plan ? 'Copy' : 'Copy a workout'),
+    ui.date >= today() ? tile('restday', 'moon', 'Rest day', 'data-on="1"') : '',
+    S.data.programs.length && !p ? tile('tab', 'programs', 'Start a program', 'data-tab="programs"') : '',
+  ].filter(Boolean);
+  return `${dayHead(sub)}<div class="scroll newday fit ${plan ? 'hasplan' : ''}">
       ${plan}
       ${noteHtml}
-      <h2 class="nhead">${plan ? 'Or' : ui.date < today() ? 'Log this day' : 'Start training'}</h2>
-      <div class="ntiles">${tiles}</div>
-      ${last ? `<h2 class="nhead">Last workout</h2>${calDayCard(last)}` : ''}
+      <div class="ntiles n${tiles.length}">${tiles.join('')}</div>
+      ${last ? lastLine(last) : ''}
     </div>`;
+}
+// The last workout in one tappable line.
+function lastLine(date) {
+  const done = S.data.sets.filter((s) => s.date === date && C.isDone(s));
+  const t = P.dayTag(done);
+  const p = t && S.get('programs', t.prog);
+  const name = p ? p.days?.[t.dy]?.name || p.name : 'Workout';
+  const nEx = new Set(done.map((s) => s.exerciseId)).size;
+  const nSets = done.filter((s) => s.kind !== 'warm').length;
+  return `<button class="nlast" data-act="gotodate" data-date="${date}"><span class="muted small">LAST</span><span class="nlastw"><b>${esc(name)}</b><span class="muted small">${esc(dateLabel(date))} · ${nEx} exercise${nEx === 1 ? '' : 's'} · ${nSets} sets</span></span>${icon('fwd')}</button>`;
+}
+// An exercise's targets in short lines: "2×4–6 @10 · 200 lb", one per group.
+function targetLines(p, it0, wk) {
+  const e = ex(P.itemAt(it0, wk).exerciseId);
+  if (!it0.blocks?.length) return [itemTargetLine(p, it0, wk)];
+  return P.plannedBlocks(p, it0, wk).map((pl) => {
+    const b = pl.block;
+    const reps = b.amrap ? 'AMRAP' : b.rule === 'double' && b.repMax > b.reps ? `${b.reps}–${b.repMax}` : pl.reps || '—';
+    const at = b.mode === 'pct' && b.pctOf === '1rm' ? ` @${C.num(b.pct, 1)}%` : b.rpe ? ` @${b.rpe}` : '';
+    return `${b.sets}×${reps}${at}${e?.type === 'weight_reps' && pl.kg > 0 ? ` · ${W(pl.kg)} ${unit()}` : ''}`;
+  });
 }
 // The program day you'd do here: every exercise with its targets, how long it'll take, what it works.
 function planCard(p, st) {
@@ -523,7 +543,7 @@ function planCard(p, st) {
   const pendDone = pend && pend.sets.some(C.isDone);
   let nSets = 0, secs = 0;
   const cats = new Map();
-  const rows = items.map((it0) => {
+  const cells = items.map((it0) => {
     const it = P.itemAt(it0, n.wk);
     const exId = (p.run.swaps || {})[it.id] || it.exerciseId;
     const e = ex(exId);
@@ -533,7 +553,7 @@ function planCard(p, st) {
     secs += sets * (40 + (it.rest || e?.rest || S.settings.rest || 90)) + warm * 75;
     const c = cat(e);
     cats.set(c.name, c.color);
-    return `<li><button class="pexrow" data-act="exinfo" data-id="${exId}" style="--cat:${c.color}"><span class="pexname">${esc(e?.name || '?')}${soreTag(e, ui.date)}</span><span class="pextgt">${esc(itemTargetLine(p, it0, n.wk))}${warm ? ` · ${warm} warm-up${warm === 1 ? '' : 's'}` : ''}</span></button></li>`;
+    return `<button class="pcell" data-act="exinfo" data-id="${exId}" style="--cat:${c.color}"><b>${esc(e?.name || '?')}</b>${soreTag(e, ui.date)}${targetLines(p, it0, n.wk).map((l) => `<span>${esc(l)}</span>`).join('')}</button>`;
   }).join('');
   const mins = Math.max(5, Math.round(secs / 300) * 5);
   const waiting = P.carried(ui.date);
@@ -543,13 +563,14 @@ function planCard(p, st) {
     : pend ? `<button class="primary" data-act="startday" data-id="${p.id}">Continue ${esc(shortDate(pend.date))}</button>`
     : `<button class="primary" data-act="startday" data-id="${p.id}">${startLbl}</button>`;
   return `<section class="card upnext plan">
-    <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small">UP NEXT · ${esc(p.name).toUpperCase()}</span>
-      <h3>${esc(day.name)}</h3><span class="muted small">Week ${n.wk}${p.weeks ? ` of ${p.weeks}` : ''} · day ${n.dy + 1} of ${p.days.length}${p.weekLabels?.[n.wk] ? ` · ${esc(p.weekLabels[n.wk])}` : ''}${deload ? ' · deload week' : ''}</span></div>
-    <div class="pstats"><span><b>${items.length}</b> exercises</span><span><b>${nSets}</b> sets</span><span><b>~${mins}</b> min</span></div>
-    <div class="pcats">${[...cats].map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
-    ${pend ? `<p class="ppend small">${pendDone ? `Started <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button> and not finished.` : `Set up on <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button> with nothing logged. Starting here moves it to this day.`}</p>` : ''}
-    <ul class="plist">${rows}</ul>
-    ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => `${esc(ex(c.exId)?.name || 'Exercise')} (skipped ${esc(shortDate(c.from))})`).join(', ')}. Once you start, choose to do ${waiting.length === 1 ? 'it' : 'them'} first or last.</p>` : ''}
+    <div class="phead">
+      <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small pprog"><span>${esc(p.name).toUpperCase()}</span><span>· WK ${n.wk}${p.weeks ? `/${p.weeks}` : ''}${deload ? ' · DELOAD' : ''}</span></span><h3>${esc(day.name)}</h3></div>
+      <div class="pstats"><span><b>~${mins}</b> min</span><span><b>${nSets}</b> sets</span></div>
+    </div>
+    <div class="pcats">${[...cats].filter(([nm]) => !/^uncategori[sz]ed$/i.test(nm)).map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
+    ${pend ? `<p class="ppend small">${pendDone ? `Started <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button>, not finished.` : `Set up on <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button>, nothing logged. Starting moves it here.`}</p>` : ''}
+    ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => esc(ex(c.exId)?.name || 'Exercise')).join(', ')} · first or last once you start</p>` : ''}
+    <div class="pgrid">${cells}</div>
     <div class="btns">${btns}<button data-act="skipday" data-id="${p.id}">Skip day</button></div>
   </section>`;
 }
