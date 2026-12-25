@@ -38,18 +38,46 @@ export function sheetBody(st) {
     </div>`;
 }
 
-// ---- plate calculator
-// Each exercise keeps its own loading: base weight, one or both sides, 2:1 pulley, and plate limits.
-export function defaultLoading(e) {
+// ---- how an exercise is loaded, and the set editor (Plates tab + Reps tab)
+// Each exercise keeps its own loading: what kind of equipment, its empty weight, and the plates, stack or
+// dumbbells it uses. Logged weight is what you write down; the calculator turns it into what to load.
+export const KINDS = [
+  ['barbell', 'Barbell', 'Bar + plates both sides'],
+  ['plates', 'Plate-loaded', 'Machine or sled with plates'],
+  ['onesided', 'One side', 'Landmine, T-bar'],
+  ['stack', 'Pin stack', 'One stack, one handle'],
+  ['stack2p', 'Stack, 2 handles', 'One stack, two pulleys'],
+  ['stack2', 'Two stacks', 'A stack and pulley each side'],
+  ['db1', 'One weight, one arm', 'Single-arm dumbbell'],
+  ['db1two', 'One weight, two hands', 'Goblet, kettlebell'],
+  ['db2', 'Two weights', 'A dumbbell in each hand'],
+  ['none', 'Bodyweight / other', 'No calculator'],
+];
+const PLATE_KINDS = new Set(['barbell', 'plates', 'onesided']);
+const STACK_KINDS = new Set(['stack', 'stack2p', 'stack2']);
+const DB_KINDS = new Set(['db1', 'db1two', 'db2']);
+export function kindFor(e) {
   const n = e?.name || '';
-  const oneSide = /landmine|t-?bar|meadows/i.test(n);
-  const machine = /machine|hack|leg press|sled|smith|lever|plate.?loaded|pendulum|belt squat|cable|pulley/i.test(n);
-  return { base: oneSide || machine ? 0 : S.settings.bar || 20, sides: oneSide ? 1 : 2, ratio: 1, limits: {} };
+  if (/landmine|t-?bar row|meadows/i.test(n)) return 'onesided';
+  if (/dumbbell|\bdb\b/i.test(n)) return /single.?arm|one.?arm|concentration|kickback|\bsa\b/i.test(n) ? 'db1' : /goblet|pullover/i.test(n) ? 'db1two' : 'db2';
+  if (/kettlebell|\bkb\b/i.test(n)) return /single.?arm|one.?arm/i.test(n) ? 'db1' : 'db1two';
+  if (/crossover|cable fly|dual cable/i.test(n)) return 'stack2';
+  if (/cable|pulldown|pushdown|face pull|pulley|lat pull|seated row machine/i.test(n)) return 'stack';
+  if (/hack|leg press|sled|plate.?loaded|pendulum|belt squat|lever|smith/i.test(n)) return 'plates';
+  if (/machine|pec deck|selectori[sz]ed|leg extension|leg curl|abductor|adductor/i.test(n)) return 'stack';
+  if (/push.?up|pull.?up|chin.?up|dip|plank|crunch(?!.*cable)|sit.?up|bodyweight/i.test(n)) return 'none';
+  return 'barbell';
+}
+export function defaultLoading(e) {
+  const kind = kindFor(e);
+  return { kind, base: kind === 'barbell' ? S.settings.bar || 20 : 0, sides: kind === 'onesided' ? 1 : 2, ratio: 1, limits: {}, log: 'each' };
 }
 export function loadingFor(exId) {
   const e = exId && ex(exId);
   const saved = e ? e.loading : S.settings.loading;
-  return { ...defaultLoading(e), ...(saved || {}), limits: { ...((saved || {}).limits || {}) } };
+  const lo = { ...defaultLoading(e), ...(saved || {}), limits: { ...((saved || {}).limits || {}) } };
+  if (!saved?.kind && saved?.sides === 1 && PLATE_KINDS.has(lo.kind)) lo.kind = 'onesided'; // older saves
+  return lo;
 }
 export async function saveLoading(exId, lo) {
   if (exId && ex(exId)) await S.put('exercises', { ...ex(exId), loading: lo });
@@ -57,9 +85,8 @@ export async function saveLoading(exId, lo) {
 }
 export function plateViz(side, plates, sides) {
   const max = Math.max(...plates, 1);
-  const bar = `<div class="sleeve"></div>`;
   const pl = side.map((p) => `<div class="plate" style="height:${34 + (p / max) * 86}px;background:${PALETTE[plates.indexOf(p) % PALETTE.length]}">${C.num(p, 2)}</div>`).join('');
-  return `<div class="barviz">${bar}${pl || '<span class="muted small">empty</span>'}</div>`;
+  return `<div class="barviz"><div class="sleeve"></div>${pl || '<span class="muted small">empty</span>'}</div>`;
 }
 // Plates you have for an exercise: a count of each size (default 4, i.e. 2 a side) and sizes turned off.
 // Older saves kept a per-side limit instead; those read as count = limit × sides, and 0 = off.
@@ -77,92 +104,172 @@ export function invLimits(lo, u) {
   for (const x of plateInv(lo, u)) out[x.p] = x.off ? 0 : Math.floor(x.count / (lo.sides || 2));
   return out;
 }
-const setRpe = (st) => (st.setId && S.get('sets', st.setId)?.rpe) || 0;
-// Estimated 1RM, from the weight × reps here or the exercise's current one, with a % table you can load from.
-function rmBlock(st, e) {
-  const u = unit();
-  const w = parseFloat(st.target), r = parseInt(st.reps, 10);
-  const cur = e ? P.maxOf(e.id) : null;
-  const curU = cur?.value ? C.toUnit(cur.value, u) : 0;
-  if (!e || !curU) st.rm = 'set';
-  st.rm ||= 'set';
-  const fromSet = w > 0 && r > 0 ? C.e1rmAt(w, r, setRpe(st)) : 0;
-  const est = st.rm === 'cur' ? curU : fromSet;
-  const seg = e && curU ? `<div class="plseg rmseg"><button class="${st.rm === 'set' ? 'on' : ''}" data-act="rmmode" data-v="set">From ${w > 0 && r > 0 ? `${C.num(w, 2)} × ${r}` : 'this set'}</button><button class="${st.rm === 'cur' ? 'on' : ''}" data-act="rmmode" data-v="cur">Current 1RM</button></div>` : '';
-  if (!(est > 0)) return `${seg}<p class="muted small center">Enter a weight and reps to estimate a 1RM.</p>`;
-  const step = plateStep(st);
-  const rows = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50].map((p) => {
-    const v = Math.round((est * p) / 100 / step) * step;
-    return `<button class="rmrow ${Math.abs(v - w) < 1e-6 ? 'on' : ''}" data-act="rmuse" data-v="${C.num(v, 2)}" data-r="${C.repsAtPercent(p / 100)}"><span>${p}%</span><b>${C.num(v, 2)}</b><em>~${C.repsAtPercent(p / 100)}</em></button>`;
-  }).join('');
-  return `${seg}<div class="rmbig"><b>${C.num(est, 1)}</b> ${u}<span class="muted small">${st.rm === 'cur' ? `current 1RM · ${esc(cur.source === 'entered' ? 'entered' : 'from your sets')}` : `estimated 1RM${st.rm === 'set' && curU ? ` · current ${C.num(curU, 1)}` : ''}`}</span></div>
-    <div class="rmgrid">${rows}</div>
-    <p class="muted small">Tap a row to load that weight and its usual reps. Weights are rounded to what your plates can make.</p>`;
-}
+// pin stack (per exercise) and dumbbells (the gym's), in the display unit
+const stackOf = (lo, u) => { const d = u === 'kg' ? { step: 5, min: 5, max: 140 } : { step: 10, min: 10, max: 300 }; const x = (lo.stack || {})[u] || {}; return { ...d, ...x }; };
+const dbsOf = (u) => { const d = u === 'kg' ? { step: 2, min: 2, max: 60 } : { step: 5, min: 5, max: 150 }; return { ...d, ...((S.settings.dbs || {})[u] || {}) }; };
+const sideOf = (lo) => (lo.kind === 'onesided' ? 1 : lo.kind === 'barbell' ? 2 : lo.sides || 2);
+const loPlates = (lo) => ({ ...lo, sides: sideOf(lo) });
+// The step weights move by for this loading (−/+ and rounding the % rows).
 export function plateStep(st) {
   const u = unit();
   const lo = st.lo || loadingFor(st.exId);
-  const on = plateInv(lo, u).filter((x) => !x.off && x.count >= (lo.sides || 2)).map((x) => x.p);
+  if (STACK_KINDS.has(lo.kind)) { const k = stackOf(lo, u); return lo.kind === 'stack2' && lo.log === 'total' ? k.step * 2 : k.step; }
+  if (DB_KINDS.has(lo.kind)) { const k = dbsOf(u); return lo.kind === 'db2' && lo.log === 'total' ? k.step * 2 : k.step; }
+  if (lo.kind === 'none') return u === 'kg' ? 1 : 2.5;
+  const L = loPlates(lo);
+  const on = plateInv(L, u).filter((x) => !x.off && x.count >= L.sides).map((x) => x.p);
   const smallest = Math.min(...(on.length ? on : S.settings.plates[u] || [2.5]));
-  return (smallest * (lo.sides || 2)) / (lo.ratio || 1);
+  return (smallest * L.sides) / (lo.ratio || 1);
 }
+// nearest weight on a min..max by step rack: { v, ok, lo, hi }
+function onRack(t, k) {
+  const v = Math.min(k.max, Math.max(k.min, Math.round((t - k.min) / k.step) * k.step + k.min));
+  const lo = Math.max(k.min, Math.floor((t - k.min) / k.step + 1e-9) * k.step + k.min), hi = Math.min(k.max, lo + k.step);
+  return { v: C.num(v, 2), ok: Math.abs(v - t) < 1e-6, lo: C.num(lo, 2), hi: C.num(hi, 2) };
+}
+const altBtns = (t, vals, u) => `<div class="plalt"><p class="center warn">Can't make exactly ${C.num(t, 2)} ${u}.</p>${[...new Set(vals)].filter((v) => v !== C.num(t, 2)).map((v) => `<button class="chip" data-act="pluse" data-v="${v}"><b>${v}</b> ${u}</button>`).join('')}</div>`;
+function stackViz(pin, k, label) {
+  const n = Math.min(24, Math.round((k.max - k.min) / k.step) + 1);
+  const at = Math.round((pin - k.min) / k.step);
+  const rows = Array.from({ length: n }, (_, i) => `<i class="${i === Math.min(at, n - 1) ? 'pin' : i < at ? 'lift' : ''}"></i>`).join('');
+  return `<div class="stackviz" aria-hidden="true"><div class="stk">${rows}</div>${label}</div>`;
+}
+const dbViz = (n, w, u) => `<div class="dbviz" aria-hidden="true">${Array.from({ length: n }, () => `<span class="db"><i></i><b>${w}</b><i></i></span>`).join('')}<em>${u}</em></div>`;
 function plOut(st, e) {
   const u = unit();
   const lo = st.lo;
-  const plates = S.settings.plates[u] || [];
   const t = parseFloat(st.target);
+  if (lo.kind === 'none') return `<p class="muted center small plnone">No calculator for bodyweight or other loading. Pick how it's loaded below.</p>`;
+  if (!(t > 0)) return `<p class="muted center small plnone">Enter a weight.</p>`;
+  if (STACK_KINDS.has(lo.kind)) {
+    const k = stackOf(lo, u);
+    const per = lo.kind === 'stack2' && lo.log === 'total' ? t / 2 : t;
+    const r = onRack(per, k);
+    const f = (v) => C.num(lo.kind === 'stack2' && lo.log === 'total' ? v * 2 : v, 2);
+    const msg = lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
+    const pos = Math.round((r.v - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
+    return `${stackViz(r.v, k, `<div class="stkl"><b>${r.v}</b><span>${u} · plate ${pos} of ${of}</span></div>`)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+  }
+  if (DB_KINDS.has(lo.kind)) {
+    const k = dbsOf(u);
+    const per = lo.kind === 'db2' && lo.log === 'total' ? t / 2 : t;
+    const r = onRack(per, k);
+    const f = (v) => C.num(lo.kind === 'db2' && lo.log === 'total' ? v * 2 : v, 2);
+    const msg = lo.kind === 'db2' ? `Two ${r.v} ${u} dumbbells${lo.log === 'total' ? ` (${f(r.v)} total)` : ''}` : lo.kind === 'db1two' ? `One ${r.v} ${u} weight, both hands` : `One ${r.v} ${u} dumbbell, one arm`;
+    return `${dbViz(lo.kind === 'db2' ? 2 : 1, r.v, u)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+  }
+  const L = loPlates(lo);
+  const plates = S.settings.plates[u] || [];
   const base = C.toUnit(lo.base || 0, u);
-  const r = t > 0 ? C.loadPlan(t, { base, sides: lo.sides, ratio: lo.ratio, plates, limits: invLimits(lo, u) }) : null;
-  const where = lo.sides === 1 ? 'on the loaded side' : 'each side';
-  if (r?.light) return `<p class="center warn">That's lighter than the empty ${e ? 'machine' : 'bar'} (${C.num(base, 2)} ${u}).</p>`;
-  if (!r) return `<div class="barviz"><div class="sleeve"></div><span class="muted small">enter a weight</span></div>`;
-  return `${plateViz(r.side, plates, lo.sides)}
-    <p class="center plline">${C.num(base, 2)} base + ${r.side.length ? r.side.map((p) => C.num(p, 2)).join(', ') : 'no plates'} ${where}${lo.ratio === 2 ? ' (÷2)' : ''}</p>
-    ${r.ok ? '' : `<div class="plalt"><p class="center warn">Can't make exactly ${C.num(t, 2)} ${u} with these plates.</p>
-      ${[r.under, r.over].filter(Boolean).map((o) => `<button class="chip" data-act="pluse" data-v="${o.logged}"><b>${C.num(o.logged, 2)}</b> ${u}<span class="muted small"> · ${o.side.map((p) => C.num(p, 2)).join(', ') || 'no plates'}</span></button>`).join('')}</div>`}`;
+  const r = C.loadPlan(t, { base, sides: L.sides, ratio: lo.ratio, plates, limits: invLimits(L, u) });
+  const where = L.sides === 1 ? 'on the loaded side' : 'each side';
+  if (r?.light) return `<p class="center warn">That's lighter than the empty ${lo.kind === 'barbell' ? 'bar' : 'machine'} (${C.num(base, 2)} ${u}).</p>`;
+  return `${plateViz(r.side, plates, L.sides)}
+    <p class="center plline">${C.num(base, 2)} ${lo.kind === 'barbell' ? 'bar' : 'empty'} + ${r.side.length ? r.side.map((p) => C.num(p, 2)).join(', ') : 'no plates'} ${where}${lo.ratio === 2 ? ' (÷2)' : ''}</p>
+    ${r.ok ? '' : altBtns(t, [r.under, r.over].filter(Boolean).map((o) => C.num(o.logged, 2)), u)}`;
 }
-// The set editor: weight and reps, the plates to load them, the plates you have, and the 1RM math —
-// opened by swiping a set right, or Plates in the workout toolbar. On the way out it offers to change the set.
-export function sheetPlates(st) {
+// the setup for the kind of loading: plates you have, stack, or dumbbells
+function setupFor(st) {
   const u = unit();
-  const e = st.exId && ex(st.exId);
-  st.lo ||= loadingFor(st.exId);
   const lo = st.lo;
-  st.target ??= '';
-  st.reps ??= '';
-  const s = st.setId && S.get('sets', st.setId);
-  const base = C.toUnit(lo.base || 0, u);
+  const num = (f, v, lab, extra = '') => `<div class="plrow"><span>${lab}</span><input data-chg="loset" data-f="${f}" inputmode="decimal" value="${C.num(v, 2)}" ${extra}><em>${u}</em></div>`;
   const seg = (f, opts) => `<div class="plseg">${opts.map(([v, l]) => `<button class="${lo[f] === v ? 'on' : ''}" data-act="plset" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  const inv = plateInv(lo, u).map((x, i) => `<div class="plinv ${x.off ? 'off' : ''}">
+  if (PLATE_KINDS.has(lo.kind)) {
+    const L = loPlates(lo);
+    const inv = plateInv(L, u).map((x, i) => `<div class="plinv ${x.off ? 'off' : ''}">
       <button class="plchip" data-act="pltoggle" data-v="${x.p}" style="--pc:${PALETTE[i % PALETTE.length]}" aria-pressed="${!x.off}" aria-label="${C.num(x.p, 2)} ${u} plates ${x.off ? 'off' : 'on'}">${C.num(x.p, 2)}</button>
       <button class="icon sm" data-act="plcount" data-v="${x.p}" data-d="-1" aria-label="2 fewer" ${x.off || x.count <= 0 ? 'disabled' : ''}>−</button>
       <input class="plcnt" inputmode="numeric" data-chg="plcountset" data-v="${x.p}" value="${x.count}" aria-label="How many ${C.num(x.p, 2)} ${u} plates" ${x.off ? 'disabled' : ''}>
       <button class="icon sm" data-act="plcount" data-v="${x.p}" data-d="1" aria-label="2 more" ${x.off ? 'disabled' : ''}>+</button>
     </div>`).join('');
-  const sub = s ? `${s.kind === 'warm' ? 'Warm-up · ' : ''}${esc(shortDate(s.date))}${C.isDone(s) ? ' · logged' : ''}` : e ? 'No set picked' : 'Any bar';
-  return `${sheetHead(e ? `<span class="ell">${esc(e.name)}</span>` : 'Set editor')}
+    return `<section class="card seplates"><h4>Plates you have <span class="muted small">tap a size to turn it off</span></h4><div class="plinvs">${inv}</div>
+      <div class="plsetrows">${num('base', C.toUnit(lo.base || 0, u), lo.kind === 'barbell' ? 'Bar weight' : 'Empty weight')}
+      ${lo.kind === 'plates' ? `<div class="plrow"><span>Loaded</span>${seg('sides', [[2, 'Both sides'], [1, 'One side']])}</div>` : ''}
+      ${lo.kind !== 'barbell' ? `<div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>` : ''}</div></section>`;
+  }
+  if (STACK_KINDS.has(lo.kind)) {
+    const k = stackOf(lo, u);
+    return `<section class="card seplates"><h4>${lo.kind === 'stack2' ? 'Each stack' : 'The stack'} <span class="muted small">for this machine</span></h4>
+      <div class="plsetrows">${num('stack.min', k.min, 'Top plate')}${num('stack.step', k.step, 'Each plate')}${num('stack.max', k.max, 'Whole stack')}
+      ${lo.kind === 'stack2' ? `<div class="plrow"><span>You log</span>${seg('log', [['each', 'One stack'], ['total', 'Both stacks']])}</div>` : ''}</div></section>`;
+  }
+  if (DB_KINDS.has(lo.kind)) {
+    const k = dbsOf(u);
+    return `<section class="card seplates"><h4>Dumbbells <span class="muted small">at your gym, for every exercise</span></h4>
+      <div class="plsetrows">${num('dbs.min', k.min, 'Lightest')}${num('dbs.step', k.step, 'Steps of')}${num('dbs.max', k.max, 'Heaviest')}
+      ${lo.kind === 'db2' ? `<div class="plrow"><span>You log</span>${seg('log', [['each', 'One dumbbell'], ['total', 'Both together']])}</div>` : ''}</div></section>`;
+  }
+  return '';
+}
+// Reps tab: a calculator you type into (starts from the set), or the exercise's current 1RM; 1RM to 20RM.
+function repsTab(st, e) {
+  const u = unit();
+  const cur = e ? P.maxOf(e.id) : null;
+  const curU = cur?.value ? C.toUnit(cur.value, u) : 0;
+  if (!curU) st.rm = 'calc';
+  st.rm ||= 'calc';
+  st.cw ??= st.target; st.cr ??= st.reps || '';
+  const w = parseFloat(st.cw), r = parseInt(st.cr, 10);
+  const est = st.rm === 'cur' ? curU : w > 0 && r > 0 ? C.e1rmAt(w, r) : 0;
+  const seg = curU ? `<div class="plseg rmseg"><button class="${st.rm === 'calc' ? 'on' : ''}" data-act="rmmode" data-v="calc">Calculator</button><button class="${st.rm === 'cur' ? 'on' : ''}" data-act="rmmode" data-v="cur">Current 1RM · ${C.num(curU, 1)}</button></div>` : '';
+  const inputs = st.rm === 'calc' ? `<div class="rcin">
+      <label class="lab" for="rc-w">Weight (${u})</label><div class="pltarget"><button class="icon" data-act="rcstep" data-f="cw" data-v="-1" aria-label="Lighter">−</button><input id="rc-w" data-bind="rc" data-f="cw" inputmode="decimal" value="${esc(st.cw)}" placeholder="0"><button class="icon" data-act="rcstep" data-f="cw" data-v="1" aria-label="Heavier">+</button></div>
+      <label class="lab" for="rc-r">Reps</label><div class="pltarget"><button class="icon" data-act="rcstep" data-f="cr" data-v="-1" aria-label="Fewer reps">−</button><input id="rc-r" data-bind="rc" data-f="cr" inputmode="numeric" value="${esc(st.cr)}" placeholder="0"><button class="icon" data-act="rcstep" data-f="cr" data-v="1" aria-label="More reps">+</button></div>
+    </div>` : `<p class="muted small center">${esc(cur.source === 'entered' ? 'The 1RM you entered' : 'From your sets')} · the one programs plan from</p>`;
+  return `<div class="scroll form seteditor">${seg}${inputs}<div id="rc-out">${rmList(est, u, w, r)}</div></div>`;
+}
+function rmList(est, u, w, r) {
+  if (!(est > 0)) return `<p class="muted small center">Type a weight and reps.</p>`;
+  const rows = Array.from({ length: 20 }, (_, i) => {
+    const n = i + 1, pct = C.pctFor(n), v = est * pct;
+    const on = st0(w, r, v, n);
+    return `<button class="rcrow ${on ? 'on' : ''}" data-act="rmuse" data-v="${C.num(v, 1)}" data-r="${n}"><span>${n}RM</span><b>${C.num(v, 1)} <small>${u}</small></b><em>${C.num(pct * 100, 1)}%</em></button>`;
+  }).join('');
+  return `<div class="rcbig"><span class="muted small">Estimated 1RM</span><b>${C.num(est, 1)}</b> ${u}</div><div class="rclist">${rows}</div>
+    <p class="muted small">Tap a row to put that weight and reps on the set.</p>`;
+}
+const st0 = (w, r, v, n) => r === n && Math.abs(w - v) < 0.6;
+// The set editor: Plates (weight, reps, what to load, how it's loaded) and Reps (the rep calculator).
+// Opened by swiping a set right, or Plates in the workout toolbar. On the way out it offers to change the set.
+export function sheetPlates(st) {
+  const u = unit();
+  const e = st.exId && ex(st.exId);
+  st.lo ||= loadingFor(st.exId);
+  st.tab ||= 'plates';
+  st.target ??= '';
+  st.reps ??= '';
+  const s = st.setId && S.get('sets', st.setId);
+  const head = `${sheetHead(e ? `<span class="ell">${esc(e.name)}</span>` : 'Set editor')}
+    <div class="tabs"><button class="${st.tab === 'plates' ? 'on' : ''}" data-act="setab" data-t="plates">Plates</button><button class="${st.tab === 'reps' ? 'on' : ''}" data-act="setab" data-t="reps">Reps</button></div>`;
+  if (st.tab === 'reps') return head + repsTab(st, e);
+  const kind = KINDS.find((k) => k[0] === st.lo.kind) || KINDS[0];
+  const sub = s ? `${s.kind === 'warm' ? 'Warm-up · ' : ''}${esc(shortDate(s.date))}${C.isDone(s) ? ' · logged' : ''}` : e ? 'No set picked' : '';
+  return `${head}
     <div class="scroll form plsheet seteditor">
-      <p class="muted small plfor">${sub}</p>
+      ${sub ? `<p class="muted small plfor">${sub}</p>` : ''}
       <div class="sefields">
         <div class="sefield"><label class="lab" for="pl-t">Weight (${u})</label><div class="pltarget"><button class="icon" data-act="plstep" data-v="-1" aria-label="Lighter">−</button><input id="pl-t" data-bind="pl" data-f="target" inputmode="decimal" value="${esc(st.target)}" placeholder="0"><button class="icon" data-act="plstep" data-v="1" aria-label="Heavier">+</button></div></div>
         <div class="sefield reps"><label class="lab" for="pl-r">Reps</label><div class="pltarget"><button class="icon" data-act="serep" data-v="-1" aria-label="Fewer reps">−</button><input id="pl-r" data-bind="pl" data-f="reps" inputmode="numeric" value="${esc(st.reps)}" placeholder="0"><button class="icon" data-act="serep" data-v="1" aria-label="More reps">+</button></div></div>
       </div>
       <div id="pl-out">${plOut(st, e)}</div>
-      <section class="card seplates"><h4>Plates you have <span class="muted small">${e ? 'for this exercise' : 'default'} · tap a size to turn it off</span></h4>
-        <div class="plinvs">${inv}</div></section>
-      <section class="card se1rm" id="se-rm">${rmBlock(st, e)}</section>
-      <details class="card plsetup"><summary>Bar and loading <span class="muted small">${C.num(base, 2)} ${u} empty · ${lo.sides === 1 ? 'one side' : 'both sides'}${lo.ratio === 2 ? ' · 2:1' : ''}</span></summary>
-        <div class="plrow"><span>Empty weight</span><input id="pl-b" data-bind="pl" data-f="base" inputmode="decimal" value="${C.num(base, 2)}"><em>${u}</em></div>
-        <div class="plrow"><span>Loaded</span>${seg('sides', [[2, 'Both sides'], [1, 'One side']])}</div>
-        <div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>
-        <p class="muted small">Empty weight is what you'd log with nothing loaded (bar, sled or handle). One side: landmines, T-bars, single-arm levers. 2:1 pulley: you log half of what's loaded. Plate sizes are in Settings.</p>
-      </details>
+      <section class="card sekind"><h4>How it's loaded <span class="muted small">${e ? 'for this exercise' : 'default'}</span></h4>
+        ${st.kinds ? `<div class="kinds">${KINDS.map(([k, l, d]) => `<button class="lkind ${k === st.lo.kind ? 'on' : ''}" data-act="lokind" data-v="${k}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>`
+          : `<button class="kindnow" data-act="lokinds"><b>${kind[1]}</b><span class="muted small">${kind[2]}</span><em>Change</em></button>`}
+      </section>
+      ${setupFor(st)}
     </div>`;
 }
 // parts of the editor that follow what you type
 export function setEditorLive(st) {
   const e = st.exId && ex(st.exId);
-  return { out: plOut(st, e), rm: rmBlock(st, e) };
+  const u = unit();
+  if (st.tab === 'reps') {
+    const cur = e ? P.maxOf(e.id) : null;
+    const curU = cur?.value ? C.toUnit(cur.value, u) : 0;
+    const w = parseFloat(st.cw), r = parseInt(st.cr, 10);
+    return { rc: rmList(st.rm === 'cur' ? curU : w > 0 && r > 0 ? C.e1rmAt(w, r) : 0, u, w, r) };
+  }
+  return { out: plOut(st, e) };
 }
 export function openPlates(exId, kg, setId) {
   const s = setId && S.get('sets', setId);
