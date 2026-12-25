@@ -5,7 +5,7 @@ import * as S from '../store.js';
 import { validate as validateProgram } from '../programImport.js';
 import * as X from '../exlib.js';
 import { A, top, ui } from './state.js';
-import { W, cat, dateLabel, esc, ex, icon, push, renderLayer, sheetHead, shortDate, unit } from './core.js';
+import { W, cat, dateLabel, esc, ex, icon, modal, push, renderLayer, sheetHead, shortDate, today, unit } from './core.js';
 import { actionSheet } from './log.js';
 import { progBar } from './views.js';
 
@@ -35,7 +35,8 @@ export function sheetProgram(st) {
   if (!p) return sheetHead('Program') + '<p class="pad">This program was deleted.</p>';
   st.tab ||= 'overview';
   const running = !!(p.run && !p.run.ended);
-  const tabs = [['overview', 'Overview'], ['schedule', 'Schedule'], ['history', 'History'], ['stats', 'Stats']];
+  if (st.tab === 'schedule') st.tab = 'overview'; // the schedule is on the overview now
+  const tabs = [['overview', 'Overview'], ['history', 'History'], ['stats', 'Stats']];
   let body = '';
   if (st.tab === 'overview') body = progOverview(p, running);
   else if (!running && st.tab !== 'history') body = `<div class="empty"><p class="muted">Start the program to see its ${st.tab}.</p><button class="primary wide" data-act="startprog" data-id="${p.id}">Start program</button></div>`;
@@ -44,59 +45,105 @@ export function sheetProgram(st) {
   else body = progStats(p);
   return `${sheetHead(`<span class="ell">${esc(p.name)}</span>`, `<button class="icon" data-act="editprog" data-id="${p.id}" aria-label="Edit program">${icon('edit')}</button><button class="icon" data-act="progmenu" data-id="${p.id}" aria-label="More program options">${icon('more')}</button>`)}
     <div class="tabs">${tabs.map(([k, l]) => `<button class="${st.tab === k ? 'on' : ''}" data-act="progtab" data-t="${k}">${l}</button>`).join('')}</div>
-    <div class="scroll">${body}</div>`;
+    <div class="scroll ${st.tab === 'overview' ? 'pofit' : ''}">${body}</div>`;
 }
 
+// One screen: where you are and what's next, then the whole schedule as a grid you can tap. Each day's
+// column header opens its exercises; notes, past runs and ending early are in ⋯ and the History tab.
 export function progOverview(p, running) {
   const st = running ? P.status(p) : null;
   const other = P.active();
-  const nextWk = st?.next?.wk;
+  const deload = new Set(p.deloadWeeks || []);
+  const meta = `${p.weeks ? `${p.weeks} weeks` : 'repeats'} · ${p.days.length} days a week${deload.size ? ` · deload ${[...deload].join(', ')}` : ''}`;
   let head;
   if (running && st.finished) {
-    head = `<section class="card upnext"><span class="muted small">COMPLETE</span><h3>${st.done} workouts done${st.skipped ? `, ${st.skipped} skipped` : ''}</h3>
-      <p class="muted">See the Stats tab for what moved. Finish the program to file this run in its history, then you can run it again.</p>
-      <button class="primary wide" data-act="endprog" data-id="${p.id}">Finish program</button></section>`;
+    head = `<section class="card pohero"><span class="muted small">COMPLETE · ${st.done} workouts${st.skipped ? `, ${st.skipped} skipped` : ''}</span>
+      <div class="btns"><button class="primary" data-act="endprog" data-id="${p.id}">Finish program</button><button data-act="progtab" data-t="stats">See what moved</button></div></section>`;
   } else if (running) {
     const day = p.days[st.next.dy];
-    head = `<section class="card upnext"><span class="muted small">WEEK ${st.next.wk}${p.weeks ? ` OF ${p.weeks}` : ''} · STARTED ${shortDate(p.run.start).toUpperCase()}</span>
+    const ph = P.phaseFor(p, st.next.wk);
+    head = `<section class="card pohero">
+      <div class="pohead"><span class="muted small">WEEK ${st.next.wk}${p.weeks ? ` OF ${p.weeks}` : ''}${ph ? ` · ${esc(ph.name).toUpperCase()}` : ''}${p.weekLabels?.[st.next.wk] ? ` · ${esc(p.weekLabels[st.next.wk]).toUpperCase()}` : ''}</span><span class="muted small">${st.done}/${st.total || '∞'} done${st.skipped ? ` · ${st.skipped} skipped` : ''}</span></div>
       ${progBar(st)}
-      <h3>Next: ${esc(day.name)}${(p.deloadWeeks || []).includes(st.next.wk) ? ' <span class="progtag">deload</span>' : ''}</h3>
-      <div class="btns"><button class="primary" data-act="startday" data-id="${p.id}">${st.next.pending ? 'Continue workout' : `Start on ${dateLabel(ui.date).toLowerCase()}`}</button><button data-act="skipday" data-id="${p.id}">Skip</button></div>
-      <button class="chip ghost" data-act="endprog" data-id="${p.id}">End program early</button></section>`;
+      <div class="ponext"><h3>Next: ${esc(day.name)}${deload.has(st.next.wk) ? ' <span class="progtag">deload</span>' : ''}</h3>
+        <div class="btns"><button class="primary" data-act="startday" data-id="${p.id}">${st.next.pending ? 'Continue' : 'Start'}</button><button data-act="skipday" data-id="${p.id}">Skip</button></div></div>
+    </section>`;
   } else {
-    head = `<button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button>`;
+    head = `<section class="card pohero"><span class="muted small">${esc(meta).toUpperCase()}</span>
+      <button class="primary wide" data-act="startprog" data-id="${p.id}">Start program${other ? ` (ends ${esc(other.name)})` : ''}</button></section>`;
   }
-  const meta = `${p.weeks ? `${p.weeks} weeks` : 'Repeats until you end it'} · ${p.days.length} day${p.days.length === 1 ? '' : 's'} per week${(p.deloadWeeks || []).length ? ` · deload week${p.deloadWeeks.length > 1 ? 's' : ''} ${p.deloadWeeks.join(', ')}${p.deloadPct ? ` at −${Math.round(p.deloadPct * 100)}%` : ''}` : ''}`;
-  // each day folds; tap to see its exercises
-  const days = p.days.map((d, di) => `<details class="card pday"><summary><h3>${esc(d.name)}${running && st.next && st.next.dy === di ? ' <span class="progtag">next</span>' : ''}</h3><span class="muted small">${P.itemsFor(p, di, running ? nextWk : 1).length} exercises</span></summary>
-      ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
-      ${P.itemsFor(p, di, running ? nextWk : 1).map((it0) => {
-        const it = P.itemAt(it0, running ? nextWk : 1);
-        const e = ex(it.exerciseId);
-        return `<div class="pitem" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, running ? nextWk : 1)}</span></div>`;
-      }).join('') || '<p class="muted small">No exercises yet.</p>'}
-    </details>`).join('');
-  const runs = (p.history || []).slice().reverse().map((h) => `<button class="card brow" data-act="runreport" data-prog="${p.id}" data-run="${h.id}"><span>${shortDate(h.start)} → ${shortDate(h.ended)}</span><b>${h.done} workouts · report</b></button>`).join('');
-  return `${head}
-    ${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}
-    <p class="muted small">${meta}${p.source ? ` · ${esc(p.source)}` : ''}</p>
-    ${p.weekLabels && Object.keys(p.weekLabels).length ? `<p class="muted small">Showing week ${running ? nextWk : 1}${p.weekLabels[running ? nextWk : 1] ? ` (${esc(p.weekLabels[running ? nextWk : 1])})` : ''}. Sets, reps and targets change week to week.</p>` : ''}
-    ${(p.phases || []).length ? `<div class="phases">${p.phases.map((ph) => `<div class="phase ${running && st.next && st.next.wk >= ph.from && st.next.wk <= (ph.to || ph.from) ? 'on' : ''}"><b>${esc(ph.name || 'Phase')}</b><span>W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}${ph.intensity && ph.intensity !== 1 ? ` · ${Math.round(ph.intensity * 100)}%` : ''}${ph.reps ? ` · ${ph.reps} reps` : ''}</span></div>`).join('')}</div>` : ''}
-    ${days}
-    ${runs ? `<h2>Past runs</h2>${runs}` : ''}`;
+  return `${head}${progGrid(p, running, st)}
+    <p class="muted small pometa">${running ? `${esc(meta)} · ` : ''}Tap a day's name for its exercises${running ? ', any square to log it' : ''}.</p>`;
 }
+// The schedule grid: weeks down, days across. Done ✓ (tap: that day), next, skipped, set up (dot), or open.
+function progGrid(p, running, st) {
+  const m = running ? P.sessions(p) : new Map();
+  const skipped = new Set(p.run?.skipped || []);
+  const lastW = p.weeks > 0 ? p.weeks : Math.max((st?.week || 1) + 1, 4);
+  const deload = new Set(p.deloadWeeks || []);
+  const phases = p.phases || [];
+  const heads = p.days.map((d, di) => `<button class="pgday ${running && st?.next?.dy === di ? 'on' : ''}" data-act="pdayview" data-id="${p.id}" data-dy="${di}">${esc(d.name)}<span>${P.itemsFor(p, di, st?.next?.wk || 1).length} ex</span></button>`).join('');
+  let rows = '';
+  for (let w = 1; w <= lastW; w++) {
+    const ph = P.phaseFor(p, w);
+    const pi = ph ? phases.indexOf(ph) : -1;
+    const cells = p.days.map((d, di) => {
+      const k = P.key(w, di);
+      if (!running) return `<span class="pgc"></span>`;
+      const g = m.get(k);
+      const isNext = st.next && st.next.wk === w && st.next.dy === di;
+      if (P.sessionDone(g)) return `<button class="pgc done" data-act="gotodate" data-date="${g.date}" aria-label="Week ${w} ${esc(d.name)}, done ${shortDate(g.date)}">${icon('check')}</button>`;
+      if (isNext) return `<button class="pgc next" data-act="startday" data-id="${p.id}" aria-label="Next: week ${w} ${esc(d.name)}">${g ? 'on' : 'next'}</button>`;
+      if (g) return `<button class="pgc setup" data-act="gotodate" data-date="${g.date}" aria-label="Set up ${shortDate(g.date)}"><i></i></button>`;
+      return `<button class="pgc ${skipped.has(k) ? 'skip' : ''}" data-act="startslot" data-id="${p.id}" data-wk="${w}" data-dy="${di}" aria-label="Week ${w} ${esc(d.name)}${skipped.has(k) ? ', skipped' : ''}">${skipped.has(k) ? '–' : ''}</button>`;
+    }).join('');
+    const cur = running && st.next?.wk === w;
+    rows += `<span class="pgw ${cur ? 'on' : ''} ${pi >= 0 ? 'ph' + (pi % 4) : ''}">${w}${deload.has(w) ? '<i>D</i>' : ''}</span>${cells}`;
+  }
+  const legend = phases.length ? `<div class="pglegend">${phases.map((ph, i) => `<span class="ph${i % 4}"><i></i>${esc(ph.name || 'Phase')} W${ph.from}${ph.to && ph.to !== ph.from ? `–${ph.to}` : ''}</span>`).join('')}${deload.size ? '<span><b>D</b> deload</span>' : ''}</div>` : '';
+  return `<section class="card pogrid"><div class="pgg" style="grid-template-columns:28px repeat(${p.days.length},1fr);grid-template-rows:auto repeat(${lastW},minmax(0,1fr))"><span></span>${heads}${rows}</div>${legend}</section>`;
+}
+// A program day's exercises and targets for a week (from the grid's column headers).
+export function sheetPDay(st) {
+  const p = S.get('programs', st.id);
+  if (!p) return sheetHead('Program day');
+  const running = !!(p.run && !p.run.ended);
+  const ps = running ? P.status(p) : null;
+  const weeks = p.weeks > 0 ? p.weeks : Math.max(ps?.week || 1, 1) + 1;
+  st.wk ??= ps?.next?.wk || 1;
+  st.wk = Math.min(Math.max(1, st.wk), weeks);
+  const d = p.days[st.dy];
+  const items = P.itemsFor(p, st.dy, st.wk);
+  return `${sheetHead(esc(d.name))}
+    <div class="scroll form">
+      <div class="pdweek"><button class="icon" data-act="pdvwk" data-d="-1" ${st.wk <= 1 ? 'disabled' : ''} aria-label="Previous week">‹</button><b>Week ${st.wk}${p.weeks ? ` of ${p.weeks}` : ''}${p.weekLabels?.[st.wk] ? ` · ${esc(p.weekLabels[st.wk])}` : ''}</b><button class="icon" data-act="pdvwk" data-d="1" ${st.wk >= weeks ? 'disabled' : ''} aria-label="Next week">›</button></div>
+      ${d.notes ? `<p class="exnotes">${esc(d.notes)}</p>` : ''}
+      ${items.map((it0) => {
+        const it = P.itemAt(it0, st.wk);
+        const e = ex(it.exerciseId);
+        return `<button class="pitem" data-act="openex" data-id="${it.exerciseId}" style="--cat:${cat(e).color}"><div><b>${esc(e?.name || 'Deleted exercise')}</b><span class="muted small">${ruleShort(it)}${it.rule !== 'none' && it.mode !== 'rpe' && e?.type === 'weight_reps' ? ` +${W(P.stepKg(it))} ${unit()}` : ''}</span>${it.note ? `<span class="coach">${esc(it.note)}</span>` : ''}</div><span class="tgt">${itemTargetLine(p, it0, st.wk)}</span></button>`;
+      }).join('') || '<p class="muted small">No exercises yet.</p>'}
+      ${running ? `<button class="wide" data-act="startslot" data-id="${p.id}" data-wk="${st.wk}" data-dy="${st.dy}">Log this day…</button>` : ''}
+    </div>`;
+}
+A.pdayview = (d) => push({ type: 'pday', id: d.id, dy: Number(d.dy) });
+A.pdvwk = (d) => { const st = top(); st.wk += Number(d.d); renderLayer(); };
 // The program's ⋯: the less-used actions that used to sit on the Overview.
 A.progmenu = async (d) => {
   const p = S.get('programs', d.id);
   if (!p) return;
   const running = P.active()?.id === p.id;
   const k = await actionSheet(p.name, [
+    ...(p.notes || p.source ? [{ k: 'about', label: 'About this program', icon: 'info' }] : []),
     { k: 'maxes', label: 'My maxes', value: 'check or enter your 1RMs', icon: 'trophy' },
     ...(running && P.runSets(p).some(C.isDone) ? [{ k: 'report', label: 'Block report so far', icon: 'prog' }] : []),
     { k: 'backfill', label: 'Tag past workouts to this program', icon: 'cal' },
     { k: 'dup', label: 'Duplicate', icon: 'copy' },
+    ...(running ? [{ k: 'end', label: 'End program early', icon: 'x' }] : []),
     { k: 'del', label: 'Delete program', icon: 'trash' },
   ]);
+  if (k === 'about') return modal(`<h3>${esc(p.name)}</h3>${p.source ? `<p class="muted small">${esc(p.source)}</p>` : ''}${p.notes ? `<p class="prognotes">${esc(p.notes)}</p>` : ''}<div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
+  if (k === 'end') return A.endprog({ id: p.id });
   if (k === 'maxes') push({ type: 'maxes' });
   if (k === 'report') A.runreport({ prog: p.id, run: p.run.id });
   if (k === 'backfill') A.backfill({ id: p.id });

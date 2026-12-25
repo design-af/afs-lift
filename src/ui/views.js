@@ -119,7 +119,22 @@ export function defaultProgressExercise() {
   return best?.[0] || null;
 }
 
-export function graphBlock(e, st) {
+// Progress page: once it's laid out, redraw the chart as tall as the space left above the tab bar.
+let gLast = null;
+export function fitChart() {
+  const box = document.querySelector('#main .progfit'), g = box?.querySelector('.gchart');
+  if (!g || !gLast) return;
+  const card = g.closest('.pgraph'), ro = card.querySelector('.readout');
+  // down to the tab bar, or the rest timer's bar when it's showing above it
+  const tops = ['nav', 'timerbar'].map((id) => document.getElementById(id)).filter((el) => el && !el.hidden && el.getBoundingClientRect().height > 0).map((el) => el.getBoundingClientRect().top).filter((t) => t > 0);
+  const bottom = (tops.length ? Math.min(...tops) : box.getBoundingClientRect().bottom) - 8;
+  const avail = bottom - g.getBoundingClientRect().top - ro.offsetHeight - parseFloat(getComputedStyle(card).paddingBottom || 0) - 10;
+  const h = Math.round(Math.max(80, Math.min(340, (avail * 340) / Math.max(200, g.clientWidth))));
+  g.innerHTML = lineChart(gLast.pts, { fmt: gLast.fmt, color: gLast.color, h });
+  // it fits above the tab bar, so no scroll; if a very short screen still can't fit it, it scrolls clear of the bar
+  box.classList.toggle('over', box.scrollHeight > box.clientHeight + 1);
+}
+export function graphBlock(e, st, opt = {}) {
   const unit = () => uOf(e);
   const metrics = C.METRICS_BY_TYPE[e.type] || C.METRICS_BY_TYPE.weight_reps;
   if (!metrics.includes(st.metric)) st.metric = metrics[0];
@@ -135,6 +150,14 @@ export function graphBlock(e, st) {
   const suffix = m.weight ? ' ' + unit() : m.dist ? ' ' + dUnit() : '';
   const best = pts.length ? pts.reduce((a, p) => ((st.metric === 'pace' ? p.y < a.y : p.y > a.y) ? p : a)) : null;
   const last = pts[pts.length - 1];
+  if (opt.compact) {
+    // one row of metrics, one of ranges, the chart, and best / latest / sessions on a line
+    gLast = { pts, fmt, color: cat(e).color };
+    return `<div class="chips gmetrics">${metrics.map((k) => `<button class="chip sm ${st.metric === k ? 'on' : ''}" data-act="metric" data-m="${k}">${C.METRICS[k].label}</button>`).join('')}</div>
+      <div class="chips granges">${Object.keys(ranges).map((k) => `<button class="chip sm ${st.range === k ? 'on' : ''}" data-act="range" data-r="${k}">${k === 'all' ? 'All' : k.toUpperCase()}</button>`).join('')}</div>
+      <div class="gchart">${lineChart(pts, { fmt, color: cat(e).color, h: opt.h })}</div>
+      <div class="readout" id="readout">${pts.length ? `Best <b>${fmt(best.y)}${suffix}</b> ${shortDate(best.date)} · latest <b>${fmt(last.y)}${suffix}</b> · ${pts.length} sessions` : ''}</div>`;
+  }
   return `<div class="chips">${metrics.map((k) => `<button class="chip ${st.metric === k ? 'on' : ''}" data-act="metric" data-m="${k}">${C.METRICS[k].label}</button>`).join('')}</div>
     <div class="chips">${Object.keys(ranges).map((k) => `<button class="chip sm ${st.range === k ? 'on' : ''}" data-act="range" data-r="${k}">${k === 'all' ? 'All' : k.toUpperCase()}</button>`).join('')}</div>
     <div class="card chartcard">${lineChart(pts, { fmt, color: cat(e).color })}<div class="readout" id="readout">Tap a point for its value</div></div>
@@ -212,21 +235,25 @@ export function viewProgress() {
   const total = C.CLUB_LIFTS.reduce((a, k) => a + (cd[k].cur || 0), 0);
   const goal = C.CLUBS_LB.find((lb) => total < lb * C.KG_PER_LB) || C.CLUBS_LB[C.CLUBS_LB.length - 1];
   const bw = latestBodyWeight();
-  const tile = (sheet, label, big, sub, color = '') => `<button class="ptile" data-act="open" data-sheet="${sheet}"${color ? ` style="--cat:${color}"` : ''}><span class="ptlab">${label}</span><b>${big}</b><span class="ptsub">${sub}</span></button>`;
+  const tile = (sheet, label, big, sub) => `<button class="ptile" data-act="open" data-sheet="${sheet}"><span class="ptlab">${label}</span><b>${big}</b><span class="ptsub">${sub}</span></button>`;
+  // one screen: this week, six tiles to the deeper pages, and the exercise graph filling the rest
+  // (the chart is drawn tall enough to use the space the phone has; the body map lives under Muscles)
+  requestAnimationFrame(fitChart);
   return `<header class="top"><h1>Progress</h1></header>
-    <div class="scroll">
-      <div class="daystats"><div><b>${weekDays}</b><span>workout${weekDays === 1 ? '' : 's'} this week</span></div><div><b>${workSets}</b><span>sets this week</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div></div>
+    <div class="scroll progfit">
+      <div class="pweek"><div><b>${weekDays}</b><span>workout${weekDays === 1 ? '' : 's'} this wk</span></div><div><b>${workSets}</b><span>sets this wk</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div></div>
       <div class="ptiles">
-        ${tile('hub:muscles', 'Muscles', wk.keys ? `${wk.ok}<small>/${wk.keys}</small>` : '—', wk.keys ? (wk.under ? `in range · ${wk.under} short` : 'in range this week') : 'sets per muscle')}
-        ${tile('report', 'Weekly report', w.dates.length ? `${w.dates.length}<small> workouts</small>` : '—', w.dates.length ? `last week · ${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()}` : 'no workouts last week')}
-        ${tile('prs', 'PRs', `${prs.length}`, 'in the last 30 days')}
-        ${tile('hub:strength:club', 'Strength', total ? `${C.num(C.toUnit(total, unit()), unit() === 'lb' ? 0 : 1)}<small>/${goal}</small>` : '—', total ? `${goal} lb club · maxes, score` : 'maxes, clubs, score')}
-        ${tile('body', 'Body', bw ? `${bw.v}<small> ${bw.u}</small>` : '—', bw ? `weight · ${shortDate(bw.date)}` : 'weight, measures, photos')}
-        ${tile('fbreport', 'Feedback', fb.length ? `${fb.length}` : '—', fb.length ? `answered · last ${shortDate(fb[fb.length - 1].date)}` : 'after each workout')}
+        ${tile('hub:muscles', 'Muscles', wk.keys ? `${wk.ok}<small>/${wk.keys}</small>` : '—', wk.keys ? (wk.under ? `${wk.under} short` : 'all in range') : 'sets per muscle')}
+        ${tile('report', 'Last week', w.dates.length ? `${w.dates.length}<small> wkts</small>` : '—', w.dates.length ? `${C.num(C.toUnit(w.vol, unit()) / 1000, 1)}k ${unit()} last wk` : 'none last week')}
+        ${tile('prs', 'PRs', `${prs.length}`, 'last 30 days')}
+        ${tile('hub:strength:club', 'Strength', total ? `${C.num(C.toUnit(total, unit()), unit() === 'lb' ? 0 : 1)}` : '—', total ? `of the ${goal} lb club` : 'maxes, clubs')}
+        ${tile('body', 'Body', bw ? `${bw.v}<small> ${bw.u}</small>` : '—', bw ? `${shortDate(bw.date)}` : 'weight, photos')}
+        ${tile('fbreport', 'Feedback', fb.length ? `${fb.length}` : '—', fb.length ? `last ${shortDate(fb[fb.length - 1].date)}` : 'after workouts')}
       </div>
-      ${e ? `<h2>Exercise graph</h2><button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
-        ${graphBlock(e, ui.prog)}` : ''}
-      ${bodyMapBlock()}
+      ${e ? `<section class="card pgraph">
+        <button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
+        ${graphBlock(e, ui.prog, { compact: true, h: 120 })}
+      </section>` : ''}
     </div>`;
 }
 function latestBodyWeight() {

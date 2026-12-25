@@ -26,7 +26,7 @@ import { quickAction, quickLog } from './ui/actions-workout.js';
 import { A, SHEETS, ui } from './ui/state.js';
 import { $, esc, icon, modal, pop, render, toast, today } from './ui/core.js';
 import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js';
-import { sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
+import { sheetPDay, sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
 import { sheetAbout, sheetDatePick, sheetExport, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
 import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
@@ -37,7 +37,7 @@ import { sheetGvPick } from './ui/gv-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
-import { sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
+import { fitChart, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -57,6 +57,7 @@ Object.assign(SHEETS, {
   exnames: sheetNames,
   copy: sheetCopy,
   moveplan: sheetMovePlan,
+  pday: sheetPDay,
   progday: sheetProgDay,
   copyfrom: sheetCopyFrom,
   progtag: sheetProgTag,
@@ -93,6 +94,8 @@ Object.assign(SHEETS, {
 // ---------------------------------------------------------------- timer bar
 function renderTimer(st) {
   const bar = $('#timerbar');
+  const was = bar.hidden;
+  queueMicrotask(() => { if (bar.hidden !== was && ui.tab === 'prog') fitChart(); }); // the Progress chart makes room
   if (st.finished) {
     bar.hidden = false;
     bar.className = 'done';
