@@ -6,7 +6,7 @@ import * as P from '../programs.js';
 import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
-import { W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf } from './core.js';
+import { W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf, needsKg, setKg } from './core.js';
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { checkWorkoutDone, restFor } from './actions.js';
@@ -42,7 +42,7 @@ A.wcheck = async (d) => {
   if (C.isDone(s)) { await S.put('sets', { ...s, done: false }); render(); return; }
   const o = applyValues(s, rowValues(d.id), e);
   if ((e.type === 'weight_reps' || e.type === 'reps') && !(o.reps > 0)) return toast('Enter the reps first.');
-  if (e.type === 'weight_reps' && !(o.kg > 0)) return toast('Enter the weight first.');
+  if (needsKg(e) && !(o.kg > 0)) return toast('Enter the weight first.');
   const saved = { ...o, done: true, skipped: undefined, at: Date.now() };
   await S.put('sets', saved);
   await fillEmpty(saved);
@@ -123,10 +123,10 @@ export function nextSet(date, afterEx = null) {
 }
 // What it would log: the typed values, else the plan. null when something's missing (e.g. a "?" target).
 function planned(s, e) {
-  const kg = s.kg > 0 ? s.kg : s.tkg > 0 ? s.tkg : 0;
+  const kg = setKg(s);
   const reps = s.reps > 0 ? s.reps : s.treps > 0 ? s.treps : 0;
   if ((e?.type === 'weight_reps' || e?.type === 'reps') && !(reps > 0)) return null;
-  if (e?.type === 'weight_reps' && !(kg > 0)) return null;
+  if (needsKg(e) && !(kg > 0)) return null;
   if (e && !['weight_reps', 'reps'].includes(e.type) && !(s.secs > 0 || s.km > 0 || s.tsecs > 0)) return null;
   return { kg, reps };
 }
@@ -250,9 +250,9 @@ A.wall = async (d) => {
   for (const o of open) {
     const s = S.get('sets', o.id); // re-read: logging the top set can re-aim the back-offs
     if (!s || C.isDone(s)) continue;
-    const kg = s.kg > 0 ? s.kg : s.tkg > 0 ? s.tkg : 0;
+    const kg = setKg(s);
     const reps = s.reps > 0 ? s.reps : s.treps > 0 ? s.treps : 0;
-    const needW = e?.type === 'weight_reps', needR = needW || e?.type === 'reps';
+    const needW = needsKg(e), needR = e?.type === 'weight_reps' || e?.type === 'reps';
     if ((needR && !(reps > 0)) || (needW && !(kg > 0))) { missing++; continue; }
     const saved = { ...s, kg, reps, done: true, skipped: undefined, at: t0 + n * 1000 };
     await S.put('sets', saved);

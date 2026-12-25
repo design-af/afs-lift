@@ -12,7 +12,7 @@ import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
-import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
+import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
 import { PLATE_KINDS, invLimits, loPlates, loadingFor, unitOf } from '../loading.js';
@@ -80,8 +80,11 @@ export const short = (s, e) => {
   const W = (kg) => We(kg, e);
   if (e?.type === 'distance_time' || e?.type === 'time') return [s.dist > 0 ? `${C.num(C.fromMetres(s.dist, dUnit()), 2)}${dUnit()}` : '', s.secs > 0 ? C.fmtDuration(s.secs) : ''].filter(Boolean).join(' ');
   if (e?.type === 'reps') return s.kg > 0 ? `+${W(s.kg)}×${s.reps}` : `BW×${s.reps}`;
+  if (isBwPlus(e)) return `${bwS(s.kg, W)}×${s.reps}`;
   return `${W(s.kg)}×${s.reps}`;
 };
+// bodyweight + weight, short: +25 added, −20 assisted, BW for just you
+const bwS = (kg, W) => (kg > 0 ? '+' + W(kg) : kg < 0 ? '−' + W(-kg) : 'BW');
 
 export function viewLog() {
   const groups = dayGroups(ui.date);
@@ -297,6 +300,7 @@ export function exerciseSection(exId, list, n, focus = null) {
   let wn = 0;
   let lastBlock = null;
   const model = [];
+  const bwp = isBwPlus(e);
   const rows = list.map((s) => {
     const bk = blockOf(s);
     const head = bk && bk.id !== lastBlock ? `<div class="wblock">${esc(bk.name)}</div>` : '';
@@ -311,18 +315,19 @@ export function exerciseSection(exId, list, n, focus = null) {
     let target = '';
     if (s.kind === 'warm' && tk) target = `${W(tk)}×${tr}`;
     else if (s.kind !== 'warm' || tk) {
-      if (tagged && (tk || tr)) target = e?.type === 'reps' ? `${tk > 0 ? '+' + W(tk) : 'BW'}×${s.amrap ? 'AMRAP' : range || tr || '?'}` : `${tk > 0 ? W(tk) : '?'}×${s.amrap ? 'AMRAP' : range || tr || '?'}`;
+      if (tagged && (tk || tr) && bwp) target = `${bwS(tk, W)}×${s.amrap ? 'AMRAP' : range || tr || '?'}`;
+      else if (tagged && (tk || tr)) target = e?.type === 'reps' ? `${tk > 0 ? '+' + W(tk) : 'BW'}×${s.amrap ? 'AMRAP' : range || tr || '?'}` : `${tk > 0 ? W(tk) : '?'}×${s.amrap ? 'AMRAP' : range || tr || '?'}`;
       else if (!tagged && free && s.kind !== 'warm' && !done) target = `${W(free.kg)}×${free.reps}`;
     }
     const up = prev && tk > (prev.kg || 0) + 1e-6;
     const tgtRpe = s.rpeTarget ? C.effortLabel(s.rpeTarget, S.settings.effort === 'off' ? 'rpe' : S.settings.effort) : '';
-    const valKg = s.kg > 0 ? W(s.kg) : tk > 0 ? W(tk) : '';
+    const valKg = bwp ? (s.kg > 0 || s.kg < 0 ? W(s.kg) : tk > 0 || tk < 0 ? W(tk) : '') : s.kg > 0 ? W(s.kg) : tk > 0 ? W(tk) : '';
     const valReps = s.reps > 0 ? s.reps : tr > 0 ? tr : '';
     const fresh = !done && !s.edited;
     const inputs = cardio
       ? `<input class="win" data-wf="dist" data-id="${s.id}" inputmode="decimal" value="${s.dist > 0 ? C.num(C.fromMetres(s.dist, dUnit()), 2) : ''}" placeholder="${dUnit()}">
          <input class="win" data-wf="time" data-id="${s.id}" inputmode="text" value="${s.secs > 0 ? C.fmtDuration(s.secs) : ''}" placeholder="m:ss">`
-      : `<input class="win ${fresh && valKg ? 'pre' : ''}" data-wf="kg" data-id="${s.id}" inputmode="decimal" value="${valKg}" placeholder="${e?.type === 'reps' ? '+' + unit() : unit()}">
+      : `<input class="win ${fresh && valKg ? 'pre' : ''}" data-wf="kg" data-id="${s.id}" inputmode="decimal" value="${valKg}" placeholder="${bwp ? '±' + unit() : e?.type === 'reps' ? '+' + unit() : unit()}">
          <input class="win ${fresh && valReps ? 'pre' : ''}" data-wf="reps" data-id="${s.id}" inputmode="numeric" value="${valReps}" placeholder="${s.amrap ? 'max' : 'reps'}">`;
     model.push({ s, bk, label, prev: prev ? short(prev, e) : '', target, tgtRpe, up, inputs, done, pr: prs.has(s.id) });
     return `${head}<div class="wrow ${s.kind === 'warm' ? 'warm' : ''} ${done ? 'done' : ''} ${s.skipped && !done ? 'skipped' : ''}">
@@ -345,7 +350,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     const cur = model.find((m) => m.s.id === focus.sel);
     const what = (m) => (m.bk ? esc(m.bk.name) : m.s.kind === 'warm' ? 'Warm-up' : m.s.kind === 'drop' ? 'Drop set' : 'Working set');
     const step = (f, inner) => (cardio ? inner : `<div class="fstep"><button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="-1" aria-label="Less">−</button>${inner}<button data-act="fstep" data-id="${cur.s.id}" data-f="${f}" data-d="1" aria-label="More">+</button></div>`);
-    const result = (m) => (m.done ? (cardio ? short(m.s, e) : `${m.s.kg > 0 ? W(m.s.kg) : e?.type === 'reps' ? 'BW' : '—'}×${m.s.reps || 0}`) : m.s.skipped ? 'skipped' : '');
+    const result = (m) => (m.done ? (cardio ? short(m.s, e) : `${isBwPlus(e) ? bwS(m.s.kg, W) : m.s.kg > 0 ? W(m.s.kg) : e?.type === 'reps' ? 'BW' : '—'}×${m.s.reps || 0}`) : m.s.skipped ? 'skipped' : '');
     let lastB = null;
     const rowsF = model.map((m) => {
       const groupHead = m.bk && m.bk.id !== lastB ? `<div class="fgroup">${esc(m.bk.name)}</div>` : '';

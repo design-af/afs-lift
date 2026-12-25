@@ -4,7 +4,7 @@ import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
-import { openHub, hubTab } from './core.js';
+import { openHub, hubTab, needsKg, setKg } from './core.js';
 import { ensureStarted } from './sheets-workout.js';
 import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
@@ -52,7 +52,8 @@ A.back = async () => {
   if (st?.type === 'plates' && st.setId && S.get('sets', st.setId)) {
     const t = parseFloat(st.target), t0 = parseFloat(st.start);
     const r = parseInt(st.reps, 10), r0 = parseInt(st.startReps, 10);
-    const wCh = t > 0 && Math.abs(t - (t0 || 0)) > 1e-6, rCh = r > 0 && r !== (r0 || 0);
+    const bwp = st.lo?.kind === 'bwplus';
+    const wCh = (t > 0 || (bwp && Number.isFinite(t))) && Math.abs(t - (t0 || 0)) > 1e-6, rCh = r > 0 && r !== (r0 || 0);
     if (wCh || rCh) {
       const s = S.get('sets', st.setId);
       const what = `${wCh ? `<b>${C.num(t, 2)} ${seU(st)}</b>` : `${C.num(t0 || 0, 2)} ${seU(st)}`} × ${rCh ? `<b>${r}</b>` : r0 || '—'}`;
@@ -302,7 +303,7 @@ A.delset = async () => {
 A.checkset = async (d) => {
   const s = S.get('sets', d.id);
   const e = ex(s.exerciseId);
-  if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
+  if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (needsKg(e) && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
   await S.put('sets', { ...s, done: true, at: Date.now() });
   await P.refreshRelative(s);
   if (restsAfter({ ...s, done: true })) Timer.start(restFor(e, s));
@@ -1011,6 +1012,7 @@ A.plstep = (d) => {
   st.target = String(C.num(stepWeight(st, parseFloat(st.target) || 0, Number(d.v)), 2));
   renderLayer();
 };
+A.bwsign = (d) => { const st = top(); const v = Math.abs(parseFloat(st.target) || 0); st.target = String(C.num(Number(d.v) < 0 ? -v : v, 2)); renderLayer(); };
 A.serep = (d) => { const st = top(); st.reps = String(Math.max(0, (parseInt(st.reps, 10) || 0) + Number(d.v))); renderLayer(); };
 A.rmmode = (d) => { top().rm = d.v; renderLayer(); };
 // a row of the rep calculator goes onto the set (rounded to what you can load), back on the Plates tab

@@ -9,7 +9,7 @@ import { openPlates } from './sheets-tools.js';
 // the weight shown in the row right now (typed but not logged counts), in kg
 function rowKg(row, s) {
   const v = parseFloat(row.querySelector('.win[data-wf="kg"]')?.value);
-  return v > 0 ? C.fromUnit(v, uOf(ex(s.exerciseId))) : s.kg || s.tkg || 0;
+  return v > 0 || v < 0 ? C.fromUnit(v, uOf(ex(s.exerciseId))) : s.kg || s.tkg || 0;
 }
 const noAskKey = (s) => s.date + '|' + s.exerciseId;
 async function askDelete(s) {

@@ -200,7 +200,7 @@ export function repMaxes(sets, maxReps = 12) {
 export const METRICS = {
   e1rm: { label: 'Est. 1RM', weight: true, day: (ss) => Math.max(...ss.map((s) => e1rm(s.kg, s.reps))) },
   maxw: { label: 'Max weight', weight: true, day: (ss) => Math.max(...ss.map((s) => s.kg || 0)) },
-  volume: { label: 'Volume', weight: true, day: (ss) => ss.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0) },
+  volume: { label: 'Volume', weight: true, day: (ss) => ss.reduce((a, s) => a + Math.max(0, s.kg || 0) * (s.reps || 0), 0) },
   reps: { label: 'Total reps', day: (ss) => ss.reduce((a, s) => a + (s.reps || 0), 0) },
   maxreps: { label: 'Max reps', day: (ss) => Math.max(...ss.map((s) => s.reps || 0)) },
   dist: { label: 'Distance', dist: true, day: (ss) => ss.reduce((a, s) => a + (s.dist || 0), 0) },

@@ -1386,3 +1386,6 @@ details.moresteps[open] > summary { display: none; }
 .hfcount { margin: 0 0 8px; }
 .hist .setrow.miss { opacity: .38; }
 .hist .setrow.hit span:first-child { font-weight: 700; }
+.seteditor .bwsign { display: flex; width: 100%; margin: 2px 0; }
+.seteditor .bwsign button { flex: 1; min-height: 40px; }
+.seteditor > * { flex-shrink: 0; }

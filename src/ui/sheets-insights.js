@@ -25,7 +25,7 @@ export function weekSummary(ws) {
     const p = prsFor(exId);
     for (const s of work) if (s.exerciseId === exId && p.has(s.id)) prs.push(s);
   }
-  const vol = work.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0);
+  const vol = work.reduce((a, s) => a + Math.max(0, s.kg || 0) * (s.reps || 0), 0);
   const muscles = C.setsByCategory(S.data.sets, ex, ws, we);
   const doneDates = [...new Set(S.data.sets.filter(C.isDone).filter((s) => s.date < we).map((s) => s.date))];
   return { ws, we, dates, sets: work.length, mins: Math.round(mins), vol, prs, muscles, streak: C.weekStreak(doneDates, C.addDays(we, -1), S.settings.weekStart) };
@@ -44,7 +44,7 @@ export function sheetReport(st) {
   const label = `${shortDate(w.ws)} – ${shortDate(C.addDays(w.we, -1))}`;
   const muscles = [...w.muscles].map(([cid, n]) => [S.get('categories', cid), n]).filter(([c]) => c).sort((a, b) => b[1] - a[1]);
   const byEx = new Map();
-  for (const s of S.data.sets) if (s.date >= w.ws && s.date < w.we && C.isWork(s)) byEx.set(s.exerciseId, (byEx.get(s.exerciseId) || 0) + (s.kg || 0) * (s.reps || 0));
+  for (const s of S.data.sets) if (s.date >= w.ws && s.date < w.we && C.isWork(s)) byEx.set(s.exerciseId, (byEx.get(s.exerciseId) || 0) + Math.max(0, s.kg || 0) * (s.reps || 0));
   const topLifts = [...byEx].sort((a, b) => b[1] - a[1]).slice(0, 5);
   const kU = (v) => `${C.num(C.toUnit(v, unit()) / 1000, 1)}k ${unit()}`;
   return `${sheetHead('Weekly report')}

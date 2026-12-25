@@ -63,7 +63,8 @@ export function stepWeight(st, cur, dir) {
     return (nx ?? (dir > 0 ? list[list.length - 1] : list[0])) * two;
   }
   const step = plateStep(st);
-  return Math.max(0, Math.round(cur / step) * step + dir * step);
+  const next = Math.round(cur / step) * step + dir * step;
+  return lo.kind === 'bwplus' ? next : Math.max(0, next); // bodyweight +: below zero is assistance
 }
 // The step weights move by for this loading (−/+ and rounding the % rows).
 export function plateStep(st) {
@@ -92,6 +93,11 @@ function plOut(st, e) {
   const lo = st.lo;
   const t = parseFloat(st.target);
   if (lo.kind === 'none') return `<p class="muted center small plnone">No calculator for bodyweight or other loading. Pick how it's loaded below.</p>`;
+  if (lo.kind === 'bwplus' && Number.isFinite(t) && t <= 0) {
+    const bw = C.toUnit(bodyKg(), u);
+    const moved = bw > 0 ? ` · you ${C.num(bw, 1)} ${t < 0 ? '−' : ''} ${t < 0 ? C.num(-t, 2) + ' = ' : '= '}<b>${C.num(bw + t, 1)} ${u}</b> moved` : '';
+    return `<p class="center plline bwline">${t < 0 ? `Assisted: set the machine or band to <b>${C.num(-t, 2)} ${u}</b>` : 'Just you, nothing added'}${moved}</p>`;
+  }
   if (!(t > 0)) return `<p class="muted center small plnone">Enter a weight.</p>`;
   if (STACK_KINDS.has(lo.kind)) {
     const k = stackOf(lo, u);
@@ -217,6 +223,7 @@ export function sheetPlates(st) {
   return `${head}
     <div class="scroll form plsheet seteditor">
       ${sub ? `<p class="muted small plfor">${sub}</p>` : ''}
+      ${st.lo.kind === 'bwplus' ? `<div class="plseg bwsign"><button class="${!(parseFloat(st.target) < 0) ? 'on' : ''}" data-act="bwsign" data-v="1">Added weight</button><button class="${parseFloat(st.target) < 0 ? 'on' : ''}" data-act="bwsign" data-v="-1">Assisted</button></div>` : ''}
       <div class="sefields">
         <div class="sefield"><label class="lab" for="pl-t">Weight (${u})</label><div class="pltarget"><button class="icon" data-act="plstep" data-v="-1" aria-label="Lighter">−</button><input id="pl-t" data-bind="pl" data-f="target" inputmode="decimal" value="${esc(st.target)}" placeholder="0"><button class="icon" data-act="plstep" data-v="1" aria-label="Heavier">+</button></div></div>
         <div class="sefield reps"><label class="lab" for="pl-r">Reps</label><div class="pltarget"><button class="icon" data-act="serep" data-v="-1" aria-label="Fewer reps">−</button><input id="pl-r" data-bind="pl" data-f="reps" inputmode="numeric" value="${esc(st.reps)}" placeholder="0"><button class="icon" data-act="serep" data-v="1" aria-label="More reps">+</button></div></div>
@@ -243,7 +250,7 @@ export function setEditorLive(st) {
 }
 export function openPlates(exId, kg, setId) {
   const s = setId && S.get('sets', setId);
-  const target = kg > 0 ? String(C.num(C.toUnit(kg, uOf(ex(exId))), 2)) : '';
+  const target = kg > 0 || kg < 0 ? String(C.num(C.toUnit(kg, uOf(ex(exId))), 2)) : '';
   const reps = s ? String(s.reps || s.treps || '') : '';
   push({ type: 'plates', exId, setId, target, start: target, reps, startReps: reps });
 }

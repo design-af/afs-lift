@@ -179,9 +179,9 @@ export function stats(p) {
     const mine = sets.filter((s) => s.exerciseId === exId);
     const before = S.data.sets.filter((s) => s.exerciseId === exId && C.isWork(s) && s.date < p.run.start);
     const best = (list) => list.reduce((a, s) => Math.max(a, C.e1rm(s.kg, s.reps)), 0);
-    return { exId, start: startKgFor(p, item), next: planned(p, item).kg, e1Before: best(before), e1Now: best(mine), sets: mine.length, volume: mine.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0) };
+    return { exId, start: startKgFor(p, item), next: planned(p, item).kg, e1Before: best(before), e1Now: best(mine), sets: mine.length, volume: mine.reduce((a, s) => a + Math.max(0, s.kg || 0) * (s.reps || 0), 0) };
   });
-  return { st, rows, totalSets: sets.length, volume: sets.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0) };
+  return { st, rows, totalSets: sets.length, volume: sets.reduce((a, s) => a + Math.max(0, s.kg || 0) * (s.reps || 0), 0) };
 }
 
 // ---------- supersets ----------

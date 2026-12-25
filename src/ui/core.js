@@ -1,5 +1,6 @@
 // AFS Lift UI: core. Split from main.js; see src/main.js for boot.
 import * as C from '../calc.js';
+import { loadingFor } from '../loading.js';
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import { SHEETS, top, ui } from './state.js';
@@ -18,6 +19,15 @@ export const W = (kg) => C.fmtW(kg, unit());
 // An exercise's own weight unit: the one set on it, kg for kettlebells (sold in kg), else your default.
 export const uOf = (e) => (e?.unit === 'kg' || e?.unit === 'lb' ? e.unit : e && /kettle ?bell|\bkb\b/i.test(e.name || '') ? 'kg' : unit());
 export const We = (kg, e) => C.fmtW(kg, uOf(e));
+// Bodyweight + weight: the logged weight is what you add (+), or the assistance you get (−); 0 is just you.
+export const isBwPlus = (e) => !!e && loadingFor(e.id).kind === 'bwplus';
+export const needsKg = (e) => e?.type === 'weight_reps' && !isBwPlus(e);
+export const setKg = (s) => (s.kg > 0 || s.kg < 0 ? s.kg : s.tkg > 0 || s.tkg < 0 ? s.tkg : 0);
+export function bwLoad(kg, e) {
+  if (kg > 0) return `+${We(kg, e)} ${uOf(e)}`;
+  if (kg < 0) return `−${We(-kg, e)} ${uOf(e)} assist`;
+  return 'bodyweight';
+}
 export const ex = (id) => S.get('exercises', id);
 export const cat = (e) => (e && S.get('categories', e.categoryId)) || { name: 'Uncategorised', color: '#777' };
 export const isWeighted = (e) => e?.type === 'weight_reps';
@@ -51,6 +61,7 @@ export function fmtSet(s, e) {
   const blk = blockOf(s);
   const tail = (eff ? ` <span class="rpe">${eff}</span>` : tgt ? ` <span class="rpe tgt">target ${tgt}</span>` : '') + kind + (blk ? ` <span class="blk">${esc(blk.name)}</span>` : '');
   if (e?.type === 'reps') return (s.kg > 0 ? `${W(s.kg)} ${unit()} × ` : '') + `${s.reps} reps${tail}`;
+  if (isBwPlus(e)) return `<b>${bwLoad(setKg(s), e)}</b> × <b>${s.amrap && !C.isDone(s) ? 'AMRAP' : s.reps || '?'}</b>${tail}`;
   if (!C.isDone(s) && !(s.kg > 0)) return `<b>?</b> ${unit()} × <b>${s.amrap ? 'AMRAP' : s.reps || '?'}</b>${tail}`;
   if (!C.isDone(s) && s.amrap) return `<b>${W(s.kg)}</b> ${unit()} × <b>AMRAP</b>${tail}`;
   return `<b>${W(s.kg)}</b> ${unit()} × <b>${s.reps}</b>${tail}`;
