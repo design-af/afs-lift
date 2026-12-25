@@ -503,14 +503,14 @@ function recoveryAll() {
   const list = sorted.map((k) => {
     const r = by.get(k), name = esc(MUSCLE[k].label);
     if (!recent(r)) return `<li class="stale"><button class="rrow" data-act="open" data-sheet="hub:muscles:bodymap" aria-label="${name}: ${r ? `last trained ${ago(r.hours)} ago` : 'never trained'}"><i></i><span>${name}</span><em>${r ? ago(r.hours) : '—'}</em></button></li>`;
-    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b class="rready">Ready</b><em></em>`;
+    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))}h</b>` : `<b class="rok" aria-hidden="true">${icon('check')}</b>`;
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${k}" aria-label="${name}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span>${name}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? '<sup class="soremark">sore</sup>' : ''}</span>${right}</button></li>`;
   }).join('');
   const fill = (k) => recoveryFill(by.get(k));
   return `<section class="card recovery rall"><div class="rhead"><button class="rtitle" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted small">MUSCLE RECOVERY</span></button><span class="small">${rec.length ? `${ready} of ${rec.length} ready` : 'none in 4 weeks'}</span><button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button></div>
     <div class="rbody">
       <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front', crop: true })}${bodyFigure('back', fill, { label: 'Recovery, back', crop: true })}</div>
-      <ul class="rlist">${list}</ul>
+      <ul class="rlist" style="--rows:${Math.ceil(sorted.length / 2)}">${list}</ul>
     </div></section>`;
 }
 // ---------- plates to load for each set, and what changes from the set before ----------

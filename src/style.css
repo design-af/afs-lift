@@ -1484,4 +1484,12 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .rall .rlist .rrow i { width: 7px; height: 7px; border-radius: 50%; align-self: center; background: var(--line); }
 .rall .rlist .rrow span { font-weight: 500; }
 .rall .rlist .rrow em { width: auto; font-size: 11px; text-transform: none; letter-spacing: 0; }
-.rall .rlist li.stale + li:not(.stale), .rall .rlist li:not(.stale) + li.stale { border-top: 1px solid var(--line); }
+.rall .rbody { grid-template-columns: 30% 1fr; gap: 10px; }
+.rall .rlist { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; align-content: start; }
+.rall .rlist li { border-bottom: 1px solid var(--line); min-width: 0; }
+.rall .rlist .rbtn, .rall .rlist .rrow { grid-template-columns: 7px minmax(0, 1fr) auto; min-height: 30px; align-items: center; }
+.rall .rlist .rbtn b, .rall .rlist .rrow em { text-align: right; }
+.rall .rlist b.rok { display: flex; color: var(--accent); }
+.rall .rlist b.rok svg { width: 16px; height: 16px; }
+.rall .rlist .soremark { margin-left: 2px; }
+@media (max-width: 380px) { .rall .rbody { grid-template-columns: 24% 1fr; gap: 8px; } .rall .rlist { column-gap: 8px; } .rall .rlist .rbtn, .rall .rlist .rrow { gap: 4px; font-size: 12px; } }
