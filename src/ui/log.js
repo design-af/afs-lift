@@ -458,7 +458,7 @@ A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">G
 const RKEY = `<div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>`;
 const RINFO = "Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.";
 export function recoveryCard(opt = {}) {
-  if (opt.compact) return recoveryGrid();
+  if (opt.compact) return recoveryAll();
   const all = recoveryData();
   const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
   const stale = all.filter((r) => r.hours >= C.NOT_TRAINED_H);
@@ -467,10 +467,7 @@ export function recoveryCard(opt = {}) {
   const staleSorted = stale.sort((a, b) => a.hours - b.hours);
   const staleItem = (r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`;
   const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${staleSorted.slice(0, ui.staleAll ? 99 : 4).map(staleItem).join(' · ')}${stale.length > 4 ? ` <button class="textbtn sm" data-act="staleall">${ui.staleAll ? 'less' : `+${stale.length - 4} more`}</button>` : ''}</p>` : '';
-  // Home: one line, the rest of them on the body map
-  const staleOne = stale.length ? `<button class="small rstale rstale1" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted">Not trained lately:</span> ${staleSorted.map(staleItem).join(' · ')}</button>` : '';
-  const info = opt.compact ? `<button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button>` : '';
-  if (!rows.length) return stale.length ? `<section class="card recovery${opt.compact ? ' rcompact' : ''}"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span>${info}</div><p class="muted small">Nothing trained in the last 4 weeks.</p>${opt.compact ? staleOne : staleLine}</section>` : '';
+  if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
   const byKey = new Map(rows.map((r) => [r.c.key, r]));
   const fill = (k) => recoveryFill(byKey.get(k));
   const rank = { recovering: 0, rested: 1, well: 2 };
@@ -481,12 +478,6 @@ export function recoveryCard(opt = {}) {
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${r.c.key}" aria-label="${esc(r.c.name)}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? `<sup class="soremark">sore</sup>` : ''}</span>${right}</button></li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
-  if (opt.compact) return `<section class="card recovery rcompact"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span>${info}</div>
-    <div class="rbody">
-      <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
-      <ul class="rlist">${list}<li class="rmore" hidden><button class="textbtn sm" data-act="open" data-sheet="hub:muscles:bodymap"></button></li></ul>
-    </div>
-    ${staleOne}</section>`;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
     <div class="rbody">
       <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
@@ -496,23 +487,31 @@ export function recoveryCard(opt = {}) {
     ${staleLine}
     <p class="muted small">${RINFO}</p></section>`;
 }
-// Home: every muscle group in a fixed grid (same place every time), coloured by how recovered it is.
-// Trained in the last 4 weeks: tap to mark still sore. Older or never: muted, tap for the body map.
-function recoveryGrid() {
+// Home: the body map (neck down) beside every muscle group. Recovering first (most time left), then
+// ready, then ones not trained in 4 weeks (greyed), then never trained. Tap a recent one to mark it still sore.
+function recoveryAll() {
   const by = new Map(recoveryData().map((r) => [r.c.key, r]));
   const recent = (r) => r && r.hours < C.NOT_TRAINED_H;
   const keys = MUSCLES.map(([k]) => k).filter((k) => k !== 'cardio');
   const rec = keys.map((k) => by.get(k)).filter(recent);
   const ready = rec.filter((r) => r.state !== 'recovering').length;
-  const chips = keys.map((k) => {
+  const ago = (h) => { const d = h / 24; return d < 60 ? `${Math.round(d / 7)} wk` : d < 365 ? `${Math.round(d / 30.4)} mo` : `${C.num(d / 365, 1)} yr`; };
+  const rank = { recovering: 0, rested: 1, well: 2 };
+  const leftOf = (r) => r.restedH - r.effHours;
+  const order = (k) => { const r = by.get(k); return recent(r) ? [0, rank[r.state], -leftOf(r)] : r ? [1, 0, r.hours] : [2, 0, MUSCLE[k].order]; };
+  const sorted = [...keys].sort((a, b) => { const x = order(a), y = order(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  const list = sorted.map((k) => {
     const r = by.get(k), name = esc(MUSCLE[k].label);
-    if (!recent(r)) return `<li class="stale"><button class="rchip" data-act="open" data-sheet="hub:muscles:bodymap" aria-label="${name}: not trained in 4 weeks"><i></i><span>${name}</span></button></li>`;
-    const left = Math.max(1, Math.ceil(r.restedH - r.effHours));
-    const right = r.state === 'recovering' ? `<b>${left}h</b>` : '';
-    return `<li class="${r.state}"><button class="rbtn rchip" data-act="soremenu" data-k="${k}" aria-label="${name}: ${r.state === 'recovering' ? `${left} hours left` : 'ready'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span>${name}${r.sore ? '<sup class="soremark">sore</sup>' : ''}</span>${right}</button></li>`;
+    if (!recent(r)) return `<li class="stale"><button class="rrow" data-act="open" data-sheet="hub:muscles:bodymap" aria-label="${name}: ${r ? `last trained ${ago(r.hours)} ago` : 'never trained'}"><i></i><span>${name}</span><em>${r ? ago(r.hours) : '—'}</em></button></li>`;
+    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b class="rready">Ready</b><em></em>`;
+    return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${k}" aria-label="${name}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span>${name}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? '<sup class="soremark">sore</sup>' : ''}</span>${right}</button></li>`;
   }).join('');
-  return `<section class="card recovery rcompact"><div class="rhead"><button class="rtitle" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted small">MUSCLE RECOVERY</span></button><span class="small">${rec.length ? `${ready} of ${rec.length} ready` : 'none in 4 weeks'}</span><button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button></div>
-    <ul class="rlist rgrid">${chips}</ul></section>`;
+  const fill = (k) => recoveryFill(by.get(k));
+  return `<section class="card recovery rall"><div class="rhead"><button class="rtitle" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted small">MUSCLE RECOVERY</span></button><span class="small">${rec.length ? `${ready} of ${rec.length} ready` : 'none in 4 weeks'}</span><button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button></div>
+    <div class="rbody">
+      <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front', crop: true })}${bodyFigure('back', fill, { label: 'Recovery, back', crop: true })}</div>
+      <ul class="rlist">${list}</ul>
+    </div></section>`;
 }
 // ---------- plates to load for each set, and what changes from the set before ----------
 // For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is

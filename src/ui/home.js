@@ -8,7 +8,6 @@ import { upNextCard, recoveryCard } from './log.js';
 import { clubData } from './sheets-insights.js';
 
 export function viewHome() {
-  requestAnimationFrame(fitHome);
   const d = new Date();
   const hello = d.getHours() < 12 ? 'Morning' : d.getHours() < 18 ? 'Afternoon' : 'Evening';
   const todaySets = setsOn(today());
@@ -31,31 +30,9 @@ export function viewHome() {
       ${total ? tile('data-act="open" data-sheet="hub:strength:club"', `${goal} lb club`, tot, `/ ${goal}`, `<div class="clbar"><i style="width:${clubPct}%"></i></div>`) : tile('data-act="open" data-sheet="hub:strength:club"', 'Club', '—', 'S·B·D')}
     </div>`;
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
-    <div class="scroll home homefit">
-      ${live ? `<button class="card livecard" data-act="tab" data-tab="log"><span class="muted small">WORKOUT IN PROGRESS</span><b>${done} of ${todaySets.length} sets</b><span>Continue →</span></button>` : upNextCard({ max: 4 }) || `<section class="card upnext"><span class="muted small">NO PROGRAM RUNNING</span><h3>Free training</h3><button class="primary wide" data-act="tab" data-tab="log">Start a workout</button></section>`}
+    <div class="scroll home">
+      ${live ? `<button class="card livecard" data-act="tab" data-tab="log"><span class="muted small">WORKOUT IN PROGRESS</span><b>${done} of ${todaySets.length} sets</b><span>Continue →</span></button>` : upNextCard({ max: 5 }) || `<section class="card upnext"><span class="muted small">NO PROGRAM RUNNING</span><h3>Free training</h3><button class="primary wide" data-act="tab" data-tab="log">Start a workout</button></section>`}
       ${stats}
       ${recoveryCard({ compact: true })}
     </div>`;
 }
-// Home fits one screen: on a short screen the next workout lists fewer exercises (down to none), then the
-// recovery grid fills what's left.
-export function fitHome() {
-  const box = document.querySelector('#main .homefit');
-  if (!box) return;
-  box.classList.remove('over');
-  // stop above the tab bar, or the rest timer's bar when it's showing over the page
-  box.style.paddingBottom = '';
-  const tops = ['nav', 'timerbar'].map((id) => document.getElementById(id)).filter((el) => el && !el.hidden && el.getBoundingClientRect().height > 0).map((el) => el.getBoundingClientRect().top).filter((t) => t > 0);
-  const under = tops.length ? box.getBoundingClientRect().bottom - Math.min(...tops) : 0;
-  if (under > 0) box.style.paddingBottom = `${under + 8}px`;
-  const tooTall = () => box.scrollHeight > box.clientHeight + 1;
-  const ul = box.querySelector('.upnext .unlist');
-  if (ul) {
-    const its = [...ul.querySelectorAll('li:not(.unmore)')], more = ul.querySelector('.unmore'), n = Number(ul.dataset.n) || its.length;
-    its.forEach((li) => { li.hidden = false; });
-    more.hidden = n <= its.length; more.textContent = `+${n - its.length} more`;
-    for (let k = its.length - 1; k >= 0 && tooTall(); k--) { its[k].hidden = true; more.hidden = false; more.textContent = `+${n - k} more`; }
-  }
-  box.classList.toggle('over', tooTall());
-}
-addEventListener('resize', () => fitHome());

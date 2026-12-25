@@ -7,11 +7,13 @@ import BODY from '../data/body.json';
 import { esc } from './core.js';
 
 const VIEW = { front: '40 88 648 1262', back: '764 88 648 1262' };
+// neck down: the head has no muscle to show, so cropping it saves the space
+const CROP = { front: '40 206 648 1142', back: '764 206 648 1142' };
 const SIDE_DELT = { front: [[0, 229], [500, 9999]], back: [[0, 941], [1226, 9999]] }; // outer strips, x ranges
 let uid = 0;
 
 // fill(key) -> CSS colour, or null to leave the muscle unshaded. act: data-act for tapping a muscle.
-export function bodyFigure(side, fill, { act = '', label = '' } = {}) {
+export function bodyFigure(side, fill, { act = '', label = '', crop = false } = {}) {
   const id = `bd${++uid}`;
   const base = 'var(--bg3)';
   const tag = (k) => (act && k ? ` class="bm" data-act="${act}" data-k="${esc(k)}"` : '');
@@ -24,7 +26,7 @@ export function bodyFigure(side, fill, { act = '', label = '' } = {}) {
     }
     return `<path${tag(k)} d="${d}" fill="${k ? fill(k) || base : 'var(--bodybase)'}"/>`;
   }).join('');
-  return `<svg class="bodyfig" viewBox="${VIEW[side]}" role="img" aria-label="${esc(label || side)}"><defs>${clips}</defs>
+  return `<svg class="bodyfig" viewBox="${crop ? CROP[side] : VIEW[side]}" role="img" aria-label="${esc(label || side)}"><defs>${clips}</defs>
     <g stroke="var(--bodyline)" stroke-width="5" stroke-linejoin="round">${parts}</g></svg>`;
 }
 

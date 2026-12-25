@@ -96,10 +96,10 @@ async def run():
         await pg.click('[data-act=back]'); await T()
         await pg.click('[data-tab=home]'); await T()
         rtxt = await pg.inner_text('.recovery') if await pg.locator('.recovery').count() else ''
-        rn = [await pg.locator('.recovery .rgrid li').count(), await pg.locator('.recovery .rgrid li.stale').count()]
+        rn = [await pg.locator('.recovery .rlist li').count(), await pg.locator('.recovery .rlist li.stale').count(), await pg.locator('.recovery .rfigs .bodyfig').count()]
         await pg.click('[data-tab=log]'); await T()
         check('Workout tab before starting has no duplicate recovery card', await pg.locator('#main .recovery').count() == 0, '')
-        check('Home recovery shows every muscle group, old ones greyed', rn[0] == 20 and rn[1] >= 1, str(rn))
+        check('Home recovery: body map plus every muscle group listed, old ones greyed', rn[0] == 20 and rn[1] >= 1 and rn[2] == 2, str(rn))
         await pg.click('[data-act=startday]'); await T(800)
         if await pg.locator('#layer [data-nm]').count():
             await pg.click('[data-act=needmaxskip]'); await T(800)
@@ -361,8 +361,7 @@ async def run():
         # Home tab, then clear today's workout from the day menu
         await pg.click('[data-tab=home]'); await T(400)
         check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')
-        hsz = await pg.evaluate("(() => { const e = document.querySelector('#main .homefit'); return [e.scrollHeight, e.clientHeight]; })()")
-        check('Home fits one screen (next/live, week tiles, recovery)', hsz[0] <= hsz[1] + 1 and await pg.locator('#main .hstats .htile').count() == 3, str(hsz))
+        check('Home has the week / streak / club tiles', await pg.locator('#main .hstats .htile').count() == 3, '')
         if await pg.locator('.recovery .rlist .rbtn').count():
             await pg.locator('.recovery .rlist .rbtn').first.click(); await T(300)
             await pg.click('.asheet [data-k=add]'); await T(400)
