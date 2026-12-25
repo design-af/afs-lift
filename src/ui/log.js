@@ -499,6 +499,7 @@ function newDayView() {
   const tiles = [
     tile('add', 'plus', plan ? 'Empty' : 'Empty workout'),
     plan ? tile('moveplan', 'cal', 'Move') : '',
+    tile('progday', 'programs', plan ? 'Program day' : 'A program day'),
     tile('copyfrom', 'copy', plan ? 'Copy' : 'Copy a workout'),
     ui.date >= today() ? tile('restday', 'moon', 'Rest day', 'data-on="1"') : '',
     S.data.programs.length && !p ? tile('tab', 'programs', 'Start a program', 'data-tab="programs"') : '',

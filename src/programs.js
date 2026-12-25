@@ -130,8 +130,10 @@ export function warmFloor(e) {
 }
 
 // Puts a program day into the log as planned sets. Returns the sets (existing ones if already started).
-export async function startSession(p, wk, dy, date) {
-  const existing = runSets(p).filter((s) => s.wk === wk && s.dy === dy);
+// opts.copy: put the day's exercises and targets in as plain sets, not counted toward the program
+// (for a program that isn't running, or a day of it you've already done).
+export async function startSession(p, wk, dy, date, opts = {}) {
+  const existing = opts.copy ? [] : runSets(p).filter((s) => s.wk === wk && s.dy === dy);
   if (existing.length) return existing;
   const day = p.days[dy];
   const base = Date.now();
@@ -139,8 +141,8 @@ export async function startSession(p, wk, dy, date) {
   const groups = {};
   itemsFor(p, dy, wk).forEach((item0, ii) => {
     const item = itemAt(item0, wk);
-    const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
-    const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
+    const exId = (p.run?.swaps || {})[item.id] || item.exerciseId;
+    const tag = opts.copy ? {} : { prog: p.id, run: p.run.id, wk, dy, item: item.id };
     let k = 0;
     const plans = plannedBlocks(p, item0, wk);
     const working = plans.find((x) => x.kg > 0)?.kg || 0; // the first group (working / top set), not a later back-off
@@ -150,7 +152,7 @@ export async function startSession(p, wk, dy, date) {
     }
     plans.forEach((pl, bi) => {
       for (let i = 0; i < (pl.block.sets || 1); i++) {
-        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: pl.block.id, ...tag });
+        out.push({ id: S.uid() + ii + '_' + bi + '_' + i, date, exerciseId: exId, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, rpeTarget: rpeForSet(pl.block, i), amrap: pl.block.amrap || undefined, kind: pl.block.kind || undefined, block: opts.copy ? undefined : pl.block.id, ...tag });
       }
     });
     const g = (item.group || '').trim().toUpperCase();

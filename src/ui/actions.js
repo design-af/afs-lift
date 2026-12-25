@@ -863,6 +863,7 @@ A.newdaymenu = async () => {
   const k = await actionSheet(ui.date === today() ? 'Today' : shortDate(ui.date), [
     { k: 'note', label: S.get('notes', ui.date) ? 'Edit day note' : 'Add a day note', icon: 'note' },
     { k: 'add', label: 'Start an empty workout', icon: 'plus' },
+    { k: 'progday', label: 'Add a program day', icon: 'programs' },
     { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
     { k: 'rest', label: rest ? 'Not a rest day' : 'Make this a rest day', icon: 'moon' },
     { k: 'cal', label: 'Open the calendar', icon: 'cal' },
@@ -871,6 +872,7 @@ A.newdaymenu = async () => {
   if (k === 'note') A.note();
   if (k === 'add') A.add();
   if (k === 'copyfrom') A.copyfrom();
+  if (k === 'progday') A.progday();
   if (k === 'rest') A.restday({ on: rest ? '' : '1' });
   if (k === 'cal') A.opencal();
   if (k === 'report') push({ type: 'report' });

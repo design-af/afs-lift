@@ -398,12 +398,14 @@ A.wdaymenu = async () => {
     { k: 'move', label: 'Move this workout to another day', icon: 'cal' },
     { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
     { k: 'progtag', label: setsOn(ui.date).some((s) => s.prog) ? 'Change program day' : 'Tag as a program day', icon: 'programs' },
+    { k: 'progday', label: 'Add a program day', icon: 'programs' },
     ...(!setsOn(ui.date).some(C.isDone) ? [{ k: 'rest', label: 'Make this a rest day', icon: 'moon' }] : []),
     { k: 'discard', label: groups.size ? 'Clear unlogged sets' : 'Nothing to clear', icon: 'trash', danger: true },
     { k: 'clearday', label: 'Clear this whole day', icon: 'trash', danger: true },
   ]);
   if (k === 'time') return A.wtime();
   if (k === 'rest') return A.restday({ on: '1' });
+  if (k === 'progday') return A.progday();
   if (k === 'reorder') return A.wreorder();
   if (k === 'clearday') return clearDay(ui.date);
   if (k === 'copy' || k === 'move') return A.copyout({ m: k });

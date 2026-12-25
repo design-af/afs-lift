@@ -104,6 +104,62 @@ A.mpdo = async () => {
   ui.date = st.to;
   render();
 };
+// ---------- put a program's day on this day: { type: 'progday', date, prog, wk } ----------
+// The running program's days count toward it (if not done yet); any other day comes in as a plain copy.
+export function sheetProgDay(st) {
+  const progs = [...S.data.programs].sort((a, b) => (b === P.active()) - (a === P.active()));
+  if (!progs.length) return `${sheetHead('Add a program day')}<p class="pad muted">You have no programs yet. Add or import one on the Programs tab.</p>`;
+  if (!st.prog || !S.get('programs', st.prog)) st.prog = progs[0].id;
+  const p = S.get('programs', st.prog);
+  const running = !!(p.run && !p.run.ended);
+  const pst = running ? P.status(p) : null;
+  const weeks = p.weeks > 0 ? p.weeks : Math.max(pst?.week || 1, 1) + 1;
+  st.wk ??= pst?.next?.wk || 1;
+  st.wk = Math.min(Math.max(1, st.wk), weeks);
+  const m = running ? P.sessions(p) : new Map();
+  const days = p.days.map((d, di) => {
+    const g = m.get(P.key(st.wk, di));
+    const isNext = pst?.next && pst.next.wk === st.wk && pst.next.dy === di;
+    const badge = !running ? '' : P.sessionDone(g) ? `done ${esc(shortDate(g.date))}` : g ? `set up ${esc(shortDate(g.date))}` : isNext ? 'next' : '';
+    const items = P.itemsFor(p, di, st.wk);
+    const names = items.map((it) => ex(P.itemAt(it, st.wk).exerciseId)?.name || '?');
+    return `<button class="card pdrow" data-act="pdpick" data-dy="${di}"><span class="pdhead"><b>${esc(d.name)}</b>${badge ? `<em class="${isNext ? 'next' : ''}">${badge}</em>` : ''}</span>
+      <span class="muted small">${items.length} exercise${items.length === 1 ? '' : 's'} · ${esc(names.slice(0, 4).join(', '))}${names.length > 4 ? '…' : ''}</span></button>`;
+  }).join('');
+  return `${sheetHead('Add a program day')}
+    <div class="scroll form">
+      <p class="muted small">Onto <b>${esc(shortDate(st.date))}</b>${setsOn(st.date).length ? `, alongside the ${setsOn(st.date).length} sets there` : ''}.</p>
+      <div class="chips">${progs.map((x) => `<button class="chip ${x.id === p.id ? 'on' : ''}" data-act="pdprog" data-id="${x.id}">${esc(x.name)}${x === P.active() ? ' · running' : ''}</button>`).join('')}</div>
+      <div class="pdweek"><button class="icon" data-act="pdwk" data-d="-1" ${st.wk <= 1 ? 'disabled' : ''} aria-label="Previous week">‹</button><b>Week ${st.wk}${p.weeks ? ` of ${p.weeks}` : ''}</b><button class="icon" data-act="pdwk" data-d="1" ${st.wk >= weeks ? 'disabled' : ''} aria-label="Next week">›</button></div>
+      ${days}
+      <p class="muted small">${running ? 'Days of the running program count toward it. A day you’ve already done comes in as a copy.' : 'This program isn’t running, so the day comes in as plain sets with its targets, not counted toward it.'}</p>
+    </div>`;
+}
+A.progday = (d) => push({ type: 'progday', date: d?.date || ui.date });
+A.pdprog = (d) => { const st = top(); st.prog = d.id; st.wk = undefined; renderLayer(); };
+A.pdwk = (d) => { const st = top(); st.wk += Number(d.d); renderLayer(); };
+A.pdpick = async (d) => {
+  const st = top();
+  const p = S.get('programs', st.prog);
+  const wk = st.wk, dy = Number(d.dy);
+  const running = !!(p.run && !p.run.ended);
+  const g = running ? P.sessions(p).get(P.key(wk, dy)) : null;
+  let copy = !running;
+  if (running && g) {
+    if (!(await confirmBox(`${esc(p.days[dy].name)} (week ${wk}) is already ${P.sessionDone(g) ? 'done' : 'set up'} on ${esc(shortDate(g.date))}. Add a copy here that doesn't count toward the program?`, 'Add a copy'))) return;
+    copy = true;
+  }
+  if (running && !copy) {
+    const skipped = (p.run.skipped || []).filter((x) => x !== P.key(wk, dy));
+    if (skipped.length !== (p.run.skipped || []).length) await S.put('programs', { ...p, run: { ...p.run, skipped } });
+  }
+  await P.startSession(S.get('programs', p.id), wk, dy, st.date, { copy });
+  ui.stack.length = 0;
+  ui.tab = 'log';
+  ui.date = st.date;
+  render();
+  toast(`${p.days[dy].name} (week ${wk}) added${copy ? ' as a copy' : ''} · tap a set when it's done`);
+};
 A.copyout = (d) => push({ type: 'copy', mode: d.m, from: ui.date, to: d.m === 'move' ? '' : today() === ui.date ? '' : today() });
 
 // ---------- tag one day to a program day: { type: 'progtag', date, prog, wk, dy } ----------

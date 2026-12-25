@@ -1354,3 +1354,15 @@ details.moresteps[open] > summary { display: none; }
 .rackrow .icon.sm { width: 30px; height: 30px; }
 .rackrow .icon.sm svg { width: 14px; height: 14px; }
 .rack .linkbtn { align-self: flex-start; }
+/* add a program day */
+.pdweek { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
+.pdweek b { font-size: 16px; }
+.pdrow { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; text-align: left; margin: 0; color: var(--fg); }
+.pdrow + .pdrow { margin-top: 8px; }
+.pdhead { display: flex; justify-content: space-between; width: 100%; align-items: baseline; gap: 8px; }
+.pdhead em { font-style: normal; font-size: 12px; color: var(--mute); }
+.pdhead em.next { color: var(--accent); font-weight: 700; }
+.hasplan .ntiles.n5 { gap: 6px; }
+.hasplan .ntiles.n5 .ntile { flex-direction: column; min-height: 54px; gap: 3px; padding: 6px 2px; }
+.hasplan .ntiles.n5 .ntile b { font-size: .7rem; white-space: nowrap; }
+.hasplan .ntiles.n5 .ntile svg { width: 17px; height: 17px; }
