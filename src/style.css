@@ -1459,10 +1459,39 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 #main .progfit { padding-bottom: 0; }
 #main .progfit.over { padding-bottom: calc(96px + var(--safe-b, 0px)); }
 .pgc.sel { box-shadow: 0 0 0 2px var(--fg); background-color: color-mix(in srgb, var(--fg) 14%, var(--bg3)); position: relative; z-index: 1; }
-.posel { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
-.poselhead { display: flex; align-items: center; gap: 6px; }
-.poselhead > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.poselhead b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.poselhead > div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.poselhead > button { flex: none; min-height: 36px; padding: 0 12px; font-size: 14px; }
-.poselex { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.posel { border-color: color-mix(in srgb, var(--fg) 45%, var(--bg2)); }
+.posel .ponext .btns { gap: 6px; }
+.posel .posx { width: 42px; min-height: 42px; padding: 0; }
+@media (max-width: 380px) { .posel .ponext .btns button { padding: 0 9px; } .posel .posx { width: 36px; } }
+/* Home on one screen */
+#main .homefit { gap: 10px; overflow-y: auto; padding-bottom: 8px; }
+#main .homefit.over .rcompact { flex: none; }
+.homefit > * { flex-shrink: 0; }
+.homefit .upnext { padding: 12px 14px; }
+.homefit .upnext h3 { font-size: 28px; }
+.homefit .unlist { margin: 6px 0 8px; }
+.homefit .unlist li { padding: 4px 0; font-size: 13px; }
+.homefit .upnext .btns { margin-top: 0; }
+.homefit .upnext .btns button { min-height: 42px; }
+.homefit .livecard b { font-size: 30px; }
+.hstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.htile { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 8px 10px; border-radius: 14px; background: var(--bg2); border: 0; color: inherit; min-width: 0; }
+.htile > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.htile > span:first-child { text-transform: uppercase; font-size: 10.5px; letter-spacing: .03em; }
+.htile b { font: 800 26px/1 var(--display); font-variant-numeric: tabular-nums; }
+.htile .clbar { width: 100%; margin-top: 4px; }
+.rcompact { flex: 1 1 auto !important; min-height: 150px; display: flex; flex-direction: column; padding: 10px 12px; }
+.rcompact .rhead { margin-bottom: 6px; gap: 8px; align-items: center; }
+.rcompact .rhead > span:first-child { flex: 1; }
+.rcompact .rinfo { width: 28px; height: 28px; min-height: 28px; flex: none; }
+.rcompact .rinfo svg { width: 16px; height: 16px; }
+.rcompact .rbody { flex: 1 1 auto; min-height: 0; grid-template-columns: auto 1fr; gap: 12px; align-items: stretch; }
+.rcompact .rfigs { height: 100%; min-height: 0; flex-direction: row; gap: 4px; }
+.rcompact .rfigs .bodyfig { height: 100%; width: auto; max-width: 92px; }
+.rcompact .rlist { min-height: 0; overflow: hidden; }
+.rcompact .rlist .rbtn { min-height: 28px; }
+.rcompact .rmore { border-bottom: 0; }
+.rcompact .rmore .textbtn { padding: 4px 0; min-height: 28px; }
+.rstale1 { display: block; width: 100%; margin-top: 6px; padding: 0; background: none; border: 0; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 24px; }
+.homefit .upnext .btns button { white-space: nowrap; }
+.rcompact:not(:has(.rbody)) { min-height: 0; flex: none !important; }

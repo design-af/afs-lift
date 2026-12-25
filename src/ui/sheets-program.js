@@ -59,6 +59,8 @@ export function progOverview(p, running) {
   if (running && st.finished) {
     head = `<section class="card pohero"><span class="muted small">COMPLETE · ${st.done} workouts${st.skipped ? `, ${st.skipped} skipped` : ''}</span>
       <div class="btns"><button class="primary" data-act="endprog" data-id="${p.id}">Finish program</button><button data-act="progtab" data-t="stats">See what moved</button></div></section>`;
+  } else if (running && top()?.type === 'program' && top().sel) {
+    head = selPanel(p, st, top().sel);
   } else if (running) {
     const day = p.days[st.next.dy];
     const ph = P.phaseFor(p, st.next.wk);
@@ -74,23 +76,28 @@ export function progOverview(p, running) {
   }
   const ps = top()?.type === 'program' ? top() : {};
   return `${head}${progGrid(p, running, st, ps.sel)}
-    ${running && ps.sel ? selPanel(p, st, ps.sel) : `<p class="muted small pometa">${running ? `${esc(meta)} · ` : ''}Tap a day's name for its exercises${running ? ', a square to see that day' : ''}.</p>`}`;
+    <p class="muted small pometa">${running ? `${esc(meta)} · ` : ''}Tap a day's name for its exercises${running ? ', a square to see that day' : ''}.</p>`;
 }
 // What the selected square is, and what you can do with it — so you see your pick before anything opens.
+// It takes the place of the "Next" card, same size, so the grid doesn't move.
 function selPanel(p, st, sel) {
   const { wk, dy } = sel;
   const d = p.days[dy];
   const g = P.sessions(p).get(P.key(wk, dy));
   const isNext = st.next && st.next.wk === wk && st.next.dy === dy;
   const skipped = (p.run.skipped || []).includes(P.key(wk, dy));
-  const items = P.itemsFor(p, dy, wk);
-  const names = items.map((it) => ex(P.itemAt(it, wk).exerciseId)?.name || '?');
+  const ph = P.phaseFor(p, wk);
+  const n = P.itemsFor(p, dy, wk).length;
   const state = P.sessionDone(g) ? `done ${esc(shortDate(g.date))}` : g ? `set up ${esc(shortDate(g.date))}` : isNext ? 'next up' : skipped ? 'skipped' : 'not done yet';
-  const act = P.sessionDone(g) || g ? `<button class="primary" data-act="gotodate" data-date="${g.date}">Open ${esc(shortDate(g.date))}</button>`
-    : isNext ? `<button class="primary" data-act="startday" data-id="${p.id}">Start</button>`
+  const act = P.sessionDone(g) || g ? `<button class="primary" data-act="gotodate" data-date="${g.date}">Open</button>`
+    : isNext ? `<button class="primary" data-act="startday" data-id="${p.id}">${st.next.pending ? 'Continue' : 'Start'}</button>`
     : `<button class="primary" data-act="startslot" data-id="${p.id}" data-wk="${wk}" data-dy="${dy}">Log it…</button>`;
-  return `<section class="card posel"><div class="poselhead"><div><b>${esc(d.name)} · week ${wk}</b><span class="muted small">${state}${p.weekLabels?.[wk] ? ` · ${esc(p.weekLabels[wk])}` : ''}</span></div>${act}<button data-act="pdayview" data-id="${p.id}" data-dy="${dy}" data-wk="${wk}">Exercises</button></div>
-    <p class="muted small poselex">${items.length} ex · ${esc(names.join(', '))}</p></section>`;
+  return `<section class="card pohero posel">
+      <div class="pohead"><span class="muted small">WEEK ${wk}${p.weeks ? ` OF ${p.weeks}` : ''}${ph ? ` · ${esc(ph.name).toUpperCase()}` : ''}${p.weekLabels?.[wk] ? ` · ${esc(p.weekLabels[wk]).toUpperCase()}` : ''}</span><span class="small">${state} · ${n} ex</span></div>
+      ${progBar(st)}
+      <div class="ponext"><h3>${esc(d.name)}${(p.deloadWeeks || []).includes(wk) ? ' <span class="progtag">deload</span>' : ''}</h3>
+        <div class="btns">${act}<button data-act="pdayview" data-id="${p.id}" data-dy="${dy}" data-wk="${wk}">Exercises</button><button class="icon posx" data-act="pgsel" data-wk="${wk}" data-dy="${dy}" aria-label="Back to next up">${icon('x')}</button></div></div>
+    </section>`;
 }
 // tap a square to select it (again to unselect)
 A.pgsel = (d) => { const st = top(); const wk = Number(d.wk), dy = Number(d.dy); st.sel = st.sel && st.sel.wk === wk && st.sel.dy === dy ? null : { wk, dy }; renderLayer(); };

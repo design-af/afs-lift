@@ -360,6 +360,8 @@ async def run():
         # Home tab, then clear today's workout from the day menu
         await pg.click('[data-tab=home]'); await T(400)
         check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')
+        hsz = await pg.evaluate("(() => { const e = document.querySelector('#main .homefit'); return [e.scrollHeight, e.clientHeight]; })()")
+        check('Home fits one screen (next/live, week tiles, recovery)', hsz[0] <= hsz[1] + 1 and await pg.locator('#main .hstats .htile').count() == 3, str(hsz))
         if await pg.locator('.recovery .rlist .rbtn').count():
             await pg.locator('.recovery .rlist .rbtn').first.click(); await T(300)
             await pg.click('.asheet [data-k=add]'); await T(400)
@@ -707,7 +709,7 @@ async def run():
         check("a day's name opens its exercises", await pg2.locator('#layer .pitem').count() >= 1, '')
         await pg2.click('#layer.open [data-act=back]'); await T2(300)
         await pg2.locator('#layer .pgc[data-act=pgsel]:not(.done):not(.next):not(.setup)').last.click(); await T2(300)
-        check('tapping a square selects it and shows the pick first', await pg2.locator('#layer .pgc.sel').count() == 1 and await pg2.locator('#layer .posel').count() == 1 and await pg2.locator('.asrow').count() == 0 and 'week' in (await pg2.inner_text('#layer .posel')).lower(), '')
+        check('tapping a square selects it and shows the pick first', await pg2.locator('#layer .pgc.sel').count() == 1 and await pg2.locator('#layer .posel').count() == 1 and await pg2.locator('.asrow').count() == 0 and 'week' in (await pg2.inner_text('#layer .posel')).lower() and await pg2.locator('#layer .pometa').count() == 1, '')
         sz = await pg2.evaluate("(() => { const e = document.querySelector('#layer .scroll'); return [e.scrollHeight, e.clientHeight]; })()")
         check('overview still fits with a square selected', sz[0] <= sz[1] + 1, str(sz))
         n_slots = await pg2.locator('#layer .posel [data-act=startslot]').count()

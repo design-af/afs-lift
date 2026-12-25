@@ -12,7 +12,7 @@ import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
-import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus } from './core.js';
+import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
 import { PLATE_KINDS, invLimits, loPlates, loadingFor, unitOf } from '../loading.js';
@@ -454,7 +454,10 @@ A.soremenu = async (d) => {
   render();
 };
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
-export function recoveryCard() {
+A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">${RINFO}</p><div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
+const RKEY = `<div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>`;
+const RINFO = "Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.";
+export function recoveryCard(opt = {}) {
   const all = recoveryData();
   const rows = all.filter((r) => r.hours < C.NOT_TRAINED_H);
   const stale = all.filter((r) => r.hours >= C.NOT_TRAINED_H);
@@ -463,7 +466,10 @@ export function recoveryCard() {
   const staleSorted = stale.sort((a, b) => a.hours - b.hours);
   const staleItem = (r) => `<span style="color:${r.c.color}">${esc(r.c.name)}</span> <span class="muted">${ago(r.hours)}</span>`;
   const staleLine = stale.length ? `<p class="small rstale"><span class="muted">Not trained lately:</span> ${staleSorted.slice(0, ui.staleAll ? 99 : 4).map(staleItem).join(' · ')}${stale.length > 4 ? ` <button class="textbtn sm" data-act="staleall">${ui.staleAll ? 'less' : `+${stale.length - 4} more`}</button>` : ''}</p>` : '';
-  if (!rows.length) return stale.length ? `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span></div><p class="muted small">Nothing trained in the last 4 weeks.</p>${staleLine}</section>` : '';
+  // Home: one line, the rest of them on the body map
+  const staleOne = stale.length ? `<button class="small rstale rstale1" data-act="open" data-sheet="hub:muscles:bodymap"><span class="muted">Not trained lately:</span> ${staleSorted.map(staleItem).join(' · ')}</button>` : '';
+  const info = opt.compact ? `<button class="icon rinfo" data-act="recinfo" aria-label="How recovery works">${icon('info')}</button>` : '';
+  if (!rows.length) return stale.length ? `<section class="card recovery${opt.compact ? ' rcompact' : ''}"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span>${info}</div><p class="muted small">Nothing trained in the last 4 weeks.</p>${opt.compact ? staleOne : staleLine}</section>` : '';
   const byKey = new Map(rows.map((r) => [r.c.key, r]));
   const fill = (k) => recoveryFill(byKey.get(k));
   const rank = { recovering: 0, rested: 1, well: 2 };
@@ -474,14 +480,20 @@ export function recoveryCard() {
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${r.c.key}" aria-label="${esc(r.c.name)}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? `<sup class="soremark">sore</sup>` : ''}</span>${right}</button></li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
+  if (opt.compact) return `<section class="card recovery rcompact"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span>${info}</div>
+    <div class="rbody">
+      <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
+      <ul class="rlist">${list}<li class="rmore" hidden><button class="textbtn sm" data-act="open" data-sheet="hub:muscles:bodymap"></button></li></ul>
+    </div>
+    ${staleOne}</section>`;
   return `<section class="card recovery"><div class="rhead"><span class="muted small">MUSCLE RECOVERY</span><span class="small">${ready} of ${rows.length} ready</span></div>
     <div class="rbody">
       <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front' })}${bodyFigure('back', fill, { label: 'Recovery, back' })}</div>
       <ul class="rlist">${list}</ul>
     </div>
-    <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
+    ${RKEY}
     ${staleLine}
-    <p class="muted small">Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+    <p class="muted small">${RINFO}</p></section>`;
 }
 // ---------- plates to load for each set, and what changes from the set before ----------
 // For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is
@@ -633,7 +645,7 @@ function carryCard() {
   }).join('');
   return `<section class="card carry"><span class="muted small">SKIPPED LAST TIME</span>${rows}</section>`;
 }
-export function upNextCard() {
+export function upNextCard(opt = {}) {
   const p = P.active();
   if (!p) return '';
   const st = P.status(p);
@@ -644,14 +656,15 @@ export function upNextCard() {
   const deload = (p.deloadWeeks || []).includes(n.wk);
   const dayItems = P.itemsFor(p, n.dy, n.wk);
   const forDate = n.pending?.date || (ui.tab === 'home' ? today() : ui.date); // flags for the day it'll be done on
-  const items = dayItems.slice(0, 6).map((it) => {
+  const cap = opt.max || 6;
+  const items = dayItems.slice(0, cap).map((it) => {
     const e = ex(P.itemAt(it, n.wk).exerciseId);
     return `<li><span>${esc(e?.name || '?')}${soreTag(e, forDate)}</span><span class="muted">${itemTargetLine(p, it, n.wk)}</span></li>`;
   }).join('');
   return `<section class="card upnext">
     <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small">UP NEXT · ${esc(p.name).toUpperCase()}</span>
       <h3>${esc(day.name)}</h3><span class="muted small">Week ${n.wk}${p.weeks ? ` of ${p.weeks}` : ''}${p.weekLabels?.[n.wk] ? ` · ${esc(p.weekLabels[n.wk])}` : ''}${deload ? ' · deload week' : ''}${n.pending ? ` · started ${shortDate(n.pending.date)}` : ''}</span></div>
-    <ul class="unlist">${items}${dayItems.length > 6 ? `<li class="muted">+${dayItems.length - 6} more</li>` : ''}</ul>
+    <ul class="unlist" data-n="${dayItems.length}">${items}<li class="muted unmore" ${dayItems.length > cap ? '' : 'hidden'}>+${dayItems.length - cap} more</li></ul>
     <div class="btns"><button class="primary" data-act="startday" data-id="${p.id}">${n.pending ? 'Continue' : 'Start workout'}</button><button data-act="skipday" data-id="${p.id}">Skip</button></div>
   </section>`;
 }
