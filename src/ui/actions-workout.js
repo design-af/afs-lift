@@ -53,7 +53,7 @@ A.wcheck = async (d) => {
   // rest, or the next exercise of a superset
   const grp = P.supersetOf(s.date, s.exerciseId);
   labelRest(s.date, s.exerciseId);
-  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  if (restsAfter(saved)) Timer.start(restFor(e, saved));
   anchorEx(s.exerciseId); // no jumping: the exercise stays put even when it rolls up
   render();
   await checkWorkoutDone(s.date);
@@ -96,6 +96,16 @@ function doOrder(date) {
 }
 // The set after one of afterEx's: the next one in the same exercise or superset, else the next exercise
 // with sets left (wrapping round to any skipped earlier). Without afterEx: after the last set logged.
+// Rest after this set? Not between the exercises of a superset round: only when the next set goes back to
+// an earlier exercise of the superset (a new round), leaves it, or nothing's left.
+export function restsAfter(set) {
+  if (set.kind === 'warm' || !S.settings.autoTimer) return false;
+  const grp = P.supersetOf(set.date, set.exerciseId);
+  if (!grp) return true;
+  const nx = nextSet(set.date, set.exerciseId);
+  if (!nx || !grp.includes(nx.exerciseId)) return true;
+  return grp.indexOf(nx.exerciseId) <= grp.indexOf(set.exerciseId);
+}
 export function nextSet(date, afterEx = null) {
   const units = doOrder(date);
   const open = (x) => !C.isDone(x) && !x.skipped;
@@ -169,7 +179,7 @@ export async function quickLog(id) {
   await ensureStarted(s.date);
   labelRest(s.date, s.exerciseId);
   const grp = P.supersetOf(s.date, s.exerciseId);
-  if (saved.kind !== 'warm' && S.settings.autoTimer && (!grp || grp[grp.length - 1] === s.exerciseId)) Timer.start(restFor(e, saved));
+  if (restsAfter(saved)) Timer.start(restFor(e, saved));
   render();
   await checkWorkoutDone(s.date);
 }
@@ -198,13 +208,13 @@ A.waddwarm = async (d, el, forceAsk) => {
   if (!n) {
     const k = await actionSheet(`Warm-ups to ${W(wkKg)} ${unit()}`, [1, 2, 3, 4].map((c) => ({
       k: String(c), icon: pc && pc.n === c ? 'check' : null,
-      label: `${c} set${c === 1 ? '' : 's'}: ${C.warmupFromTemplate(wkKg, P.warmupTemplate(c), bar, step).map((w) => `${W(w.kg)}×${w.reps}`).join(', ')}`,
+      label: `${c} set${c === 1 ? '' : 's'}: ${P.warmRamp(d.id, wkKg, P.warmupTemplate(c), step).map((w) => `${W(w.kg)}×${w.reps}`).join(', ')}`,
     })).concat([{ k: 'settings', label: 'Edit warm-up templates', icon: 'edit' }]));
     if (k === 'settings') return push({ type: 'settings', focus: 'warmups' });
     n = Number(k) || 0;
     if (!n) return;
   }
-  const ramp = C.warmupFromTemplate(wkKg, P.warmupTemplate(n), bar, step);
+  const ramp = P.warmRamp(d.id, wkKg, P.warmupTemplate(n), step);
   await S.delMany('sets', list.filter((s) => s.kind === 'warm' && !C.isDone(s)).map((s) => s.id));
   const t0 = Math.min(...list.map((s) => s.t || Date.now())) - ramp.length - 1;
   const tagged = list.find((s) => s.prog && s.item);

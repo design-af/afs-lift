@@ -205,6 +205,10 @@ async def run():
         await pg.click('#layer [data-act=plstep][data-v="1"]'); await T(200)
         check('+ past 25 steps by 5 (30)', await pg.input_value('#pl-t') == '30', await pg.input_value('#pl-t'))
         await pg.click('#layer [data-act=lokinds]'); await T(300)
+        await pg.click('#layer [data-act=lokind][data-v=bwplus]'); await T(300)
+        await pg.fill('#pl-t', '70'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
+        check('weighted bodyweight: plates on the belt', 'On the belt or vest: 45, 25' in await pg.inner_text('#pl-out'), await pg.inner_text('#pl-out'))
+        await pg.click('#layer [data-act=lokinds]'); await T(300)
         await pg.click('#layer [data-act=lokind][data-v=barbell]'); await T(300)
         await pg.click('#layer [data-act=setab][data-t=reps]'); await T(300)
         await pg.fill('#rc-w', '60'); await pg.dispatch_event('#rc-w', 'input'); await pg.fill('#rc-r', '10'); await pg.dispatch_event('#rc-r', 'input'); await T(300)
@@ -702,6 +706,38 @@ async def run():
         await pg2.locator('#layer .pdrow').first.click(); await T2(600)
         if await pg2.locator('.modal').count(): await pg2.click('.modal [data-m=ok]'); await T2(600)
         check('a program day fills the day', await pg2.locator('#main .wex, #main .fex').count() > n0, f'{n0} -> {await pg2.locator("#main .wex, #main .fex").count()}')
+        # superset: no rest between the two exercises of a round, rest after the round
+        await pg2.click('[data-tab=log]'); await T2(300)
+        if await pg2.locator('.wfocus').count(): await pg2.click('[data-act=wview]'); await T2(300)
+        async def stop_timer():
+            await pg2.click('[data-act=wtimer]'); await T2(250)
+            if await pg2.locator('.asrow[data-k=stop]').count(): await pg2.click('.asrow[data-k=stop]')
+            else: await pg2.mouse.click(5, 5)
+            await T2(250)
+        exs = [x for x in await pg2.locator('#main .wex').evaluate_all("els => els.filter(e => e.querySelector('[data-act=wcheck]') && !e.querySelector('[data-act=wcheck].on')).map(e => e.id.slice(3))")]
+        check('two untouched exercises to superset', len(exs) >= 2, str(exs))
+        if len(exs) >= 2:
+            a_id, b_id = exs[0], exs[1]
+            await pg2.locator(f'#wx-{a_id} [data-act=wmenu]').click(); await T2(250)
+            await pg2.click('.asrow[data-k=ss]'); await T2(400)
+            await pg2.locator(f'#layer [data-act=pick][data-id="{b_id}"]').first.click(); await T2(500)
+            await stop_timer()
+            pre = await pg2.locator('#timerbar:not([hidden])').count()
+            await pg2.locator(f'#wx-{a_id} [data-act=wcheck]:not(.on)').first.click(); await T2(400)
+            between = await pg2.locator('#timerbar:not([hidden])').count() - pre
+            between = await pg2.locator('#timerbar:not([hidden])').count()
+            await pg2.locator(f'#wx-{b_id} [data-act=wcheck]:not(.on)').first.click(); await T2(400)
+            after = await pg2.locator('#timerbar:not([hidden])').count()
+            dbg = await pg2.evaluate("document.getElementById('timerbar').innerText")
+            check('superset: no rest between exercises, rest after the round', between == 0 and after == 1, f'between {between}, after {after}, bar {dbg!r}, ids {a_id} {b_id}, toast {await pg2.inner_text("#toast")!r}')
+        # history filters on the exercise page
+        await pg2.locator('#main .wname').first.click(); await T2(400)
+        await pg2.click('#layer.open .tabs button:has-text("History")'); await T2(300)
+        await pg2.locator('#layer .hfilter input[data-f=reps]').fill('99'); await pg2.locator('#layer .hfilter input[data-f=reps]').dispatch_event('change'); await T2(300)
+        check('history filter: nothing at 99+ reps', 'Nothing matches' in await pg2.inner_text('#layer'), '')
+        await pg2.click('#layer [data-act=hfclear]'); await T2(300)
+        check('history filter clears', await pg2.locator('#layer .hist').count() >= 1, '')
+        await pg2.click('#layer.open [data-act=back]'); await T2(300)
         check('skip / carry / rest days without errors', not e2, '; '.join(e2))
 
         check('no page errors overall', not errs, '; '.join(errs))

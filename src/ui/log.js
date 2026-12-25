@@ -10,11 +10,12 @@ import { bodyFigure } from './body.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
 import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
-import { liveWorkout, liveWorkoutClear } from '../native.js';
+import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
+import { PLATE_KINDS, invLimits, loPlates, loadingFor, unitOf } from '../loading.js';
 import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
@@ -218,8 +219,9 @@ export function syncLiveWorkout(date, title, fin) {
   refreshNext(date); // the rest notification follows any change to the day (a warm-up added, a set moved)
   const all = setsOn(date);
   const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
-  if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();
   const r = workoutRec(date);
+  keepAwake(S.settings.keepAwake !== false && !fin?.end && !r.pausedAt && (isRunning(r) || ats.length > 0));
+  if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();
   // shown once the clock is running (from the start of the day), or once a set is logged
   if (r.pausedAt || !(isRunning(r) || ats.length)) return liveWorkoutClear();
   const start = (r.start || Math.min(...ats) - 120000) + (r.pausedMs || 0);
@@ -353,8 +355,10 @@ export function exerciseSection(exId, list, n, focus = null) {
           <span class="fl">${m.label}${m.pr ? '<i class="wpr"></i>' : ''}</span><span class="ft">${m.target || '—'}${m.tgtRpe ? ` <small>${m.tgtRpe}</small>` : ''}</span><span class="fr">${result(m)}</span><span class="fc">${m.done ? icon('check') : ''}</span></button>`;
       if (!isCur) return groupHead + row;
       const [inKg, inReps] = m.inputs.split(/\n\s*/);
+      const pstep = !m.done ? plateSteps(e, list)?.get(m.s.id) : null;
       return `${groupHead}<div class="fcard ${m.done ? 'done' : ''}">
           <div class="ftgt"><span class="fl">${m.label}</span><b class="${m.up ? 'up' : ''}">${m.target || '—'}</b><span class="fsub">${m.tgtRpe ? `${m.tgtRpe} · ` : ''}Last <b>${m.prev || '—'}</b></span><button class="icon fmenu" data-act="wsetmenu" data-id="${m.s.id}" aria-label="Set options">${icon('more')}</button></div>
+          ${pstep ? `<p class="fplates">Load <b>${esc(pstep.text)}</b>${pstep.diff ? ` · ${esc(pstep.diff)}` : ''}</p>` : ''}
           <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label><button class="flog ${m.done ? 'on' : 'primary'}" data-act="flog" data-id="${m.s.id}" aria-label="${m.done ? 'Undo set' : 'Log set'}" title="${m.done ? 'Undo set' : 'Log set'}">${icon(m.done ? 'undo' : 'check')}</button></div>
         </div>`;
     }).join('');
@@ -384,6 +388,14 @@ export function exerciseSection(exId, list, n, focus = null) {
     ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}" data-f="1">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${setupLine}
+    ${(() => {
+      const ps = open.length ? plateSteps(e, list) : null;
+      if (!ps || ps.size < 2) return '';
+      const steps = [...ps.values()].filter((x, i, a) => i === 0 || x.diff !== 'no change');
+      if (steps.length < 2) return '';
+      const lo = loadingFor(e.id);
+      return `<p class="plsteps"><em>${lo.kind === 'bwplus' ? 'Belt' : loPlates(lo).sides === 1 ? 'Loaded side' : 'Each side'}</em>${steps.map((x, i) => `<span><b>${esc(x.short)}</b>${i ? `<small>${esc(x.diff)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
+    })()}
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}
     <div class="wtable">
@@ -465,6 +477,34 @@ export function recoveryCard() {
     <div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>
     ${staleLine}
     <p class="muted small">Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.</p></section>`;
+}
+// ---------- plates to load for each set, and what changes from the set before ----------
+// For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is
+// just adding plates. Map of set id → { side, text, diff }.
+function plateSteps(e, list) {
+  const lo = e && loadingFor(e.id);
+  if (!lo || !(PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus')) return null;
+  const u = unitOf(e), L = loPlates(lo), plates = S.settings.plates[u] || [];
+  const opt = { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates, limits: invLimits(L, u) };
+  const where = lo.kind === 'bwplus' ? 'on the belt' : L.sides === 1 ? 'on the loaded side' : 'each side';
+  const fmt = (side) => (side.length ? side.map((p) => C.num(p, 2)).join(', ') : lo.kind === 'bwplus' ? 'nothing' : 'no plates');
+  const out = new Map();
+  let prev = null;
+  for (const s of [...list].sort(C.setOrder)) {
+    const kg = s.kg || s.tkg;
+    if (!(kg > 0)) continue;
+    const r = C.loadPlan(C.toUnit(kg, u), opt);
+    const side = !r || r.light ? [] : r.ok ? r.side : (r.under || r.over || r).side || [];
+    let diff = '';
+    if (prev) {
+      const left = [...prev], add = [];
+      for (const p of side) { const i = left.indexOf(p); if (i >= 0) left.splice(i, 1); else add.push(p); }
+      diff = left.length || add.length ? [left.length ? `strip ${fmt(left)}` : '', add.length ? `add ${fmt(add)}` : ''].filter(Boolean).join(', ') : 'no change';
+    }
+    out.set(s.id, { side, text: `${fmt(side)} ${where}`, short: side.length ? side.map((p) => C.num(p, 2)).join('·') : lo.kind === 'bwplus' ? '—' : 'bar', diff });
+    prev = side;
+  }
+  return out;
 }
 // ---------- a day with nothing on it yet: the plan, other ways to train, and the last workout ----------
 // One screen, no scrolling: the plan's exercises in two columns, a row of other ways to train, the last workout.

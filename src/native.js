@@ -94,6 +94,19 @@ export function onNotificationLog(fn) {
   Timers.addListener('logSet', drain).catch?.(() => {});
   drain();
 }
+// Keep the screen on during a workout: the window flag on the phone, a wake lock in a browser.
+let awake = null, awakeLock = null;
+export async function keepAwake(on) {
+  if (awake === on) return;
+  awake = on;
+  if (isNative) return Timers.keepScreenOn({ on }).catch(() => {});
+  try {
+    if (on && navigator.wakeLock) awakeLock = await navigator.wakeLock.request('screen');
+    else if (!on && awakeLock) { await awakeLock.release(); awakeLock = null; }
+  } catch { awakeLock = null; }
+}
+// a browser wake lock drops when the page is hidden; take it again when it's back
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!isNative && awake && document.visibilityState === 'visible') { awake = null; keepAwake(true); } });
 export function liveRestClear() { if (isNative) Timers.clearRest().catch(() => {}); }
 
 // ---------- Health Connect ----------

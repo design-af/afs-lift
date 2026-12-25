@@ -230,7 +230,16 @@ export function applyFilter(inp) {
     if (words.length && words.every((w) => (g.querySelector('h2')?.textContent || '').toLowerCase().includes(w))) g.querySelectorAll('[data-name]').forEach((r) => { r.hidden = false; });
   });
 }
+// Replacing the sheet blurs a focused field, which can fire its change handler, which redraws again in the
+// middle of this redraw; that nested redraw waits for this one to finish instead.
+let layerBusy = false, layerAgain = false;
 export function renderLayer() {
+  if (layerBusy) { layerAgain = true; return; }
+  layerBusy = true;
+  try { renderLayerNow(); } finally { layerBusy = false; }
+  if (layerAgain) { layerAgain = false; queueMicrotask(renderLayer); }
+}
+function renderLayerNow() {
   const layer = $('#layer');
   const st = top();
   if (!st) { layer.innerHTML = ''; layer.className = ''; layer._n = 0; layer._st = null; return; }

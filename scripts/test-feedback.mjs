@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as S from '../src/store.js';
 import * as P from '../src/programs.js';
 import * as F from '../src/feedback.js';
+import * as L from '../src/loading.js';
 
 await S.openStore();
 await S.put('categories', { id: 'c1', name: 'Chest', muscle: 'chest' });
@@ -66,4 +67,22 @@ for (const [i, [w, r]] of [[120, 10], [190, 12], [190, 12]].entries()) await S.p
 const pf = P.maxOf('pf', null, { from: '2026-11-29' });
 assert.equal(Math.round(pf.set.kg * 2.20462), 190, 'top set, not the first set');
 assert.equal(pf.set.reps, 12);
-console.log('feedback checks passed (13)');
+// program targets round to what you can load once the exercise's loading is set up
+await S.saveSettings({ unit: 'lb' });
+const near = (kg, lbs) => Math.abs(kg * 2.20462 - lbs) < 0.01;
+await S.put('exercises', { id: 'dbb', name: 'Dumbbell Bench', categoryId: 'c1', type: 'weight_reps', loading: { kind: 'db2', log: 'each', rack: 'db' } });
+assert.ok(near(L.snapLoad('dbb', lb(52)), 50) && near(L.snapLoad('dbb', lb(22)), 22.5) && near(L.snapLoad('dbb', lb(27)), 25) && near(L.snapLoad('dbb', lb(28)), 30), 'dumbbells: 2.5s to 25, then 5s');
+await S.put('exercises', { ...S.get('exercises', 'dbb'), loading: { kind: 'db2', log: 'total', rack: 'db' } });
+assert.ok(near(L.snapLoad('dbb', lb(107.5)), 110), 'two dumbbells logged together: 107.5 → two 55s');
+await S.put('exercises', { id: 'lpd', name: 'Lat Pulldown', categoryId: 'c1', type: 'weight_reps', loading: { kind: 'stack' } });
+assert.ok(near(L.snapLoad('lpd', lb(155)), 160) && near(L.snapLoad('lpd', lb(152.5)), 150), 'stack: nearest pin, ties up');
+await S.put('exercises', { id: 'sq', name: 'Squat', categoryId: 'c1', type: 'weight_reps', loading: { kind: 'barbell', base: lb(45) } });
+assert.ok(near(L.snapLoad('sq', lb(226)), 225) && near(L.snapLoad('sq', lb(500)), 500), 'barbell: rounds to plates, never caps past what you own');
+assert.ok(near(L.snapLoad('bp', 61), 61 * 2.20462), 'no loading set up: left alone');
+// a progression that rounding would undo goes to the next loadable weight up
+await S.put('exercises', { ...S.get('exercises', 'bp'), loading: { kind: 'stack' } });
+await F.saveFeedback('2026-12-14', { muscles: { chest: { work: 1, pump: 1 } }, joints: {} });
+for (let i = 0; i < 3; i++) await S.put('sets', { ...S.get('sets', 's' + i), kg: lb(150) });
+const stepped = P.plannedBlock(p, { ...item, startKg: 0 }, P.blocksOf(item)[0], 2, '2026-12-21');
+assert.ok(near(stepped.kg, 160), `progression on a 10 lb stack goes 150 → 160 (got ${stepped.kg * 2.20462})`);
+console.log('feedback checks passed (19)');

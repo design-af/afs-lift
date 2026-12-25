@@ -145,6 +145,7 @@ export function sheetSettings(st) {
       <label class="lab">Default rest (seconds)</label><input id="st-rest" data-setting inputmode="numeric" value="${s.rest}">
       <label class="check"><input type="checkbox" id="st-auto" data-setting ${s.autoTimer ? 'checked' : ''}> Start the rest timer when I save a set</label>
       <label class="check"><input type="checkbox" id="st-live" data-setting ${s.liveTimers !== false ? 'checked' : ''}> Show workout time and rest timer in the notification bar</label>
+      <label class="check"><input type="checkbox" id="st-awake" data-setting ${s.keepAwake !== false ? 'checked' : ''}> Keep the screen on during a workout <span class="muted small">&nbsp;while the workout clock runs and the app is open</span></label>
       <label class="check"><input type="checkbox" id="st-fb" data-setting ${s.fbSurvey !== false ? 'checked' : ''}> Ask how it went when a workout is done <span class="muted small">&nbsp;recovery, pump, workload, joints</span></label>
       <label class="check"><input type="checkbox" id="st-gv" data-setting ${s.gvAnimations !== false ? 'checked' : ''}> Show exercise animations <span class="muted small">&nbsp;© Gym visual, load when online</span></label>
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}`)}

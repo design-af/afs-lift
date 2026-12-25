@@ -4,6 +4,7 @@
 import * as S from './store.js';
 import * as C from './calc.js';
 import * as F from './feedback.js';
+import * as L from './loading.js';
 
 export const key = (wk, dy) => `${wk}|${dy}`;
 
@@ -147,7 +148,7 @@ export async function startSession(p, wk, dy, date, opts = {}) {
     const plans = plannedBlocks(p, item0, wk);
     const working = plans.find((x) => x.kg > 0)?.kg || 0; // the first group (working / top set), not a later back-off
     if (item.warmup && working > 0) {
-      const ramp = C.warmupFromTemplate(working, warmupTemplate(item.warmupSets || 3), warmFloor(S.get('exercises', exId)), stepKg(item));
+      const ramp = warmRamp(exId, working, warmupTemplate(item.warmupSets || 3), stepKg(item));
       for (const w of ramp) out.push({ id: S.uid() + ii + 'w' + k, date, exerciseId: exId, kg: w.kg, reps: w.reps, tkg: w.kg, treps: w.reps, dist: 0, secs: 0, note: '', t: base + ii * 100 + k++, done: false, kind: 'warm', ...tag });
     }
     plans.forEach((pl, bi) => {
@@ -264,7 +265,7 @@ export async function replanExercise(date, exId) {
     const warm = mine.filter((x) => x.kind === 'warm' && !C.isDone(x));
     if (warm.length) {
       const top = Math.max(0, ...mine.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
-      const ramp = top > 0 ? C.warmupFromTemplate(top, warmupTemplate(warm.length), warmFloor(S.get('exercises', exId)), stepKg(itemAt(item, t.wk))) : [];
+      const ramp = top > 0 ? warmRamp(exId, top, warmupTemplate(warm.length), stepKg(itemAt(item, t.wk))) : [];
       await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
     }
   }
@@ -311,7 +312,25 @@ export function doneTop(date, exerciseId, blockId) {
 //  1. relative blocks: a % of an earlier block in today's workout (what you actually lifted, else its plan)
 //  2. this block's own last result (its progression rule moves it), across runs of this program
 //  3. your estimated max (RPE-aware) for the block's reps and RPE
+// Planned weight for a block, rounded to what you can actually load for that exercise (plates you own,
+// its pin stack or your dumbbell rack) once you've set its loading up. When rounding would undo a
+// progression (back to last time's weight), it goes to the next loadable weight up instead.
+// Warm-up ramp to a working weight, each step rounded to what you can load (no two at the same weight).
+export function warmRamp(exId, workKg, tpl, step) {
+  const seen = new Set();
+  return C.warmupFromTemplate(workKg, tpl, warmFloor(S.get('exercises', exId)), step)
+    .map((w) => ({ ...w, kg: L.snapLoad(exId, w.kg) }))
+    .filter((w) => w.kg < workKg - 1e-6 || w.pct === 0 ? !seen.has(w.kg) && seen.add(w.kg) : false);
+}
 export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
+  const r = plannedBlockRaw(p, item0, b0, wk, date, depth);
+  if (!(r.kg > 0)) return r;
+  const exId = (p.run?.swaps || {})[itemAt(item0, wk).id] || itemAt(item0, wk).exerciseId;
+  let kg = L.snapLoad(exId, r.kg);
+  if (r.last === 'hit' && r.prevTop > 0 && r.kg > r.prevTop + 1e-6 && kg <= r.prevTop + 1e-6) kg = L.snapLoad(exId, r.prevTop, 1);
+  return Math.abs(kg - r.kg) < 1e-9 ? r : { ...r, kg, rawKg: r.kg };
+}
+function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
   const item = itemAt(item0, wk);
   const b = blockAt(b0, wk);
   const exId = (p.run?.swaps || {})[item.id] || item.exerciseId;
@@ -387,7 +406,8 @@ export function plannedBlock(p, item0, b0, wk, date, depth = 0) {
     if (r.last === 'hit' && topKg > 0 && r.kg > topKg) r = { ...r, kg: topKg, reps: Math.max(b.reps || 0, Math.min(did, b.repMax || did)), held: true };
     else if (r.last === 'reps' && r.reps > (b.reps || 0)) r = { ...r, reps: r.reps - 1, held: true };
   }
-  return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1, fb: fbv }));
+  const prevTop = hist.length ? Math.max(0, ...hist[hist.length - 1].sets.filter((x) => C.isDone(x) && x.kind !== 'warm').map((x) => x.kg || 0)) : 0;
+  return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1, fb: fbv, prevTop }));
 }
 
 export function plannedBlocks(p, item, wk, date) {

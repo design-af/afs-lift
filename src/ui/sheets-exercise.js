@@ -5,7 +5,7 @@ import * as C from '../calc.js';
 import { maxBody } from './sheets-max.js';
 import * as X from '../exlib.js';
 import { MUSCLES, guessMuscles } from '../muscles.js';
-import { top, ui } from './state.js';
+import { A, top, ui } from './state.js';
 import { $, W, blockOf, cat, dUnit, dateLabel, esc, ex, fmtSet, icon, isWeighted, prsFor, renderLayer, setsFor, setsOn, sheetHead, shortDate, today, unit, We, uOf } from './core.js';
 import { graphBlock } from './views.js';
 import { gvControls, gvFigure } from './gv-ui.js';
@@ -270,24 +270,46 @@ export function suggestionChip(st, e, list, prev) {
 
 export function historyTab(st, e) {
   const W = (kg) => We(kg, e), unit = () => uOf(e);
+  const all = setsFor(e.id).filter(C.isDone);
+  if (!all.length) return '<p class="muted pad">No history yet.</p>';
+  // filters: weight at least, reps (at least / exactly), a program block, warm-ups hidden
+  const f = (st.hf ||= { min: '', reps: '', rmode: 'ge', run: '', warm: true });
+  const minKg = parseFloat(f.min) > 0 ? C.fromUnit(parseFloat(f.min), unit()) - 1e-6 : 0;
+  const reps = parseInt(f.reps, 10) > 0 ? parseInt(f.reps, 10) : 0;
+  const filtering = !!(minKg || reps || f.run || !f.warm);
+  const hit = (s) => (!minKg || (s.kg || 0) >= minKg) && (!reps || (f.rmode === 'eq' ? s.reps === reps : (s.reps || 0) >= reps)) && (!f.run || s.run === f.run) && (f.warm || s.kind !== 'warm');
+  const runs = new Map();
+  for (const s of all) if (s.run && s.prog) { const r = runs.get(s.run); if (!r || s.date < r.from) runs.set(s.run, { prog: s.prog, from: s.date }); }
   const by = new Map();
-  for (const s of setsFor(e.id).filter(C.isDone).sort((a, b) => C.setOrder(b, a))) {
+  for (const s of all.sort((a, b) => C.setOrder(b, a))) {
     if (!by.has(s.date)) by.set(s.date, []);
     by.get(s.date).push(s);
   }
-  const dates = [...by.keys()];
+  const dates = [...by.keys()].filter((d) => !filtering || by.get(d).some(hit));
+  const nHit = filtering ? all.filter(hit).length : 0;
   const limit = st.histLimit || 30;
   const prs = prsFor(e.id);
-  if (!dates.length) return '<p class="muted pad">No history yet.</p>';
-  return dates.slice(0, limit).map((d) => {
+  const bar = `<div class="hfilter">
+      ${isWeighted(e) ? `<label><span>${unit()} at least</span><input inputmode="decimal" data-chg="hfset" data-f="min" value="${esc(f.min)}" placeholder="any"></label>` : ''}
+      <label><span>Reps</span><span class="hfreps"><button class="chip ${f.rmode === 'eq' ? '' : 'on'}" data-act="hfmode" data-v="ge">≥</button><button class="chip ${f.rmode === 'eq' ? 'on' : ''}" data-act="hfmode" data-v="eq">=</button><input inputmode="numeric" data-chg="hfset" data-f="reps" value="${esc(f.reps)}" placeholder="any"></span></label>
+      ${runs.size ? `<label class="hfrun"><span>Program block</span><select data-chg="hfset" data-f="run"><option value="">All</option>${[...runs].sort((a, b) => (a[1].from < b[1].from ? 1 : -1)).map(([id, r]) => `<option value="${id}" ${f.run === id ? 'selected' : ''}>${esc(S.get('programs', r.prog)?.name || 'Program')} · from ${esc(shortDate(r.from))}</option>`).join('')}</select></label>` : ''}
+      <label class="check hfwarm"><input type="checkbox" data-chg="hfset" data-f="warm" ${f.warm ? 'checked' : ''}> Warm-ups</label>
+    </div>
+    ${filtering ? `<p class="muted small hfcount">${nHit} set${nHit === 1 ? '' : 's'} on ${dates.length} day${dates.length === 1 ? '' : 's'} match <button class="linkbtn" data-act="hfclear">Clear</button></p>` : ''}`;
+  if (!dates.length) return bar + '<p class="muted pad">Nothing matches.</p>';
+  return bar + dates.slice(0, limit).map((d) => {
     const list = by.get(d).sort(C.setOrder);
     const top = isWeighted(e) ? C.dayTop(list) : null; // the top working set's estimate; warm-ups alone show none
     const best = top ? C.e1rmAt(top.kg, top.reps, top.rpe) : 0; // same estimate as the 1RM tab
     const hn = S.get('notes', `${d}|${e.id}`);
+    const shown = f.warm ? list : list.filter((s) => s.kind !== 'warm');
     return `<section class="card hist" data-act="gotodate" data-date="${d}">${hn ? `<p class="exnote">${esc(hn.text)}</p>` : ''}<div class="hhead"><b>${dateLabel(d)}${dateLabel(d).includes(',') ? '' : ` · ${shortDate(d)}`}</b>${best ? `<span class="muted small">e1RM ${W(best)} ${unit()}</span>` : ''}</div>
-      ${list.map((s) => `<div class="setrow"><span>${fmtSet(s, e)}</span>${prs.has(s.id) ? `<span class="pr">${icon('trophy')}</span>` : ''}${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</div>`).join('')}</section>`;
+      ${shown.map((s) => `<div class="setrow ${filtering && hit(s) ? 'hit' : filtering ? 'miss' : ''}"><span>${fmtSet(s, e)}</span>${prs.has(s.id) ? `<span class="pr">${icon('trophy')}</span>` : ''}${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</div>`).join('')}</section>`;
   }).join('') + (dates.length > limit ? `<button class="wide" data-act="morehist">Show more</button>` : '');
 }
+A.hfset = (d) => { const st = top(); st.hf = { ...(st.hf || {}), [d.f]: d.f === 'warm' ? d.checked : d.value }; st.histLimit = 30; renderLayer(); };
+A.hfmode = (d) => { const st = top(); st.hf = { ...(st.hf || {}), rmode: d.v }; renderLayer(); };
+A.hfclear = () => { const st = top(); st.hf = { min: '', reps: '', rmode: 'ge', run: '', warm: true }; renderLayer(); };
 
 export function recordsTab(e) {
   const W = (kg) => We(kg, e), unit = () => uOf(e);

@@ -2,6 +2,8 @@
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
+import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, rackList, rackOf, rackSpec, stackOf, unitOf, bodyKg } from '../loading.js';
+export { KINDS, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
 import { top, ui } from './state.js';
@@ -38,47 +40,6 @@ export function sheetBody(st) {
     </div>`;
 }
 
-// ---- how an exercise is loaded, and the set editor (Plates tab + Reps tab)
-// Each exercise keeps its own loading: what kind of equipment, its empty weight, and the plates, stack or
-// dumbbells it uses. Logged weight is what you write down; the calculator turns it into what to load.
-export const KINDS = [
-  ['barbell', 'Barbell', 'Bar + plates both sides'],
-  ['plates', 'Plate-loaded', 'Machine or sled with plates'],
-  ['onesided', 'One side', 'Landmine, T-bar'],
-  ['stack', 'Pin stack', 'One stack, one handle'],
-  ['stack2p', 'Stack, 2 handles', 'One stack, two pulleys'],
-  ['stack2', 'Two stacks', 'A stack and pulley each side'],
-  ['db1', 'One weight, one arm', 'Single-arm dumbbell'],
-  ['db1two', 'One weight, two hands', 'Goblet, kettlebell'],
-  ['db2', 'Two weights', 'A dumbbell in each hand'],
-  ['none', 'Bodyweight / other', 'No calculator'],
-];
-const PLATE_KINDS = new Set(['barbell', 'plates', 'onesided']);
-const STACK_KINDS = new Set(['stack', 'stack2p', 'stack2']);
-const DB_KINDS = new Set(['db1', 'db1two', 'db2']);
-export function kindFor(e) {
-  const n = e?.name || '';
-  if (/landmine|t-?bar row|meadows/i.test(n)) return 'onesided';
-  if (/dumbbell|\bdb\b/i.test(n)) return /single.?arm|one.?arm|concentration|kickback|\bsa\b/i.test(n) ? 'db1' : /goblet|pullover/i.test(n) ? 'db1two' : 'db2';
-  if (/kettlebell|\bkb\b/i.test(n)) return /single.?arm|one.?arm/i.test(n) ? 'db1' : 'db1two';
-  if (/crossover|cable fly|dual cable/i.test(n)) return 'stack2';
-  if (/cable|pulldown|pushdown|face pull|pulley|lat pull|seated row machine/i.test(n)) return 'stack';
-  if (/hack|leg press|sled|plate.?loaded|pendulum|belt squat|lever|smith/i.test(n)) return 'plates';
-  if (/machine|pec deck|selectori[sz]ed|leg extension|leg curl|abductor|adductor/i.test(n)) return 'stack';
-  if (/push.?up|pull.?up|chin.?up|dip|plank|crunch(?!.*cable)|sit.?up|bodyweight/i.test(n)) return 'none';
-  return 'barbell';
-}
-export function defaultLoading(e) {
-  const kind = kindFor(e);
-  return { kind, base: kind === 'barbell' ? S.settings.bar || 20 : 0, sides: kind === 'onesided' ? 1 : 2, ratio: 1, limits: {}, log: 'each', rack: /kettle ?bell|\bkb\b/i.test(e?.name || '') ? 'kb' : 'db' };
-}
-export function loadingFor(exId) {
-  const e = exId && ex(exId);
-  const saved = e ? e.loading : S.settings.loading;
-  const lo = { ...defaultLoading(e), ...(saved || {}), limits: { ...((saved || {}).limits || {}) } };
-  if (!saved?.kind && saved?.sides === 1 && PLATE_KINDS.has(lo.kind)) lo.kind = 'onesided'; // older saves
-  return lo;
-}
 export async function saveLoading(exId, lo) {
   if (exId && ex(exId)) await S.put('exercises', { ...ex(exId), loading: lo });
   else await S.saveSettings({ loading: lo });
@@ -88,58 +49,8 @@ export function plateViz(side, plates, sides) {
   const pl = side.map((p) => `<div class="plate" style="height:${34 + (p / max) * 86}px;background:${PALETTE[plates.indexOf(p) % PALETTE.length]}">${C.num(p, 2)}</div>`).join('');
   return `<div class="barviz"><div class="sleeve"></div>${pl || '<span class="muted small">empty</span>'}</div>`;
 }
-// Plates you have for an exercise: a count of each size (default 4, i.e. 2 a side) and sizes turned off.
-// Older saves kept a per-side limit instead; those read as count = limit × sides, and 0 = off.
-export function plateInv(lo, u) {
-  const plates = S.settings.plates[u] || [];
-  const cnt = (lo.counts || {})[u] || {}, off = new Set(((lo.off || {})[u] || []).map(Number)), old = (lo.limits || {})[u] || {};
-  return plates.map((p) => {
-    const L = old[p] ?? old[String(p)];
-    const count = cnt[p] ?? cnt[String(p)] ?? (L > 0 ? L * (lo.sides || 2) : 4);
-    return { p, count, off: off.has(p) || L === 0 };
-  });
-}
-export function invLimits(lo, u) {
-  const out = {};
-  for (const x of plateInv(lo, u)) out[x.p] = x.off ? 0 : Math.floor(x.count / (lo.sides || 2));
-  return out;
-}
-// pin stack (per exercise) and dumbbells (the gym's), in the display unit
-const stackOf = (lo, u) => { const d = u === 'kg' ? { step: 5, min: 5, max: 140 } : { step: 10, min: 10, max: 300 }; const x = (lo.stack || {})[u] || {}; return { ...d, ...x }; };
 // The set editor works in the exercise's own unit (kettlebells are kg even when you lift in lb).
-export const seU = (st) => uOf(st?.exId && ex(st.exId));
-// Racks of fixed weights, as the lightest plus ranges: "2.5 to 25 by 2.5, then to 150 by 5".
-// Dumbbells are kept per unit; kettlebells are always kg. Older saves had a single min/step/max.
-const RACKS = {
-  db: { lb: { min: 2.5, tiers: [{ step: 2.5, to: 25 }, { step: 5, to: 150 }] }, kg: { min: 1, tiers: [{ step: 1, to: 10 }, { step: 2, to: 60 }] } },
-  kb: { kg: { min: 4, tiers: [{ step: 2, to: 28 }, { step: 4, to: 48 }] } },
-};
-export function rackSpec(rack, u) {
-  const ru = rack === 'kb' ? 'kg' : u;
-  const saved = rack === 'kb' ? S.settings.kbs : (S.settings.dbs || {})[ru];
-  const sp = saved?.tiers ? saved : saved?.step ? { min: saved.min, tiers: [{ step: saved.step, to: saved.max }] } : RACKS[rack][ru] || RACKS.db.lb;
-  return { ru, min: sp.min, tiers: sp.tiers.map((t) => ({ ...t })) };
-}
-// every weight on the rack, in the exercise's unit
-export function rackList(rack, u) {
-  const sp = rackSpec(rack, u);
-  const out = [];
-  let last = null;
-  for (const t of sp.tiers) {
-    if (!(t.step > 0)) continue;
-    let w = last == null ? sp.min : last + t.step; // a new range carries on from the last weight by its own step
-    for (let i = 0; i < 400 && w <= t.to + 1e-9; i++) { last = Math.round(w * 1000) / 1000; out.push(last); w = last + t.step; }
-  }
-  return out.map((v) => (sp.ru === u ? v : C.num(C.toUnit(C.fromUnit(v, sp.ru), u), 2)));
-}
-const rackOf = (lo) => lo.rack || 'db';
-function onList(t, list) {
-  if (!list.length) return { v: C.num(t, 2), ok: true, lo: t, hi: t };
-  let lo = list[0], hi = list[list.length - 1];
-  for (const w of list) { if (w <= t + 1e-6) lo = w; if (w >= t - 1e-6) { hi = w; break; } }
-  const v = Math.abs(t - lo) <= Math.abs(hi - t) ? lo : hi;
-  return { v: C.num(v, 2), ok: Math.abs(v - t) < 1e-6, lo: C.num(lo, 2), hi: C.num(hi, 2) };
-}
+export const seU = (st) => unitOf(st?.exId && ex(st.exId));
 // the next loadable weight from cur in a direction, or the nearest one (dir 0)
 export function stepWeight(st, cur, dir) {
   const lo = st.lo || loadingFor(st.exId);
@@ -154,8 +65,6 @@ export function stepWeight(st, cur, dir) {
   const step = plateStep(st);
   return Math.max(0, Math.round(cur / step) * step + dir * step);
 }
-const sideOf = (lo) => (lo.kind === 'onesided' ? 1 : lo.kind === 'barbell' ? 2 : lo.sides || 2);
-const loPlates = (lo) => ({ ...lo, sides: sideOf(lo) });
 // The step weights move by for this loading (−/+ and rounding the % rows).
 export function plateStep(st) {
   const u = seU(st);
@@ -167,12 +76,6 @@ export function plateStep(st) {
   const on = plateInv(L, u).filter((x) => !x.off && x.count >= L.sides).map((x) => x.p);
   const smallest = Math.min(...(on.length ? on : S.settings.plates[u] || [2.5]));
   return (smallest * L.sides) / (lo.ratio || 1);
-}
-// nearest weight on a min..max by step rack: { v, ok, lo, hi }
-function onRack(t, k) {
-  const v = Math.min(k.max, Math.max(k.min, Math.round((t - k.min) / k.step) * k.step + k.min));
-  const lo = Math.max(k.min, Math.floor((t - k.min) / k.step + 1e-9) * k.step + k.min), hi = Math.min(k.max, lo + k.step);
-  return { v: C.num(v, 2), ok: Math.abs(v - t) < 1e-6, lo: C.num(lo, 2), hi: C.num(hi, 2) };
 }
 const altBtns = (t, vals, u) => `<div class="plalt"><p class="center warn">Can't make exactly ${C.num(t, 2)} ${u}.</p>${[...new Set(vals)].filter((v) => v !== C.num(t, 2)).map((v) => `<button class="chip" data-act="pluse" data-v="${v}"><b>${v}</b> ${u}</button>`).join('')}</div>`;
 function stackViz(pin, k, label, count = 1) {
@@ -213,12 +116,16 @@ function plOut(st, e) {
   }
   const L = loPlates(lo);
   const plates = S.settings.plates[u] || [];
-  const base = C.toUnit(lo.base || 0, u);
+  const base = C.toUnit(L.base || 0, u);
   const r = C.loadPlan(t, { base, sides: L.sides, ratio: lo.ratio, plates, limits: invLimits(L, u) });
   const where = L.sides === 1 ? 'on the loaded side' : 'each side';
   if (r?.light) return `<p class="center warn">That's lighter than the empty ${lo.kind === 'barbell' ? 'bar' : 'machine'} (${C.num(base, 2)} ${u}).</p>`;
+  const bw = lo.kind === 'bwplus' ? C.toUnit(bodyKg(), u) : 0;
+  const line = lo.kind === 'bwplus'
+    ? `On the belt or vest: ${r.side.length ? r.side.map((p) => C.num(p, 2)).join(', ') : 'nothing'}${bw > 0 ? ` · you ${C.num(bw, 1)} + ${C.num(t, 2)} = <b>${C.num(bw + t, 1)} ${u}</b> moved` : ''}`
+    : `${C.num(base, 2)} ${lo.kind === 'barbell' ? 'bar' : 'empty'} + ${r.side.length ? r.side.map((p) => C.num(p, 2)).join(', ') : 'no plates'} ${where}${lo.ratio === 2 ? ' (÷2)' : ''}`;
   return `${plateViz(r.side, plates, L.sides)}
-    <p class="center plline">${C.num(base, 2)} ${lo.kind === 'barbell' ? 'bar' : 'empty'} + ${r.side.length ? r.side.map((p) => C.num(p, 2)).join(', ') : 'no plates'} ${where}${lo.ratio === 2 ? ' (÷2)' : ''}</p>
+    <p class="center plline">${line}</p>
     ${r.ok ? '' : altBtns(t, [r.under, r.over].filter(Boolean).map((o) => C.num(o.logged, 2)), u)}`;
 }
 // the setup for the kind of loading: plates you have, stack, or dumbbells
@@ -227,7 +134,7 @@ function setupFor(st) {
   const lo = st.lo;
   const num = (f, v, lab, extra = '') => `<div class="plrow"><span>${lab}</span><input data-chg="loset" data-f="${f}" inputmode="decimal" value="${C.num(v, 2)}" ${extra}><em>${u}</em></div>`;
   const seg = (f, opts) => `<div class="plseg">${opts.map(([v, l]) => `<button class="${lo[f] === v ? 'on' : ''}" data-act="plset" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  if (PLATE_KINDS.has(lo.kind)) {
+  if (PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus') {
     const L = loPlates(lo);
     const inv = plateInv(L, u).map((x, i) => `<div class="plinv ${x.off ? 'off' : ''}">
       <button class="plchip" data-act="pltoggle" data-v="${x.p}" style="--pc:${PALETTE[i % PALETTE.length]}" aria-pressed="${!x.off}" aria-label="${C.num(x.p, 2)} ${u} plates ${x.off ? 'off' : 'on'}">${C.num(x.p, 2)}</button>
@@ -236,9 +143,9 @@ function setupFor(st) {
       <button class="icon sm" data-act="plcount" data-v="${x.p}" data-d="1" aria-label="2 more" ${x.off ? 'disabled' : ''}>+</button>
     </div>`).join('');
     return `<section class="card seplates"><h4>Plates you have <span class="muted small">tap a size to turn it off</span></h4><div class="plinvs">${inv}</div>
-      <div class="plsetrows">${num('base', C.toUnit(lo.base || 0, u), lo.kind === 'barbell' ? 'Bar weight' : 'Empty weight')}
+      <div class="plsetrows">${lo.kind === 'bwplus' ? `<p class="muted small">You log the weight you add. ${bodyKg() > 0 ? `Your body weight (${C.num(C.toUnit(bodyKg(), u), 1)} ${u}, from Body) is added for the total.` : 'Log your body weight in Body to see the total you move.'}</p>` : num('base', C.toUnit(lo.base || 0, u), lo.kind === 'barbell' ? 'Bar weight' : 'Empty weight')}
       ${lo.kind === 'plates' ? `<div class="plrow"><span>Loaded</span>${seg('sides', [[2, 'Both sides'], [1, 'One side']])}</div>` : ''}
-      ${lo.kind !== 'barbell' ? `<div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>` : ''}</div></section>`;
+      ${lo.kind !== 'barbell' && lo.kind !== 'bwplus' ? `<div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>` : ''}</div></section>`;
   }
   if (STACK_KINDS.has(lo.kind)) {
     const k = stackOf(lo, u);

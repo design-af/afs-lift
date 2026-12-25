@@ -148,6 +148,17 @@ class WorkoutTimersPlugin : Plugin() {
         post(REST_ID, b, call)
     }
 
+    /** Keep the screen on while a workout is running (the window flag only applies while the app is open). */
+    @PluginMethod
+    fun keepScreenOn(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        activity?.runOnUiThread {
+            if (on) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        call.resolve()
+    }
+
     @PluginMethod
     fun clearWorkout(call: PluginCall) {
         NotificationManagerCompat.from(context).cancel(WORKOUT_ID)

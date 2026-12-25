@@ -1,5 +1,6 @@
 // AFS Lift UI: events. Split from main.js; see src/main.js for boot.
 import * as C from '../calc.js';
+import { keepAwake } from '../native.js';
 import * as P from '../programs.js';
 import * as S from '../store.js';
 import { importFile, previewFile } from '../importers.js';
@@ -256,6 +257,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-rest') patch.rest = Math.max(5, parseInt(el.value, 10) || 90);
     if (el.id === 'st-auto') patch.autoTimer = el.checked;
     if (el.id === 'st-live') patch.liveTimers = el.checked;
+    if (el.id === 'st-awake') { patch.keepAwake = el.checked; if (!el.checked) keepAwake(false); }
     if (el.id === 'st-gv') patch.gvAnimations = el.checked;
     if (el.id === 'st-fb') patch.fbSurvey = el.checked;
     if (el.id === 'st-start') patch.startPage = el.value;

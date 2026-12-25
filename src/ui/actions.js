@@ -6,9 +6,9 @@ import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
 import { openHub, hubTab } from './core.js';
 import { ensureStarted } from './sheets-workout.js';
-import { refreshNext } from './actions-workout.js';
+import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
-import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
+import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram, expandCompact } from '../programImport.js';
@@ -305,8 +305,7 @@ A.checkset = async (d) => {
   if (((e.type === 'weight_reps' || e.type === 'reps') && !(s.reps > 0)) || (e.type === 'weight_reps' && !(s.kg > 0))) return push({ type: 'exercise', exId: s.exerciseId, date: s.date, sel: s.id });
   await S.put('sets', { ...s, done: true, at: Date.now() });
   await P.refreshRelative(s);
-  if (s.kind !== 'warm' && S.settings.autoTimer && !P.supersetOf(s.date, s.exerciseId)) Timer.start(restFor(e, s));
-  else if (P.supersetOf(s.date, s.exerciseId)) { const g = P.supersetOf(s.date, s.exerciseId); if (g[g.length - 1] === s.exerciseId && S.settings.autoTimer) Timer.start(restFor(e, s)); }
+  if (restsAfter({ ...s, done: true })) Timer.start(restFor(e, s));
   render();
 };
 
@@ -323,16 +322,13 @@ export function restFor(e, set) {
 }
 export function afterSet(st, e, set) {
   const grp = P.supersetOf(st.date, e.id);
-  if (!grp) {
-    if (set.kind !== 'warm' && S.settings.autoTimer) Timer.start(restFor(e, set));
-    return;
-  }
+  if (restsAfter(set)) Timer.start(restFor(e, set));
+  if (!grp) return;
   const i = grp.indexOf(e.id);
   if (i < grp.length - 1) {
     st.exId = grp[i + 1];
     toast(`Superset → ${ex(grp[i + 1])?.name}`);
   } else {
-    if (S.settings.autoTimer) Timer.start(restFor(e, set));
     const firstLeft = setsOn(st.date, grp[0]).some((s) => !C.isDone(s));
     if (firstLeft) st.exId = grp[0];
   }
@@ -356,7 +352,7 @@ A.addwarm = async () => {
   const work = parseFloat($('#in-w')?.value) || 0;
   const workKg = work ? C.fromUnit(work, uOf(e)) : P.warmBase(setsOn(st.date, e.id));
   const step = e.increment > 0 ? e.increment : C.defaultStepKg(unit());
-  const ramp = C.warmupFromTemplate(workKg, P.warmupTemplate(3), P.warmFloor(e), step);
+  const ramp = P.warmRamp(e.id, workKg, P.warmupTemplate(3), step);
   if (!ramp.length) return toast('Enter a working weight well above the bar first.');
   const existing = setsOn(st.date, e.id);
   const t0 = (existing.length ? Math.min(...existing.map((s) => s.t || 0)) : Date.now()) - 1000;
@@ -402,7 +398,7 @@ export async function endWorkout(date, msg = 'Workout finished') {
     } catch (e) { toast(`Health Connect: ${e.message || e}`); }
   }
   await S.put('notes', rec);
-  liveWorkoutClear(); Timer.stop();
+  liveWorkoutClear(); keepAwake(false); Timer.stop();
   toast(msg);
   render();
 }
@@ -943,7 +939,7 @@ A.lokind = async (d) => {
   if (d.v !== 'barbell' && was === 'barbell') st.lo.base = 0;
   if (d.v === 'onesided') st.lo.sides = 1; else if (was === 'onesided') st.lo.sides = 2;
   if (d.v.startsWith('stack')) { const k = (st.lo.stack || {})[seU(st)]; st.lo.base = C.fromUnit(k?.min ?? (seU(st) === 'kg' ? 5 : 10), seU(st)); }
-  if (d.v.startsWith('db') || d.v === 'none') st.lo.base = 0;
+  if (d.v.startsWith('db') || d.v === 'none' || d.v === 'bwplus') st.lo.base = 0;
   st.kinds = false;
   await saveLoading(st.exId, st.lo);
   renderLayer();

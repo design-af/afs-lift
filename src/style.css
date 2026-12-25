@@ -1366,3 +1366,23 @@ details.moresteps[open] > summary { display: none; }
 .hasplan .ntiles.n5 .ntile { flex-direction: column; min-height: 54px; gap: 3px; padding: 6px 2px; }
 .hasplan .ntiles.n5 .ntile b { font-size: .7rem; white-space: nowrap; }
 .hasplan .ntiles.n5 .ntile svg { width: 17px; height: 17px; }
+/* plates per set */
+.plsteps { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 2px 0 6px; font-size: 13px; color: var(--mute); }
+.plsteps em { font-style: normal; font-weight: 700; color: var(--accent); margin-right: 2px; }
+.plsteps span { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.plsteps b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.plsteps small { font-size: 11px; }
+.plsteps i { font-style: normal; color: var(--mute); }
+.fplates { margin: 0 0 6px; font-size: 13px; color: var(--mute); }
+.fplates b { color: var(--fg); }
+/* history filters */
+.hfilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 0 0 8px; align-items: end; }
+.hfilter label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); min-width: 0; }
+.hfilter input:not([type=checkbox]), .hfilter select { width: 100%; min-width: 0; }
+.hfilter .hfreps { display: flex; gap: 4px; align-items: center; }
+.hfilter .hfreps .chip { padding: 6px 9px; min-height: 0; }
+.hfilter .hfrun { grid-column: 1 / -1; }
+.hfilter .hfwarm { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--fg); }
+.hfcount { margin: 0 0 8px; }
+.hist .setrow.miss { opacity: .38; }
+.hist .setrow.hit span:first-child { font-weight: 700; }
