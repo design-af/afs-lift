@@ -128,11 +128,13 @@ function onRack(t, k) {
   return { v: C.num(v, 2), ok: Math.abs(v - t) < 1e-6, lo: C.num(lo, 2), hi: C.num(hi, 2) };
 }
 const altBtns = (t, vals, u) => `<div class="plalt"><p class="center warn">Can't make exactly ${C.num(t, 2)} ${u}.</p>${[...new Set(vals)].filter((v) => v !== C.num(t, 2)).map((v) => `<button class="chip" data-act="pluse" data-v="${v}"><b>${v}</b> ${u}</button>`).join('')}</div>`;
-function stackViz(pin, k, label) {
+function stackViz(pin, k, label, count = 1) {
   const n = Math.min(24, Math.round((k.max - k.min) / k.step) + 1);
   const at = Math.round((pin - k.min) / k.step);
   const rows = Array.from({ length: n }, (_, i) => `<i class="${i === Math.min(at, n - 1) ? 'pin' : i < at ? 'lift' : ''}"></i>`).join('');
-  return `<div class="stackviz" aria-hidden="true"><div class="stk">${rows}</div>${label}</div>`;
+  const stk = `<div class="stk">${rows}</div>`;
+  // two stacks: one each side of the numbers, like the machine
+  return `<div class="stackviz ${count === 2 ? 'two' : ''}" aria-hidden="true">${stk}${label}${count === 2 ? stk : ''}</div>`;
 }
 const dbViz = (n, w, u) => `<div class="dbviz" aria-hidden="true">${Array.from({ length: n }, () => `<span class="db"><i></i><b>${w}</b><i></i></span>`).join('')}<em>${u}</em></div>`;
 function plOut(st, e) {
@@ -148,7 +150,7 @@ function plOut(st, e) {
     const f = (v) => C.num(lo.kind === 'stack2' && lo.log === 'total' ? v * 2 : v, 2);
     const msg = lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
     const pos = Math.round((r.v - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
-    return `${stackViz(r.v, k, `<div class="stkl"><b>${r.v}</b><span>${u} · plate ${pos} of ${of}</span></div>`)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+    return `${stackViz(r.v, k, `<div class="stkl"><b>${r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''} · plate ${pos} of ${of}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const k = dbsOf(u);

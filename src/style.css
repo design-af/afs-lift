@@ -1344,3 +1344,4 @@ details.moresteps[open] > summary { display: none; }
 .rcrow em { font-style: normal; color: var(--mute); font-size: 13px; text-align: right; }
 .rcrow.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .kinds .lkind.on, .kinds .lkind.on b { color: var(--fg); }
+.stackviz.two .stkl { align-items: center; text-align: center; }
