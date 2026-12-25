@@ -1345,3 +1345,12 @@ details.moresteps[open] > summary { display: none; }
 .rcrow.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .kinds .lkind.on, .kinds .lkind.on b { color: var(--fg); }
 .stackviz.two .stkl { align-items: center; text-align: center; }
+.rack { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 8px; }
+.rackrow { display: grid; grid-template-columns: 64px 1fr auto 1fr 32px; align-items: center; gap: 6px; }
+.rackrow:first-child { grid-template-columns: 64px 1fr 32px; }
+.rackrow span { color: var(--mute); font-size: 13px; }
+.rackrow input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.rackrow em { font-style: normal; color: var(--mute); text-align: center; }
+.rackrow .icon.sm { width: 30px; height: 30px; }
+.rackrow .icon.sm svg { width: 14px; height: 14px; }
+.rack .linkbtn { align-self: flex-start; }

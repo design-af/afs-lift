@@ -17,7 +17,7 @@ import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
 import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore, resyncLive } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
-import { openPlates, plateInv, plateStep, saveLoading } from './sheets-tools.js';
+import { openPlates, plateInv, rackSpec, saveLoading, seU, stepWeight } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
 import * as B from '../backup.js';
@@ -55,10 +55,10 @@ A.back = async () => {
     const wCh = t > 0 && Math.abs(t - (t0 || 0)) > 1e-6, rCh = r > 0 && r !== (r0 || 0);
     if (wCh || rCh) {
       const s = S.get('sets', st.setId);
-      const what = `${wCh ? `<b>${C.num(t, 2)} ${unit()}</b>` : `${C.num(t0 || 0, 2)} ${unit()}`} × ${rCh ? `<b>${r}</b>` : r0 || '—'}`;
+      const what = `${wCh ? `<b>${C.num(t, 2)} ${seU(st)}</b>` : `${C.num(t0 || 0, 2)} ${seU(st)}`} × ${rCh ? `<b>${r}</b>` : r0 || '—'}`;
       const ok = await confirmBox(`Change this set to ${what}?`, 'Change set');
       if (ok) {
-        const kg = C.fromUnit(t, unit());
+        const kg = C.fromUnit(t, seU(st));
         const upd = { ...s };
         if (wCh) { upd.kg = kg; if (!C.isDone(s) && s.tkg) upd.tkg = kg; }
         if (rCh) { upd.reps = r; if (!C.isDone(s) && s.treps) upd.treps = r; }
@@ -929,7 +929,7 @@ A.wplates = () => {
   if (!e || e.type !== 'weight_reps') return push({ type: 'plates' });
   openPlates(e.id, next.kg || next.tkg, next.id);
 };
-A.plset = async (d) => { const st = top(); st.lo[d.f] = d.f === 'log' ? d.v : Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
+A.plset = async (d) => { const st = top(); st.lo[d.f] = d.f === 'log' || d.f === 'rack' ? d.v : Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
 A.setab = (d) => { const st = top(); st.tab = d.t; if (d.t === 'reps') { st.cw = st.target; st.cr = st.reps; } renderLayer(); };
 A.lokinds = () => { top().kinds = true; renderLayer(); };
 A.lokind = async (d) => {
@@ -939,7 +939,7 @@ A.lokind = async (d) => {
   if (d.v === 'barbell' && was !== 'barbell' && !(st.lo.base > 0)) st.lo.base = S.settings.bar || 20;
   if (d.v !== 'barbell' && was === 'barbell') st.lo.base = 0;
   if (d.v === 'onesided') st.lo.sides = 1; else if (was === 'onesided') st.lo.sides = 2;
-  if (d.v.startsWith('stack')) { const k = (st.lo.stack || {})[unit()]; st.lo.base = C.fromUnit(k?.min ?? (unit() === 'kg' ? 5 : 10), unit()); }
+  if (d.v.startsWith('stack')) { const k = (st.lo.stack || {})[seU(st)]; st.lo.base = C.fromUnit(k?.min ?? (seU(st) === 'kg' ? 5 : 10), seU(st)); }
   if (d.v.startsWith('db') || d.v === 'none') st.lo.base = 0;
   st.kinds = false;
   await saveLoading(st.exId, st.lo);
@@ -947,7 +947,7 @@ A.lokind = async (d) => {
 };
 // number fields of the loading setup: base, stack.min/step/max (this exercise), dbs.min/step/max (the gym)
 A.loset = async (d) => {
-  const st = top(); const u = unit();
+  const st = top(); const u = seU(st);
   const v = parseFloat(d.value);
   if (!(v >= 0)) return renderLayer();
   const [grp, f] = d.f.split('.');
@@ -963,15 +963,34 @@ A.loset = async (d) => {
   await saveLoading(st.exId, st.lo);
   renderLayer();
 };
+// a rack's lightest weight and ranges (dumbbells per unit, kettlebells in kg)
+const rackSave = async (rack, fn) => {
+  const st = top();
+  const sp = rackSpec(rack, seU(st));
+  fn(sp);
+  sp.tiers = sp.tiers.filter((t) => t.step > 0).sort((a, b) => a.to - b.to);
+  const val = { min: sp.min, tiers: sp.tiers };
+  if (rack === 'kb') await S.saveSettings({ kbs: val });
+  else await S.saveSettings({ dbs: { ...(S.settings.dbs || {}), [sp.ru]: val } });
+  renderLayer();
+};
+A.rackset = (d) => rackSave(d.rack, (sp) => {
+  const v = parseFloat(d.value);
+  if (!(v > 0)) return;
+  const [f, i] = d.f.split('.');
+  if (f === 'min') sp.min = v; else sp.tiers[Number(i)][f] = v;
+});
+A.rackadd = (d) => rackSave(d.rack, (sp) => { const last = sp.tiers[sp.tiers.length - 1]; sp.tiers.push({ step: last.step * 2, to: last.to * 2 }); });
+A.rackdel = (d) => rackSave(d.rack, (sp) => { if (sp.tiers.length > 1) sp.tiers.splice(Number(d.i), 1); });
 A.rcstep = (d) => {
   const st = top();
   if (d.f === 'cr') st.cr = String(Math.max(1, Math.min(30, (parseInt(st.cr, 10) || 0) + Number(d.v))));
-  else { const step = plateStep(st); st.cw = String(C.num(Math.max(0, (parseFloat(st.cw) || 0) + Number(d.v) * step), 2)); }
+  else st.cw = String(C.num(stepWeight(st, parseFloat(st.cw) || 0, Number(d.v)), 2));
   renderLayer();
 };
 // plates you have for this exercise: tap a size to turn it off/on, −/+ by 2 (one a side), or type the count
 const invSave = async (st, p, fn) => {
-  const u = unit();
+  const u = seU(st);
   const cur = plateInv(st.lo, u).find((x) => x.p === p);
   if (!cur) return;
   const counts = { ...(st.lo.counts || {}) }, offs = { ...(st.lo.off || {}) };
@@ -990,9 +1009,7 @@ A.plcount = (d) => invSave(top(), Number(d.v), (c) => { const p = Number(d.v); c
 A.plcountset = (d) => invSave(top(), Number(d.v), (c) => { const n = parseInt(d.value, 10); c[Number(d.v)] = n >= 0 ? Math.min(n, 99) : 0; });
 A.plstep = (d) => {
   const st = top();
-  const step = plateStep(st);
-  const cur = parseFloat(st.target) || 0;
-  st.target = String(C.num(Math.max(0, Math.round(cur / step) * step + Number(d.v) * step), 2));
+  st.target = String(C.num(stepWeight(st, parseFloat(st.target) || 0, Number(d.v)), 2));
   renderLayer();
 };
 A.serep = (d) => { const st = top(); st.reps = String(Math.max(0, (parseInt(st.reps, 10) || 0) + Number(d.v))); renderLayer(); };
@@ -1000,12 +1017,11 @@ A.rmmode = (d) => { top().rm = d.v; renderLayer(); };
 // a row of the rep calculator goes onto the set (rounded to what you can load), back on the Plates tab
 A.rmuse = (d) => {
   const st = top();
-  const step = plateStep(st);
-  st.target = String(C.num(Math.round(Number(d.v) / step) * step, 2));
+  st.target = String(C.num(stepWeight(st, Number(d.v), 0), 2));
   st.reps = d.r;
   st.tab = 'plates';
   renderLayer();
-  toast(`${st.target} ${unit()} × ${st.reps} on the set`);
+  toast(`${st.target} ${seU(st)} × ${st.reps} on the set`);
 };
 A.pluse = (d) => { top().target = String(C.num(Number(d.v), 2)); renderLayer(); };
 A.clubpick = (d) => { top().club = Number(d.v); renderLayer(); };
