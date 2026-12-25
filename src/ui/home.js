@@ -4,7 +4,7 @@ import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { ui } from './state.js';
 import { esc, today, unit, setsOn } from './core.js';
-import { upNextCard, recoveryCard } from './log.js';
+import { recoveryCard } from './log.js';
 import { clubData } from './sheets-insights.js';
 
 export function viewHome() {
@@ -31,8 +31,26 @@ export function viewHome() {
     </div>`;
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home">
-      ${live ? `<button class="card livecard" data-act="tab" data-tab="log"><span class="muted small">WORKOUT IN PROGRESS</span><b>${done} of ${todaySets.length} sets</b><span>Continue →</span></button>` : upNextCard({ max: 5 }) || `<section class="card upnext"><span class="muted small">NO PROGRAM RUNNING</span><h3>Free training</h3><button class="primary wide" data-act="tab" data-tab="log">Start a workout</button></section>`}
+      ${live ? hcard('livecard', 'WORKOUT IN PROGRESS', `${done} of ${todaySets.length} sets`, '', `<button class="primary" data-act="tab" data-tab="log">Continue</button>`, 'data-act="tab" data-tab="log"') : nextCard()}
       ${stats}
       ${recoveryCard({ compact: true })}
     </div>`;
+}
+
+// The top card: one line of what's happening and its buttons beside it, the same size whether a workout
+// is under way or the next program day is waiting.
+function hcard(cls, label, title, sub, btns, open = '') {
+  return `<section class="card hcard ${cls}"><span class="muted small hlabel">${label}</span>
+    <div class="hrow"><button class="hmain" ${open}><b>${title}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</button><div class="btns">${btns}</div></div></section>`;
+}
+function nextCard() {
+  const p = P.active();
+  if (!p) return hcard('upnext', 'NO PROGRAM RUNNING', 'Free training', '', `<button class="primary" data-act="tab" data-tab="log">Start</button>`);
+  const st = P.status(p);
+  if (st.finished) return hcard('upnext', 'PROGRAM COMPLETE', esc(p.name), `${st.done} workouts`, `<button class="primary" data-act="openprog" data-id="${p.id}">Results</button>`, `data-act="openprog" data-id="${p.id}"`);
+  const n = st.next, day = p.days[n.dy];
+  const deload = (p.deloadWeeks || []).includes(n.wk);
+  const sub = `Week ${n.wk}${p.weeks ? ` of ${p.weeks}` : ''} · ${P.itemsFor(p, n.dy, n.wk).length} exercises${deload ? ' · deload' : ''}`;
+  return hcard('upnext', `UP NEXT · ${esc(p.name).toUpperCase()}`, esc(day.name), sub,
+    `<button class="primary" data-act="startday" data-id="${p.id}">${n.pending ? 'Continue' : 'Start'}</button><button data-act="skipday" data-id="${p.id}">Skip</button>`, `data-act="openprog" data-id="${p.id}"`);
 }
