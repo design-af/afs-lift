@@ -6,6 +6,7 @@ import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
 import { openHub, hubTab } from './core.js';
 import { ensureStarted } from './sheets-workout.js';
+import { refreshNext } from './actions-workout.js';
 import * as F from '../feedback.js';
 import { liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
@@ -14,9 +15,9 @@ import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
-import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore } from './log.js';
+import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore, resyncLive } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
-import { openPlates, saveLoading } from './sheets-tools.js';
+import { openPlates, plateInv, plateStep, saveLoading } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
 import * as B from '../backup.js';
@@ -50,13 +51,20 @@ A.back = async () => {
   // plate calculator opened from a set: if you changed the weight, offer to put it on the set
   if (st?.type === 'plates' && st.setId && S.get('sets', st.setId)) {
     const t = parseFloat(st.target), t0 = parseFloat(st.start);
-    if (t > 0 && Math.abs(t - (t0 || 0)) > 1e-6) {
+    const r = parseInt(st.reps, 10), r0 = parseInt(st.startReps, 10);
+    const wCh = t > 0 && Math.abs(t - (t0 || 0)) > 1e-6, rCh = r > 0 && r !== (r0 || 0);
+    if (wCh || rCh) {
       const s = S.get('sets', st.setId);
-      const ok = await confirmBox(`Change this set from <b>${C.num(t0 || 0, 2)}</b> to <b>${C.num(t, 2)} ${unit()}</b>?`, 'Change set');
+      const what = `${wCh ? `<b>${C.num(t, 2)} ${unit()}</b>` : `${C.num(t0 || 0, 2)} ${unit()}`} × ${rCh ? `<b>${r}</b>` : r0 || '—'}`;
+      const ok = await confirmBox(`Change this set to ${what}?`, 'Change set');
       if (ok) {
         const kg = C.fromUnit(t, unit());
-        await S.put('sets', { ...s, kg, ...(C.isDone(s) ? {} : { tkg: s.tkg ? kg : s.tkg }) });
-        toast('Set weight updated');
+        const upd = { ...s };
+        if (wCh) { upd.kg = kg; if (!C.isDone(s) && s.tkg) upd.tkg = kg; }
+        if (rCh) { upd.reps = r; if (!C.isDone(s) && s.treps) upd.treps = r; }
+        await S.put('sets', upd);
+        refreshNext(s.date); resyncLive(s.date);
+        toast('Set updated');
       }
     }
   }
@@ -922,29 +930,36 @@ A.wplates = () => {
   openPlates(e.id, next.kg || next.tkg, next.id);
 };
 A.plset = async (d) => { const st = top(); st.lo[d.f] = Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
-A.pllimit = async (d) => {
-  const st = top(); const u = unit(); const p = Number(d.v);
-  const lim = (st.lo.limits[u] ||= {});
-  const cycle = [undefined, 0, 1, 2, 3, 4, 5, 6];
-  const i = cycle.indexOf(lim[p]);
-  const nx = cycle[(i + 1) % cycle.length];
-  if (nx === undefined) delete lim[p]; else lim[p] = nx;
-  await saveLoading(st.exId, st.lo); renderLayer();
+// plates you have for this exercise: tap a size to turn it off/on, −/+ by 2 (one a side), or type the count
+const invSave = async (st, p, fn) => {
+  const u = unit();
+  const cur = plateInv(st.lo, u).find((x) => x.p === p);
+  if (!cur) return;
+  const counts = { ...(st.lo.counts || {}) }, offs = { ...(st.lo.off || {}) };
+  const c = { ...(counts[u] || {}) };
+  for (const x of plateInv(st.lo, u)) c[x.p] ??= x.count; // keep what older saves meant
+  let off = new Set(plateInv(st.lo, u).filter((x) => x.off).map((x) => x.p));
+  fn(c, off);
+  counts[u] = c; offs[u] = [...off];
+  const limits = { ...(st.lo.limits || {}) }; delete limits[u];
+  st.lo = { ...st.lo, counts, off: offs, limits };
+  await saveLoading(st.exId, st.lo);
+  renderLayer();
 };
-A.plreset = async () => { const st = top(); st.lo.limits[unit()] = {}; await saveLoading(st.exId, st.lo); renderLayer(); };
+A.pltoggle = (d) => invSave(top(), Number(d.v), (c, off) => { const p = Number(d.v); if (off.has(p)) off.delete(p); else off.add(p); });
+A.plcount = (d) => invSave(top(), Number(d.v), (c) => { const p = Number(d.v); c[p] = Math.max(0, (c[p] || 0) + 2 * Number(d.d)); });
+A.plcountset = (d) => invSave(top(), Number(d.v), (c) => { const n = parseInt(d.value, 10); c[Number(d.v)] = n >= 0 ? Math.min(n, 99) : 0; });
 A.plstep = (d) => {
-  const st = top(); const u = unit();
-  const smallest = Math.min(...(S.settings.plates[u] || [2.5]));
-  const step = (smallest * st.lo.sides) / st.lo.ratio;
+  const st = top();
+  const step = plateStep(st);
   const cur = parseFloat(st.target) || 0;
   st.target = String(C.num(Math.max(0, Math.round(cur / step) * step + Number(d.v) * step), 2));
   renderLayer();
 };
-A.pluse = async (d) => {
-  const st = top(); st.target = String(C.num(Number(d.v), 2));
-  if (st.setId && S.get('sets', st.setId)) { const s = S.get('sets', st.setId); await S.put('sets', { ...s, kg: C.fromUnit(Number(d.v), unit()) }); toast('Set weight updated'); }
-  renderLayer();
-};
+A.serep = (d) => { const st = top(); st.reps = String(Math.max(0, (parseInt(st.reps, 10) || 0) + Number(d.v))); renderLayer(); };
+A.rmmode = (d) => { top().rm = d.v; renderLayer(); };
+A.rmuse = (d) => { const st = top(); st.target = d.v; if (st.rm === 'cur' || !(parseInt(st.reps, 10) > 0)) st.reps = d.r; renderLayer(); };
+A.pluse = (d) => { top().target = String(C.num(Number(d.v), 2)); renderLayer(); };
 A.clubpick = (d) => { top().club = Number(d.v); renderLayer(); };
 A.clubedit = () => { const st = top(); st.edit = !st.edit; renderLayer(); };
 A.geneq = (d, el) => { const f = top().f; const i = f.equipment.indexOf(d.v); if (i >= 0) f.equipment.splice(i, 1); else f.equipment.push(d.v); el.classList.toggle('on'); };

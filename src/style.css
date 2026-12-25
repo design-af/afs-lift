@@ -1270,3 +1270,37 @@ details.moresteps[open] > summary { display: none; }
   .jchips .jchip { min-height: 34px; }
 }
 @media (max-width: 380px) { .plan .btns button { font-size: .9rem; padding: 0 8px; } }
+
+/* set editor: weight and reps, plates, plates you have, 1RM */
+.seteditor { gap: 10px; }
+.seteditor .plfor { margin: 0; }
+.sefields { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; }
+.sefield .lab { margin: 0 0 4px; }
+.sefield .pltarget { gap: 4px; }
+.sefield .pltarget input { min-width: 0; width: 100%; font-size: 30px; padding: 6px 2px; }
+.sefield .pltarget .icon { width: 40px; height: 48px; flex: none; font-size: 22px; }
+.seteditor .barviz { height: 128px; margin: 4px 0; }
+.seteditor .plline { margin: 0; }
+.seplates h4, .se1rm h4 { margin: 0 0 8px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.plinvs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.plinv { display: flex; align-items: center; gap: 4px; }
+.plinv .plchip { width: 52px; height: 38px; flex: none; border-radius: 9px; background: var(--pc); color: #0b0c0e; font-weight: 800; font-variant-numeric: tabular-nums; border: 0; }
+.plinv.off .plchip { background: transparent; color: var(--mute); border: 1.5px dashed var(--line); text-decoration: line-through; }
+.plinv .icon.sm { width: 30px; height: 34px; border: 1px solid var(--line); border-radius: 8px; font-size: 18px; flex: none; }
+.plinv .plcnt { width: 100%; min-width: 0; text-align: center; font-weight: 700; font-size: 17px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+.plinv.off .plcnt, .plinv .icon.sm:disabled { opacity: .35; }
+.se1rm .rmseg { width: 100%; margin-bottom: 4px; }
+.se1rm .rmseg button { flex: 1; }
+.rmbig { text-align: center; margin: 8px 0 6px; }
+.rmbig b { font-size: 40px; font-variant-numeric: tabular-nums; }
+.rmbig span { display: block; }
+.rmgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rmrow { display: grid; grid-template-columns: 40px 1fr auto; align-items: baseline; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--bg3); border: 1px solid transparent; color: var(--fg); text-align: left; font-variant-numeric: tabular-nums; }
+.rmrow span { color: var(--mute); font-size: 13px; }
+.rmrow b { font-size: 16px; }
+.rmrow em { font-style: normal; color: var(--mute); font-size: 12px; }
+.rmrow.on { border-color: var(--accent); }
+.rmrow:last-child:nth-child(odd) { grid-column: span 2; }
+.plsetup summary { font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.plsetup[open] summary { margin-bottom: 10px; }
+.plsetup .plrow + .plrow { margin-top: 10px; }

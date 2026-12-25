@@ -71,6 +71,11 @@ function chart(pts, sel, from, unit) {
 
 export function sheetMaxChart(st) {
   const e = ex(st.id);
+  return `${sheetHead(esc(e.name))}<div class="scroll form">${maxBody(st)}</div>`;
+}
+// The 1RM view: also the 1RM tab of the exercise page.
+export function maxBody(st) {
+  const e = ex(st.id);
   const W = (kg) => We(kg, e), unit = () => uOf(e);
   st.range ||= 'all';
   const all = dailyBest(e.id);
@@ -89,8 +94,7 @@ export function sheetMaxChart(st) {
       <div><b>${W(sp.y)} ${u}</b> <span class="muted">(${W(sp.set.kg)} ${u} × ${sp.set.reps}${sp.set.rpe ? ` @${sp.set.rpe}` : ''})</span><br><span class="muted small">${esc(fmtDay(sp.date))}${from && sp.date < from ? ' · not counted' : ''}</span></div>
       <button class="icon" data-act="mxstep" data-d="1" ${i >= all.length - 1 ? 'disabled' : ''} aria-label="Next day">›</button></div>` : '';
   const manualWins = preview && m.manual && m.manual >= preview.logged;
-  return `${sheetHead(esc(e.name))}
-    <div class="scroll form">
+  return `
       <div class="mxnow"><span class="muted small">1RM used for weights</span><b>${m.value ? `${W(m.value)} ${u}` : '—'}</b><span class="muted small">${esc(maxSource(m))}${from ? ` · counting from ${esc(shortDate(from))}` : ''}</span></div>
       ${ranges}
       <div class="card chartcard">${chart(pts, st.sel, from, unit)}${readout}</div>
@@ -99,11 +103,11 @@ export function sheetMaxChart(st) {
       ${manualWins ? `<p class="small warnline">Your entered 1RM (${W(m.manual)} ${u}) is higher, so it would still be used. Clear it below to go by your sets.</p>` : ''}
       ${from ? `<button class="wide" data-act="mxfrom" data-date="">Count all history again</button>` : ''}
       ${pendingDate(e.id) && m.value ? `<button class="wide" data-act="mxreplan">Recalculate ${pendingDate(e.id) === today() ? "today's" : esc(shortDate(pendingDate(e.id))) + "'s"} sets from ${W(m.value)} ${u}<span class="small block">Sets you haven't logged yet; reps and RPE targets stay as programmed</span></button>` : ''}
-      <button class="wide ghost" data-act="setmax" data-id="${e.id}">${m.manual ? `Change or clear the 1RM you entered (${W(m.manual)} ${u})` : 'Enter a 1RM instead'}</button>
-    </div>`;
+      <button class="wide ghost" data-act="setmax" data-id="${e.id}">${m.manual ? `Change or clear the 1RM you entered (${W(m.manual)} ${u})` : 'Enter a 1RM instead'}</button>`;
 }
 
-A.maxchart = (d) => push({ type: 'maxchart', id: d.id });
+// one exercise page everywhere: the 1RM tag and the Maxes list open its 1RM tab
+A.maxchart = (d) => push({ type: 'exercise', exId: d.id, id: d.id, date: ui.date, tab: '1rm' });
 A.mxrange = (d) => { top().range = d.v; renderLayer(); };
 A.mxpt = (d) => { top().sel = d.date; renderLayer(); };
 A.mxstep = (d) => {

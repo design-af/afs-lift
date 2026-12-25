@@ -7,7 +7,7 @@ import { gvResults } from './gv-ui.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
-import { saveLoading, sheet1RM, sheetPlates } from './sheets-tools.js';
+import { saveLoading, setEditorLive } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, refreshNext, rowValues } from './actions-workout.js';
 import { resyncLive } from './log.js';
@@ -141,14 +141,9 @@ document.addEventListener('input', (ev) => {
         const v = parseFloat(el.value);
         if (v >= 0) { st.lo.base = C.fromUnit(v, unit()); saveLoading(st.exId, st.lo); }
       } else st[el.dataset.f] = el.value;
-      const tmp = document.createElement('div');
-      tmp.innerHTML = sheetPlates(st);
-      $('#pl-out').innerHTML = $('#pl-out', tmp).innerHTML;
-    } else if (b === 'rm') {
-      st[el.dataset.f] = el.value;
-      const tmp = document.createElement('div');
-      tmp.innerHTML = sheet1RM(st);
-      $('#rm-out').innerHTML = $('#rm-out', tmp).innerHTML;
+      const live = setEditorLive(st);
+      $('#pl-out').innerHTML = live.out;
+      if ($('#se-rm')) $('#se-rm').innerHTML = live.rm;
     }
   }
 });

@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
+import { maxBody } from './sheets-max.js';
 import * as X from '../exlib.js';
 import { MUSCLES, guessMuscles } from '../muscles.js';
 import { top, ui } from './state.js';
@@ -281,7 +282,7 @@ export function historyTab(st, e) {
   return dates.slice(0, limit).map((d) => {
     const list = by.get(d).sort(C.setOrder);
     const top = isWeighted(e) ? C.dayTop(list) : null; // the top working set's estimate; warm-ups alone show none
-    const best = top ? C.e1rm(top.kg, top.reps) : 0;
+    const best = top ? C.e1rmAt(top.kg, top.reps, top.rpe) : 0; // same estimate as the 1RM tab
     const hn = S.get('notes', `${d}|${e.id}`);
     return `<section class="card hist" data-act="gotodate" data-date="${d}">${hn ? `<p class="exnote">${esc(hn.text)}</p>` : ''}<div class="hhead"><b>${dateLabel(d)}${dateLabel(d).includes(',') ? '' : ` · ${shortDate(d)}`}</b>${best ? `<span class="muted small">e1RM ${W(best)} ${unit()}</span>` : ''}</div>
       ${list.map((s) => `<div class="setrow"><span>${fmtSet(s, e)}</span>${prs.has(s.id) ? `<span class="pr">${icon('trophy')}</span>` : ''}${s.note ? `<span class="snote">${esc(s.note)}</span>` : ''}</div>`).join('')}</section>`;
@@ -318,8 +319,10 @@ export function sheetExercise(st) {
   if (!e) return sheetHead('Exercise') + '<p class="pad">This exercise was deleted.</p>';
   st.tab ||= 'form';
   st.graph ||= { metric: null, range: '6m' };
-  const tabs = [['form', 'How to'], ['history', 'History'], ['graph', 'Graph'], ['records', 'Records']];
-  const body = st.tab === 'track' ? trackTab(st, e) : st.tab === 'history' ? historyTab(st, e) : st.tab === 'graph' ? graphBlock(e, st.graph) : st.tab === 'form' ? howToTab(e) : recordsTab(e);
+  const tabs = [['form', 'How to'], ['history', 'History'], ['graph', 'Graph'], ...(e.type === 'weight_reps' ? [['1rm', '1RM']] : []), ['records', 'Records']];
+  if (st.tab === '1rm' && e.type !== 'weight_reps') st.tab = 'records';
+  st.id = e.id; // the 1RM tab's actions read it
+  const body = st.tab === 'track' ? trackTab(st, e) : st.tab === 'history' ? historyTab(st, e) : st.tab === 'graph' ? graphBlock(e, st.graph) : st.tab === 'form' ? howToTab(e) : st.tab === '1rm' ? `<div class="form">${maxBody(st)}</div>` : recordsTab(e);
   return `${sheetHead(`<span class="dot" style="background:${cat(e).color}"></span><span class="ell">${esc(e.name)}</span>`,
       `<button class="icon" data-act="editex" aria-label="Edit exercise">${icon('edit')}</button>`)}
     ${st.date !== today() && st.tab === 'track' ? `<div class="subhead">Logging for ${dateLabel(st.date, true)}${dateLabel(st.date).includes(',') ? '' : `, ${shortDate(st.date)}`}</div>` : ''}

@@ -176,8 +176,22 @@ async def run():
 
         # plates from the workout
         await pg.click('[data-act=wplates]'); await T(400)
-        check('plates open for the exercise', 'Saved for' in await pg.inner_text('#layer'), '')
-        await pg.click('[data-act=back]'); await T()
+        check('plates open the set editor for the exercise', await pg.locator('#layer .plinv').count() >= 3 and await pg.locator('#layer #se-rm').count() == 1, '')
+        check('plates you have start at 4 of each', set(await pg.locator('#layer .plcnt').evaluate_all('els => els.map(e => e.value)')) == {'4'}, '')
+        await pg.locator('#layer .plinv').first.locator('[data-act=plcount][data-d="1"]').click(); await T(300)
+        check('+ adds 2 plates', await pg.locator('#layer .plinv').first.locator('.plcnt').input_value() == '6', '')
+        await pg.locator('#layer .plinv').first.locator('.plcnt').fill('10'); await pg.locator('#layer .plinv').first.locator('.plcnt').dispatch_event('change'); await T(300)
+        check('typing a plate count sticks', await pg.locator('#layer .plinv').first.locator('.plcnt').input_value() == '10', '')
+        await pg.locator('#layer .plinv').first.locator('.plchip').click(); await T(300)
+        check('tapping a plate size turns it off', await pg.locator('#layer .plinv.off').count() == 1, '')
+        await pg.locator('#layer .plinv').first.locator('.plchip').click(); await T(300)
+        await pg.fill('#pl-t', '225'); await pg.dispatch_event('#pl-t', 'input'); await pg.fill('#pl-r', '5'); await pg.dispatch_event('#pl-r', 'input'); await T(300)
+        rmtxt = await pg.inner_text('#se-rm')
+        check('1RM follows the weight and reps typed', '225 × 5' in rmtxt and '%' in rmtxt, rmtxt[:80])
+        await pg.locator('#se-rm .rmrow').nth(2).click(); await T(300)
+        check('tapping a 1RM row loads that weight', await pg.input_value('#pl-t') != '225', await pg.input_value('#pl-t'))
+        await pg.click('#layer.open [data-act=back]'); await T(300)
+        if await pg.locator('.modal').count(): await pg.click('.modal [data-m=no]'); await T(300)
 
         # clubs fit on one screen
         await more('My maxes')
@@ -188,8 +202,12 @@ async def run():
         check('exercises list opens with duplicate check', not errs, '; '.join(errs))
         heads = [h.strip().lower() for h in await pg.locator('#layer h2.cathead').all_inner_texts()]
         check('exercises grouped by muscle (quads, chest, hamstrings…)', 'quads' in heads and 'chest' in heads and 'legs' not in heads, str(heads))
-        await pg.locator('#layer [data-act=editexid]').first.click(); await T(500)
+        await pg.locator('#layer [data-act=openex]').first.click(); await T(500)
+        tabs = await pg.locator('#layer .tabs button').all_inner_texts()
+        check('exercise list opens the same exercise page as the workout (history, graph, records)', 'History' in tabs and 'Records' in tabs and 'Graph' in tabs, str(tabs))
+        await pg.click('#layer [data-act=editex]'); await T(500)
         check('exercise editor shows muscle chips', await pg.locator('#layer .mchips button.main').count() >= 1, '')
+        await pg.click('[data-act=back]'); await T()
         await pg.click('[data-act=back]'); await T()
         await pg.click('[data-act=back]')
         await more('Export & backup')
@@ -252,7 +270,7 @@ async def run():
         check('More has 6 rows and Settings has About inside', await pg.locator('#layer #ab-ver').count() == 1, '')
         await pg.click('[data-act=back]'); await T(200)
         await pg.click('[data-tab=more]'); await T(200)
-        check('More fits one screen', await pg.locator('#main button.listbtn').count() == 6, str(await pg.locator('#main button.listbtn').count()))
+        check('More fits one screen', await pg.locator('#main button.listbtn').count() == 5, str(await pg.locator('#main button.listbtn').count()))
         for tab in ('home', 'cal', 'programs', 'prog', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)
@@ -430,6 +448,7 @@ async def run():
         await pg.wait_for_selector('#ee-name', state='detached', timeout=20000); await T(300)
         await pg.click('.sheet input.search'); await pg.fill('.sheet input.search', 'kettlebell swing'); await pg.locator('.sheet input.search').dispatch_event('input'); await T(300)
         await pg.locator('.librow:visible').first.click(); await T(400)
+        await pg.click('#layer.open [data-act=editex]'); await T(400)
         check('kettlebell exercise steps in kg', 'weight step (kg)' in (await pg.inner_text('#layer')).lower(), '')
         while await pg.locator('#layer.open [data-act=back]').count():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)

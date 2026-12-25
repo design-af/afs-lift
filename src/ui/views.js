@@ -240,7 +240,6 @@ export function viewMore() {
   const items = [
     ['hub:strength', 'Strength', 'My maxes, lifting clubs and strength score'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
-    ['hub:calc', 'Calculators', 'Plates to load, and estimated 1RM with a percentage table'],
     ['hub:exercises', 'Exercises', 'Your exercise library, and merging names that are the same lift'],
     ['hub:data', 'Data', 'Backup and export, import from FitNotes, import a program'],
     ['settings', 'Settings', 'Units, timers, warm-ups, widget, Health Connect, about'],
