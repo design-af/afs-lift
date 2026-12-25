@@ -117,14 +117,15 @@ export function progSchedule(p) {
       const g = m.get(k);
       const isNext = st.next && st.next.wk === w && st.next.dy === di;
       if (P.sessionDone(g)) return `<button class="scell done" data-act="gotodate" data-date="${g.date}">${icon('check')}<span>${shortDate(g.date)}</span></button>`;
-      if (skipped.has(k)) return `<div class="scell skip"><span>skipped</span></div>`;
       if (isNext) return `<button class="scell next" data-act="startday" data-id="${p.id}"><b>${esc(d.name)}</b><span>${g ? 'in progress' : 'next'}</span></button>`;
-      return `<div class="scell"><span>${esc(d.name)}</span></div>`;
+      if (g) return `<button class="scell" data-act="gotodate" data-date="${g.date}"><span>${esc(d.name)}</span><span class="small">${esc(shortDate(g.date))}</span></button>`;
+      // any other day can be logged out of order (skipped ones too): tap to put it on a day
+      return `<button class="scell ${skipped.has(k) ? 'skip' : ''}" data-act="startslot" data-id="${p.id}" data-wk="${w}" data-dy="${di}"><span>${skipped.has(k) ? 'skipped' : esc(d.name)}</span></button>`;
     }).join('');
     const ph = P.phaseFor(p, w);
     rows += `<div class="srow"><div class="swk">W${w}${deload.has(w) ? '<i>deload</i>' : ph ? `<i>${esc(ph.name)}</i>` : ''}</div><div class="scells" style="grid-template-columns:repeat(${p.days.length},1fr)">${cells}</div></div>`;
   }
-  return `<p class="muted small">${st.done} done · ${st.skipped} skipped${st.total ? ` · ${st.total - st.done - st.skipped} to go` : ''}</p>${progBar(st)}<div class="sched">${rows}</div>`;
+  return `<p class="muted small">${st.done} done · ${st.skipped} skipped${st.total ? ` · ${st.total - st.done - st.skipped} to go` : ''}</p>${progBar(st)}<div class="sched">${rows}</div><p class="muted small">Tap any day to log it, even out of order.</p>`;
 }
 
 export function progHistory(p) {

@@ -498,8 +498,8 @@ function newDayView() {
   const tile = (act, ic, title, extra = '') => `<button class="ntile" data-act="${act}" ${extra}>${icon(ic)}<b>${title}</b></button>`;
   const tiles = [
     tile('add', 'plus', plan ? 'Empty' : 'Empty workout'),
-    last ? tile('repeat', 'copy', plan ? 'Repeat last' : `Repeat ${esc(shortDate(last))}`) : '',
-    tile('copyfrom', 'cal', plan ? 'Copy' : 'Copy a workout'),
+    plan ? tile('moveplan', 'cal', 'Move') : '',
+    tile('copyfrom', 'copy', plan ? 'Copy' : 'Copy a workout'),
     ui.date >= today() ? tile('restday', 'moon', 'Rest day', 'data-on="1"') : '',
     S.data.programs.length && !p ? tile('tab', 'programs', 'Start a program', 'data-tab="programs"') : '',
   ].filter(Boolean);
@@ -568,7 +568,6 @@ function planCard(p, st) {
       <div class="pstats"><span><b>~${mins}</b> min</span><span><b>${nSets}</b> sets</span></div>
     </div>
     <div class="pcats">${[...cats].filter(([nm]) => !/^uncategori[sz]ed$/i.test(nm)).map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
-    ${pend ? `<p class="ppend small">${pendDone ? `Started <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button>, not finished.` : `Set up on <button class="linkbtn" data-act="gotodate" data-date="${pend.date}">${esc(shortDate(pend.date))}</button>, nothing logged. Starting moves it here.`}</p>` : ''}
     ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => esc(ex(c.exId)?.name || 'Exercise')).join(', ')} · first or last once you start</p>` : ''}
     <div class="pgrid">${cells}</div>
     <div class="btns">${btns}<button data-act="skipday" data-id="${p.id}">Skip day</button></div>

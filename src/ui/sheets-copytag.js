@@ -70,6 +70,40 @@ export function sheetCopyFrom(st) {
 }
 A.copyfrom = () => push({ type: 'copyfrom', to: ui.date });
 A.copyfrompick = (d) => push({ type: 'copy', mode: 'here', from: d.date, to: top().to });
+// ---------- move the program day planned here to another day: { type: 'moveplan', to } ----------
+// If it's already set up on some day (nothing logged), its sets move; otherwise it's set up on the new day.
+export function sheetMovePlan(st) {
+  const p = P.active();
+  const n = p && P.status(p).next;
+  if (!n) return `${sheetHead('Move workout')}<p class="pad muted">No program day to move.</p>`;
+  const day = p.days[n.dy];
+  const from = n.pending?.date;
+  const there = st.to ? setsOn(st.to).length : 0;
+  return `${sheetHead('Move workout')}
+    <div class="scroll form">
+      <p class="muted small"><b>${esc(day.name)}</b> · ${esc(p.name)} · week ${n.wk}${from ? ` · set up on ${esc(shortDate(from))}` : ''}</p>
+      <label class="lab" for="mp-to">Move to</label><input id="mp-to" type="date" value="${esc(st.to || '')}" data-chg="mpto">
+      ${there ? `<p class="small warnline">${esc(shortDate(st.to))} already has ${there} set${there === 1 ? '' : 's'}; these are added alongside them.</p>` : ''}
+      <button class="wide primary" data-act="mpdo" ${!st.to || st.to === from ? 'disabled' : ''}>Move ${esc(day.name)}${st.to ? ` to ${esc(shortDate(st.to))}` : ''}</button>
+    </div>`;
+}
+A.moveplan = () => push({ type: 'moveplan', to: '' });
+A.mpto = (d) => { top().to = d.value; renderLayer(); };
+A.mpdo = async () => {
+  const st = top();
+  const p = P.active();
+  const n = p && P.status(p).next;
+  if (!n || !st.to) return;
+  if (n.pending?.date) {
+    const ids = [...new Set(n.pending.sets.filter((s) => s.date === n.pending.date).map((s) => s.exerciseId))];
+    const all = [...new Set(setsOn(n.pending.date).map((s) => s.exerciseId))];
+    await T.moveDay(n.pending.date, st.to, ids.length === all.length ? null : ids);
+  } else await P.startSession(p, n.wk, n.dy, st.to);
+  toast(`${p.days[n.dy].name} moved to ${shortDate(st.to)}`);
+  ui.stack.length = 0;
+  ui.date = st.to;
+  render();
+};
 A.copyout = (d) => push({ type: 'copy', mode: d.m, from: ui.date, to: d.m === 'move' ? '' : today() === ui.date ? '' : today() });
 
 // ---------- tag one day to a program day: { type: 'progtag', date, prog, wk, dy } ----------

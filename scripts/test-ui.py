@@ -680,6 +680,13 @@ async def run():
         await pg2.click('[data-tab=log]'); await T2(300)
         await pg2.click('.jchips [data-act=today]'); await T2(300)
         check('Today chip goes to today', 'today' in (await pg2.inner_text('.wtitle')).lower(), '')
+        await pg2.click('[data-tab=programs]'); await T2(300)
+        await pg2.locator('#main [data-act=openprog]').first.click(); await T2(400)
+        await pg2.click('#layer [data-act=progtab][data-t=schedule]'); await T2(300)
+        n_slots = await pg2.locator('#layer [data-act=startslot]').count()
+        await pg2.locator('#layer [data-act=startslot]').last.click(); await T2(300)
+        await pg2.locator('.asrow').first.click(); await T2(800)
+        check('any program day can be logged from the schedule (out of order)', n_slots > 0 and 'week' in (await pg2.inner_text('#toast')).lower(), await pg2.inner_text('#toast'))
         check('skip / carry / rest days without errors', not e2, '; '.join(e2))
 
         check('no page errors overall', not errs, '; '.join(errs))

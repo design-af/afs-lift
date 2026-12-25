@@ -823,6 +823,27 @@ A.startday = async (d) => {
   render();
 };
 A.opencal = () => { ui.tab = 'cal'; ui.month = ui.date.slice(0, 7); ui.calSel = ui.date; ui.stack = []; render(); };
+// Log any program day, not just the next one: pick which date it goes on.
+A.startslot = async (d) => {
+  const p = S.get('programs', d.id);
+  const wk = Number(d.wk), dy = Number(d.dy);
+  const name = `${p.days[dy].name} · week ${wk}`;
+  const opts = [...new Set([today(), ui.date, C.addDays(today(), 1)])].map((dt) => ({ k: dt, label: `Log it ${dt === today() ? 'today' : dt === C.addDays(today(), 1) ? 'tomorrow' : 'on ' + shortDate(dt)}`, value: setsOn(dt).length ? `${setsOn(dt).length} sets there already` : '', icon: 'cal' }));
+  const k = await actionSheet(name, [...opts, { k: 'pick', label: 'Another day…', icon: 'cal' }]);
+  if (!k) return;
+  let date = k;
+  if (k === 'pick') {
+    date = await promptBox(`Log ${esc(name)} on (YYYY-MM-DD)`, ui.date, 'date');
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  }
+  const skipped = (p.run.skipped || []).filter((x) => x !== P.key(wk, dy));
+  if (skipped.length !== (p.run.skipped || []).length) await S.put('programs', { ...p, run: { ...p.run, skipped } });
+  await P.startSession(S.get('programs', p.id), wk, dy, date);
+  if (!S.get('notes', 'ord|' + date)) await S.put('notes', { id: 'ord|' + date, order: dayOrder(date, dayGroups(date)) });
+  ui.stack = []; ui.tab = 'log'; ui.date = date;
+  render();
+  toast(`${p.days[dy].name} (week ${wk}) on ${shortDate(date)} · tap a set when it's done`);
+};
 // A program day set up on another day with nothing logged: bring it here and start it.
 A.pendhere = async (d) => {
   const p = S.get('programs', d.id);

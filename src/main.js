@@ -30,7 +30,7 @@ import { sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, 
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
 import { sheetAbout, sheetDatePick, sheetExport, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
 import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
-import { sheetBackfill, sheetCopy, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
+import { sheetBackfill, sheetCopy, sheetMovePlan, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
 import { sheetGvPick } from './ui/gv-ui.js';
@@ -56,6 +56,7 @@ Object.assign(SHEETS, {
   maxchart: sheetMaxChart,
   exnames: sheetNames,
   copy: sheetCopy,
+  moveplan: sheetMovePlan,
   copyfrom: sheetCopyFrom,
   progtag: sheetProgTag,
   backfill: sheetBackfill,

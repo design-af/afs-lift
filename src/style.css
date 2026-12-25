@@ -1212,9 +1212,9 @@ details.moresteps[open] > summary { display: none; }
 .jchips .jchip { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 10px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--bg3); color: var(--fg); font-weight: 600; font-size: .92rem; white-space: nowrap; }
 .jchips .jchip svg { width: 16px; height: 16px; flex: none; }
 .jchips .jchip.on { background: color-mix(in srgb, var(--accent) 22%, var(--bg2)); border-color: var(--accent); color: var(--accent); }
-.newday.fit { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding-top: 2px; padding-bottom: calc(96px + var(--safe-b, 0px)); }
+.newday.fit { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-top: 2px; padding-bottom: calc(96px + var(--safe-b, 0px)); }
 .newday.fit > * { margin: 0; flex: none; }
-.newday.fit .plan { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.newday.fit .plan { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px; }
 .plan .phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .plan .phead h3 { font-size: 28px; margin: 2px 0 0; }
 .plan .pstats { display: flex; gap: 12px; flex: none; }
@@ -1223,7 +1223,7 @@ details.moresteps[open] > summary { display: none; }
 .plan .pcats { display: flex; gap: 5px; overflow: hidden; flex-wrap: nowrap; mask-image: linear-gradient(90deg, #000 85%, transparent); }
 .plan .pcats span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg3); font-size: .74rem; white-space: nowrap; }
 .plan .pcats i { width: 6px; height: 6px; border-radius: 50%; }
-.plan .pgrid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(min-content, 1fr); gap: 6px; overflow-y: auto; align-content: start; }
+.plan .pgrid { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
 .plan .pcell { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; padding: 7px 8px 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--bg3) 60%, transparent); border-left: 3px solid var(--cat); text-align: left; min-width: 0; color: var(--fg); }
 .plan .pcell b { font-size: .86rem; line-height: 1.15; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .plan .pcell span { font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
