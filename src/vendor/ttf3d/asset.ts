@@ -89,8 +89,15 @@ export function readClip(bytes: ArrayBuffer): Asset<ClipHeader> {
   return new Asset(header, bytes, start)
 }
 
-async function get(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { signal })
+// AFS Lift: the app swaps in a fetch that keeps downloaded files on the phone.
+type Fetcher = (url: string, signal?: AbortSignal) => Promise<Response>
+let fetcher: Fetcher = (url, signal) => fetch(url, { signal })
+export function setFetcher(f: Fetcher) {
+  fetcher = f
+}
+
+export async function get(url: string, signal?: AbortSignal) {
+  const response = await fetcher(url, signal)
   if (!response.ok) throw new Error(`${response.status} for ${url}`)
   return response
 }

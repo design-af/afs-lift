@@ -11,6 +11,7 @@ import { A, top, ui } from './state.js';
 import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate } from './core.js';
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
+import * as T3 from '../ttf3d.js';
 
 // ---- import / export
 // Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
@@ -147,7 +148,10 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-live" data-setting ${s.liveTimers !== false ? 'checked' : ''}> Show workout time and rest timer in the notification bar</label>
       <label class="check"><input type="checkbox" id="st-awake" data-setting ${s.keepAwake !== false ? 'checked' : ''}> Keep the screen on during a workout <span class="muted small">&nbsp;while the workout clock runs and the app is open</span></label>
       <label class="check"><input type="checkbox" id="st-fb" data-setting ${s.fbSurvey !== false ? 'checked' : ''}> Ask how it went when a workout is done <span class="muted small">&nbsp;recovery, pump, workload, joints</span></label>
-      <label class="check"><input type="checkbox" id="st-gv" data-setting ${s.gvAnimations !== false ? 'checked' : ''}> Show exercise animations <span class="muted small">&nbsp;© Gym visual, load when online</span></label>
+      <label class="check"><input type="checkbox" id="st-t3" data-setting ${s.t3Animations !== false ? 'checked' : ''}> Show 3D exercise animations <span class="muted small">&nbsp;downloaded once per exercise and kept on your phone</span></label>
+      ${T3.native ? `<p class="muted small t3store" id="t3-kept">3D kept on this phone: …</p>
+      <div class="btns"><button class="ghost" data-act="t3all">Download all (${T3.t3Sex()} body)</button><button class="ghost" data-act="t3del">Delete downloaded 3D</button></div>` : ''}
+      <label class="check"><input type="checkbox" id="st-gv" data-setting ${s.gvAnimations !== false ? 'checked' : ''}> Show GIF animations where there's no 3D <span class="muted small">&nbsp;© Gym visual, load when online</span></label>
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}`)}
       ${sec('', 'Home Screen widget', 'What it shows', `
       <p class="muted small">Long-press your Home Screen, choose Widgets, and add AFS Lift. It shows up to four of these, in this order, and opens the app to the page above.</p>
@@ -235,4 +239,29 @@ A.impgo = async () => {
   }
   renderLayer();
   render();
+};
+
+// ---- 3D animations kept on the phone
+const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
+export function t3KeptFill() {
+  const el = document.getElementById('t3-kept');
+  if (el) T3.t3Stats().then(({ files, bytes }) => { el.textContent = files ? `3D kept on this phone: ${mb(bytes)} (${files} files)` : '3D kept on this phone: nothing yet — each exercise downloads the first time you open it.'; });
+}
+new MutationObserver(() => { if (document.getElementById('t3-kept')?.textContent.endsWith('…')) t3KeptFill(); }).observe(document.documentElement, { childList: true, subtree: true });
+A.t3all = async () => {
+  const el = document.getElementById('t3-kept');
+  if (el) el.textContent = 'Checking what\'s needed…';
+  const need = await T3.t3AllSize();
+  if (!need) { if (el) el.textContent = 'Couldn\'t reach the 3D files. Try again when you\'re online.'; return; }
+  if (!need.files) { t3KeptFill(); return; }
+  if (!(await confirmBox(`Download ${mb(need.bytes)} of 3D animations for the ${T3.t3Sex()} body? Best on wifi. Exercises you've already opened aren't downloaded again.`, 'Download'))) { t3KeptFill(); return; }
+  try {
+    await T3.t3DownloadAll((d, n) => { const e = document.getElementById('t3-kept'); if (e) e.textContent = `Downloading 3D… ${d} of ${n}`; });
+  } catch { const e = document.getElementById('t3-kept'); if (e) e.textContent = 'Download stopped. Try again when you\'re online.'; return; }
+  t3KeptFill();
+};
+A.t3del = async () => {
+  if (!(await confirmBox('Delete the 3D animations kept on this phone? They download again when you open an exercise.', 'Delete'))) return;
+  await T3.t3DeleteAll();
+  t3KeptFill();
 };

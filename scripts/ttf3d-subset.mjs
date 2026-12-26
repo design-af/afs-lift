@@ -1,6 +1,6 @@
 // Copies the 3D exercises AFS Lift uses from a clone of github.com/cihataykas/talktofit-3d-exercises into
-// public/ttf3d (clips, the bodies and equipment they need, skins, the gym3d licence) and writes the short
-// catalogue to src/data/ttf3d.json. Usage: node scripts/ttf3d-subset.mjs <clone> <id> [id…]   (or ids from a file with @file)
+// public/ttf3d for the browser test space (clips, the bodies and equipment they need, skins, the gym3d licence)
+// and writes the catalogue to src/data/ttf3d.json. The phone app downloads from GitHub Pages instead. Usage: node scripts/ttf3d-subset.mjs <clone> <id> [id…]   (or ids from a file with @file)
 import fs from 'fs';
 import path from 'path';
 const [src, ...args] = process.argv.slice(2);
@@ -20,6 +20,7 @@ for (const id of ids) for (const sex of ['male', 'female']) {
 fs.rmSync(OUT, { recursive: true, force: true });
 let bytes = 0;
 for (const f of files) { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.copyFileSync(path.join(R, f), path.join(OUT, f)); bytes += fs.statSync(path.join(OUT, f)).size; }
-const rows = ids.map((id) => cat.find((e) => e.id === id)).map(({ id, name, muscles, mistakes }) => [id, name, muscles.map((m) => [m.name, m.share]), mistakes.map((m) => [m.id, m.region, m.label])]);
-fs.writeFileSync('src/data/ttf3d.json', JSON.stringify({ rows }));
+// the whole catalogue ships (names for matching); `web` lists the ones bundled for the browser test space
+const rows = cat.map(({ id, name, muscles, mistakes }) => [id, name, muscles.map((m) => [m.name, m.share]), mistakes.map((m) => [m.id, m.region, m.label])]);
+fs.writeFileSync('src/data/ttf3d.json', JSON.stringify({ rows, web: ids }));
 console.log(`${ids.length} exercises, ${files.size} files, ${(bytes / 1e6).toFixed(1)} MB`);

@@ -3,6 +3,9 @@ name: Build and release APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/pages-3d.yml'
+      - 'scripts/build-3d-site.mjs'
   workflow_dispatch:
 
 permissions:

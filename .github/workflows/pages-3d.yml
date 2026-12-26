@@ -1,0 +1,46 @@
+# Publishes the 3D exercise data (TalktoFit 3D Exercises, MIT) to GitHub Pages for the app to download.
+# Nothing here goes into the APK or the repo. Runs by hand and weekly, picking up the latest upstream release.
+name: Publish 3D data
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * 1'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the latest TalktoFit 3D release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh api repos/cihataykas/talktofit-3d-exercises/releases/latest --jq .tag_name || true)
+          if [ -n "$TAG" ]; then git clone --depth 1 --branch "$TAG" https://github.com/cihataykas/talktofit-3d-exercises upstream; else git clone --depth 1 https://github.com/cihataykas/talktofit-3d-exercises upstream; fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - run: node scripts/build-3d-site.mjs upstream site "$TAG"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

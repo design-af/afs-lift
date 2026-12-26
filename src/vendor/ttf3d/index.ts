@@ -2,11 +2,11 @@
 // `interactive` option, for the locked small view.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { Library, type Asset, type Framing, type Header, type Sex } from './asset'
+import { Library, get, type Asset, type Framing, type Header, type Sex } from './asset'
 import { paintMuscles, paintSpot } from './paint'
 import { Skin, type Weights } from './skin'
 
-export { Library, readClip } from './asset'
+export { Library, readClip, setFetcher } from './asset'
 export type { ClipHeader, Framing, Header, RigHeader, Sex } from './asset'
 export { Skin } from './skin'
 export type { Weights } from './skin'
@@ -288,7 +288,11 @@ export class ExercisePlayer {
   private texture(sex: Sex) {
     let skin = this.skins.get(sex)
     if (!skin) {
-      skin = new THREE.TextureLoader().loadAsync(this.library.skin(sex)).then((texture) => {
+      // AFS Lift: through the same fetch as everything else, so the picture is kept on the phone too
+      skin = get(this.library.skin(sex)).then((r) => r.blob()).then((blob) => {
+        const url = URL.createObjectURL(blob)
+        return new THREE.TextureLoader().loadAsync(url).finally(() => URL.revokeObjectURL(url))
+      }).then((texture) => {
         texture.colorSpace = THREE.SRGBColorSpace
         // The rigs count v from the top of the picture.
         texture.flipY = false

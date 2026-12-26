@@ -6,7 +6,7 @@
 import * as S from '../store.js';
 import * as T from '../ttf3d.js';
 import { A, top } from './state.js';
-import { esc, icon, push, renderLayer, sheetHead } from './core.js';
+import { esc, icon, push, render, renderLayer, sheetHead } from './core.js';
 
 const slots = new Map(); // key -> { canvas, player: Promise, id, sex }
 const playing = new Set(); // small views you started, by exercise id, for this session
@@ -32,8 +32,18 @@ function frameOut(f) {
   if (l) l.textContent = f + 1;
 }
 
+// a newer catalogue kept from an earlier check, then (once a day) look for updated files
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  T.loadKeptCatalog().then((ok) => ok && render());
+  T.t3Sync().then((ok) => ok && render());
+}
+
 // put each slot's canvas into the figure drawn for it, and load what that figure shows
 async function mount(fig) {
+  start();
   const id = fig.dataset.t3, full = fig.dataset.key === 'full', sex = full ? (top()?.sex || T.t3Sex()) : T.t3Sex();
   const s = slot(fig.dataset.key, full);
   fig.querySelector('.t3box').appendChild(s.canvas);
@@ -51,7 +61,12 @@ async function mount(fig) {
       const seek = full && document.getElementById('t3-seek');
       if (seek) seek.max = p.frames - 1;
       if (full) apply(p, top());
-    } catch (err) { if (err?.name !== 'AbortError') { s.id = ''; fig.classList.add('t3off'); } }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      s.id = ''; fig.classList.add('t3off');
+      // not kept and can't download (offline): the small view falls back to the GIF for this session
+      if (!full) { T.t3Fail(id); render(); if (top()) renderLayer(); }
+    }
   } else fig.classList.add('t3ready');
 }
 let queued = false;

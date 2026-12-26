@@ -259,6 +259,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-live') patch.liveTimers = el.checked;
     if (el.id === 'st-awake') { patch.keepAwake = el.checked; if (!el.checked) keepAwake(false); }
     if (el.id === 'st-gv') patch.gvAnimations = el.checked;
+    if (el.id === 'st-t3') patch.t3Animations = el.checked;
     if (el.id === 'st-fb') patch.fbSurvey = el.checked;
     if (el.id === 'st-start') patch.startPage = el.value;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
