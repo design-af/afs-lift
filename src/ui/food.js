@@ -10,6 +10,8 @@ import * as X from '../supps.js';
 import { hcWorkoutStats, isNative, scanBarcode } from '../native.js';
 import { A, top, ui } from './state.js';
 import { suppChips } from './food-plan.js';
+import { dayClose, progStrip } from './food-prog.js';
+import * as N from '../foodprog.js';
 import { $, confirmBox, dateLabel, esc, icon, modal, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
 
 // targets as the form keeps them
@@ -53,13 +55,13 @@ function summary(date) {
 // the seven days up to the one on screen's week; days with nothing logged say so instead of showing 0
 function week(date) {
   const from = C.weekStartOf(date, S.settings.weekStart);
-  const partial = S.settings.foodPartial || {};
+  const half = (d) => ['part', 'check'].includes(F.dayState(d));
   const days = Array.from({ length: 7 }, (_, i) => C.addDays(from, i));
   const tot = days.map((d) => (F.logged(d) ? F.dayTotal(d).kcal : null));
   const max = Math.max(...days.map((d, i) => Math.max(tot[i] || 0, F.targetOn(d)?.kcal || 0)), 1);
   return `<div class="fweek">${days.map((d, i) => {
     const t = F.targetOn(d)?.kcal;
-    return `<button class="${d === date ? 'on' : ''} ${d === today() ? 'today' : ''} ${partial[d] ? 'part' : ''}" data-act="foodgo" data-date="${d}" aria-label="${esc(dateLabel(d, true))}: ${tot[i] == null ? 'nothing logged' : `${r0(tot[i])} calories${partial[d] ? ', partly logged' : ''}`}">
+    return `<button class="${d === date ? 'on' : ''} ${d === today() ? 'today' : ''} ${half(d) && d !== today() ? 'part' : ''}" data-act="foodgo" data-date="${d}" aria-label="${esc(dateLabel(d, true))}: ${tot[i] == null ? 'nothing logged' : `${r0(tot[i])} calories${half(d) ? ', partly logged' : ''}`}">
       <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i><small>${tot[i] == null ? '–' : r0(tot[i])}</small></button>`;
   }).join('')}</div>`;
 }
@@ -94,15 +96,15 @@ export function viewFood() {
     : `<div class="ffoot"><button class="primary" data-act="foodadd">${plate.length ? `Finish plate (${plate.length})` : 'Add food'}</button><button class="fscan" data-act="foodadd" data-tab="scan" aria-label="Scan a barcode">${icon('scan')}</button></div>`;
   return `<header class="top daybar">
       <button class="icon" data-act="foodday" data-d="-1" aria-label="Day before">${icon('back')}</button>
-      <button class="title" data-act="foodmenu"><span>${esc(dateLabel(date))}</span>${(S.settings.foodPartial || {})[date] ? '<small>partly logged</small>' : ''}</button>
+      <button class="title" data-act="foodmenu"><span>${esc(dateLabel(date))}</span>${F.targetOn(date)?.shift ? `<small>${F.targetOn(date).train ? 'training' : 'rest'} day</small>` : ''}</button>
       <button class="icon flip" data-act="foodday" data-d="1" aria-label="Day after">${icon('back')}</button>
     </header>
     <div class="scroll food">
-      ${week(date)}${summary(date)}
+      ${progStrip(date)}${week(date)}${summary(date)}
       ${suppChips(date)}
-      <div class="ftiles"><button data-act="caffeine"><span>Caffeine</span><b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}<small> mg${S.settings.cafLimit ? ` of ${S.settings.cafLimit}` : ''}</small></b></button><button data-act="${F.targetOn(date) ? 'foodfill' : 'foodtargets'}"><span>${F.targetOn(date) ? 'From my staples' : 'No targets yet'}</span><b>${F.targetOn(date) ? 'Fill my day' : 'Set targets'}</b></button></div>
+      <div class="ftiles"><button data-act="caffeine"><span>Caffeine</span><b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}<small> mg${S.settings.cafLimit ? ` of ${S.settings.cafLimit}` : ''}</small></b></button><button data-act="foodfill"><span>From my staples</span><b>Fill my day</b></button></div>
       ${list.length ? '' : `<div class="fempty"><p class="muted">Nothing logged ${date === today() ? 'yet today' : 'on this day'}.</p>${prev ? `<button data-act="foodcopyprev">Copy the day before</button>` : ''}</div>`}
-      ${timeline(date)}
+      ${timeline(date)}${dayClose(date)}
     </div>${foot}`;
 }
 const goto = (d) => { st0.date = d; st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
@@ -120,17 +122,17 @@ const undoable = (msg, undo) => toastAction(msg, 'Undo', async () => { await und
 A.foodremove = async () => { const ids = [...st0.sel]; const undo = await F.remove(ids); st0.sel.clear(); render(); undoable(`Removed ${ids.length} food${ids.length === 1 ? '' : 's'}`, undo); };
 A.foodcopyprev = async () => { const ids = F.onDay(C.addDays(st0.date, -1)).map((e) => e.id); if (!ids.length) return toast('Nothing logged the day before'); const undo = await F.transfer(ids, st0.date, null, false); render(); undoable(`Copied ${ids.length} food${ids.length === 1 ? '' : 's'}`, undo); };
 A.foodmenu = async () => {
-  const date = st0.date, part = (S.settings.foodPartial || {})[date], n = F.onDay(date).length;
+  const date = st0.date, tg = F.targetOn(date), n = F.onDay(date).length;
   const b = (m, l, sub = '') => `<button data-m="${m}">${l}${sub ? `<span class="muted small block">${sub}</span>` : ''}</button>`;
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
     ${date === today() ? '' : b('today', 'Today')}${b('prev', 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
-    ${n ? b('part', part ? 'Count this day as complete' : 'Mark as partly logged', part ? '' : 'Keeps a day you didn\'t finish out of your averages') : ''}
+    ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
     ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
   if (v === 'all') { F.onDay(date).forEach((e) => st0.sel.add(e.id)); return render(); }
-  if (v === 'part') { const p = { ...(S.settings.foodPartial || {}) }; if (part) delete p[date]; else p[date] = true; await S.saveSettings({ foodPartial: p }); return render(); }
+  if (v === 'train') { await S.saveSettings({ foodTrain: { ...(S.settings.foodTrain || {}), [date]: tg.train ? 0 : 1 } }); return render(); }
   if (v === 'hours') { await S.saveSettings({ foodAllHours: !S.settings.foodAllHours }); return render(); }
   A.foodtargets();
 };
@@ -164,7 +166,7 @@ export function sheetFoodTargets(st) {
   const f = (k, l, u) => `<div><label class="lab" for="ft-${k}">${l}</label><input id="ft-${k}" data-fin="target" data-f="${k}" inputmode="decimal" value="${t[k] || ''}" placeholder="${u}"></div>`;
   const m = F.kcalOf(t);
   return `${sheetHead('Targets')}<div class="scroll form">
-    <button class="wide" data-act="foodgen">Work them out for me</button>
+    ${N.active() ? '<p class="muted small">Your nutrition program set these. Change them here and they hold until its next check-in.</p>' : '<button class="wide" data-act="npnew">Start a program instead</button>'}
     <div class="row2">${f('kcal', 'Calories', 'kcal')}${f('p', 'Protein', 'g')}</div>
     <div class="row2">${f('c', 'Carbs (optional)', 'g')}${f('f', 'Fat (optional)', 'g')}</div>
     <p class="muted small" id="ft-out">${t.c && t.f && t.p ? `Those macros add up to ${r0(m)} kcal.` : 'Leave out anything you don\'t track.'}</p>
@@ -174,10 +176,10 @@ export function sheetFoodTargets(st) {
     <p class="muted small">Spare room on top of your target on training days: the lower of the app's and your watch's active calories. It never raises the target itself.</p>
     <button class="primary wide" data-act="ftsave">Save targets</button></div>`;
 }
-A.foodtargets = () => { push({ type: 'foodtargets', t: targetForm(F.targetOn(st0.date)), from: today() }); };
+A.foodtargets = () => { push({ type: 'foodtargets', t: targetForm(F.baseTarget(st0.date)), from: today() }); };
 A.ftfrom = (d) => { if (d.value) top().from = d.value; };
 A.ftbuffer = (d) => S.saveSettings({ foodBuffer: d.checked });
-A.ftsave = async () => { const st = top(); if (!Object.values(st.t).some((x) => x > 0)) return toast('Enter at least one target'); await F.setTarget(st.t, st.from); pop(); toast('Targets saved'); };
+A.ftsave = async () => { const st = top(); if (!Object.values(st.t).some((x) => x > 0)) return toast('Enter at least one target'); const { shift, days, prog } = F.baseTarget(st.from) || {}; await F.setTarget({ ...st.t, ...(shift ? { shift, days } : {}), ...(prog ? { prog } : {}) }, st.from); pop(); toast('Targets saved'); };
 
 // ---------------------------------------------------------------- the logger
 const TABS = [['search', 'Search'], ['scan', 'Scan'], ['quick', 'Quick add'], ['library', 'Library'], ['describe', 'Describe']];

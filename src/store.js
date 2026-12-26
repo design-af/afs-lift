@@ -2,8 +2,8 @@
 // All reads come from `data`; every write goes to memory and IndexedDB together.
 
 const DB_NAME = 'afs-lift';
-const DB_VERSION = 3;
-export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog'];
+const DB_VERSION = 4;
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog', 'foodprogs'];
 
 export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
@@ -34,10 +34,11 @@ export const DEFAULT_SETTINGS = {
   backupKeep: 14,
   usdaKey: '', // FoodData Central key for brand search; empty = its shared demo key (30 lookups an hour)
   foodTargets: [], // [{ from, kcal, p, c, f }]
-  foodPartial: {}, // days not fully logged, left out of averages
+  foodDays: {}, // what you said about a day's log: 'full' or 'part' (part days stay out of averages)
+  foodTrain: {}, // days you marked as training (1) or not (0) for the food target
   foodAllHours: false,
   foodBuffer: true, // show the workout's calories as spare room
-  foodPlan: {}, // what targets were last worked out from: { cm, act, goal, protein, fat }
+  foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, protein, fat, shift }
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',

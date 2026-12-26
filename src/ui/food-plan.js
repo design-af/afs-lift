@@ -1,4 +1,4 @@
-// AFS Lift UI: planning the day's food. Working out targets, filling the day from staples, supplements,
+// AFS Lift UI: planning the day's food. Filling the day from staples, supplements,
 // caffeine and the full nutrient list. Maths in src/foodplan.js and src/supps.js.
 import * as S from '../store.js';
 import * as C from '../calc.js';
@@ -7,61 +7,10 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dateLabel, esc, icon, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
-import { clockName, dec, plateAdd, plateNow, targetForm } from './food.js';
+import { clockName, dec, plateAdd, plateNow } from './food.js';
 
 const r0 = (v) => C.num(v, 0);
 const chips = (act, list, on) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${String(v) === String(on) ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
-const wt = (kg, d = 1) => `${C.num(C.toUnit(kg, S.settings.unit), d)} ${S.settings.unit}`;
-
-// ---------------------------------------------------------------- targets from your own numbers
-const GOALS = [[-0.75, 'Lose faster'], [-0.5, 'Lose'], [-0.25, 'Lose slowly'], [0, 'Maintain'], [0.2, 'Gain slowly']];
-const PROTEIN = [[1.6, '0.7'], [1.8, '0.8'], [2, '0.9'], [2.2, '1.0']];
-function genNow(st) {
-  const d = st.d, w = L.weightNow(), ex = L.expenditure(), kg = w?.kg;
-  const cm = S.settings.unit === 'lb' ? (dec(d.ft) * 12 + dec(d.inch)) * 2.54 : dec(d.cm);
-  const rest = kg && cm > 100 && S.settings.age > 0 ? L.resting({ kg, cm, age: S.settings.age, sex: S.settings.sex }) : 0;
-  const how = d.how || (ex.ready ? 'logs' : 'known');
-  const burn = how === 'logs' ? (ex.ready ? ex.kcal : 0) : how === 'known' ? dec(d.burn) : rest ? Math.round((rest * d.act) / 10) * 10 : 0;
-  const out = kg && burn >= 800 ? L.generate({ burn, kg, rate: Number(d.goal), protein: Number(d.protein), fat: Number(d.fat), sex: S.settings.sex, rest }) : null;
-  return { w, ex, how, burn, out, cm };
-}
-const genOut = (st) => {
-  const { w, how, burn, out } = genNow(st);
-  if (!w) return '<p class="muted small">Log your body weight first (More → Body), then come back.</p>';
-  if (!out) return `<p class="muted small">${how === 'logs' ? 'Not enough logged yet to measure it.' : how === 'known' ? 'Enter the calories that keep your weight steady.' : 'Enter your height and age.'}</p>`;
-  const wk = Number(st.d.goal) ? ((out.kcal - burn) * 7) / L.KCAL_PER_KG : 0;
-  return `<div class="card"><div class="fitem"><b>${r0(out.kcal)}<small>kcal</small></b><span><b>${out.p}</b> protein</span><span><b>${out.c}</b> carbs</span><span><b>${out.f}</b> fat</span></div>
-    <p class="muted small">Maintenance ${how === 'guess' ? 'guessed at' : ''} ${r0(burn)} kcal${wk ? `, so about ${wt(Math.abs(wk), 1)} ${wk < 0 ? 'lost' : 'gained'} a week` : ''}. Weight used: ${wt(w.kg)}${w.n > 1 ? ` (average of ${w.n} weigh-ins)` : `, from ${esc(dateLabel(w.date))}`}.</p>
-    ${out.notes.map((n) => `<p class="small fwarn">${n}</p>`).join('')}</div>`;
-};
-export function sheetFoodGen(st) {
-  const d = st.d, { ex, how } = genNow(st);
-  const inp = (k, l, ph = '') => `<div><label class="lab" for="fg-${k}">${l}</label><input id="fg-${k}" data-fin="gen" data-f="${k}" inputmode="decimal" value="${esc(d[k] ?? '')}" placeholder="${ph}"></div>`;
-  const need = [ex.days < L.NEED.days ? `${ex.days} of ${L.NEED.days} full days of food` : '', ex.weighs < L.NEED.weighs || ex.span < L.NEED.span ? `${ex.weighs} of ${L.NEED.weighs} weigh-ins over two weeks` : ''].filter(Boolean).join(' and ');
-  const src = {
-    logs: ex.ready ? `<p class="muted small">Over the last four weeks you averaged ${r0(ex.intake)} kcal across ${ex.days} full days, while your weight ${Math.abs(ex.perWeek) < 0.05 ? 'held steady' : `went ${ex.perWeek > 0 ? 'up' : 'down'} ${wt(Math.abs(ex.perWeek), 1)} a week`}. That puts maintenance near ${r0(ex.kcal)} kcal, usual training included.</p>` : `<p class="muted small">So far: ${need}. Until then, start from one of the other two.</p>`,
-    known: `${inp('burn', 'Calories that keep your weight steady', 'kcal a day')}<p class="muted small">If MacroFactor has been tracking you, its expenditure number is the best one to use.</p>`,
-    guess: `<div class="row2">${S.settings.unit === 'lb' ? inp('ft', 'Height (ft)') + inp('inch', 'and inches') : inp('cm', 'Height (cm)')}</div><div class="row2"><div><label class="lab" for="fg-age">Age</label><input id="fg-age" data-fin="gen" data-f="age" inputmode="numeric" value="${S.settings.age || ''}"></div><div><label class="lab">Formula for</label>${chips('fgsex', [['m', 'Male'], ['f', 'Female']], S.settings.sex)}</div></div>
-      <label class="lab">Outside the gym</label>${chips('fgset-act', L.ACTIVITY, d.act)}<p class="muted small">Only a starting point: a formula can be off by several hundred calories. Work it out again from your logs in a few weeks.</p>`,
-  }[how];
-  return `${sheetHead('Work out targets')}<div class="scroll form">
-    <label class="lab">Maintenance from</label>${chips('fgset-how', [['logs', 'My logs'], ['known', 'A number I know'], ['guess', 'A formula']], how)}${src}
-    <label class="lab">Goal</label>${chips('fgset-goal', GOALS, d.goal)}
-    <label class="lab">Protein (g per ${S.settings.unit} of body weight)</label>${chips('fgset-protein', S.settings.unit === 'lb' ? PROTEIN : PROTEIN.map(([v]) => [v, String(v)]), d.protein)}
-    <label class="lab">The rest</label>${chips('fgset-fat', [[0.25, 'More carbs'], [0.3, 'Balanced'], [0.38, 'More fat']], d.fat)}
-    <div id="fg-out">${genOut(st)}</div></div><div class="ffoot"><button class="primary" data-act="fguse">Use these numbers</button></div>`;
-}
-A.foodgen = () => push({ type: 'foodgen', d: { act: 1.375, goal: 0, protein: 1.8, fat: 0.3, ...S.settings.foodPlan } });
-for (const k of ['act', 'how', 'goal', 'protein', 'fat']) A['fgset-' + k] = (d) => { top().d[k] = d.v; renderLayer(); };
-A.fgsex = async (d) => { await S.saveSettings({ sex: d.v }); renderLayer(); };
-A.fguse = async () => {
-  const st = top(), { out } = genNow(st);
-  if (!out) return toast('Something is still missing');
-  await S.saveSettings({ foodPlan: { ...st.d } });
-  pop();
-  const t = top();
-  if (t?.type === 'foodtargets') { t.t = targetForm(out); renderLayer(); toast('Check them, then save'); }
-};
 
 // ---------------------------------------------------------------- fill the day from staples
 export function sheetFoodFill(st) {
@@ -74,7 +23,7 @@ export function sheetFoodFill(st) {
       ${p.items.map((e) => `<p><span>${esc(e.food.name)}</span><b>${esc(F.amountText(e))}</b></p>`).join('')}
       <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">Put on plate</button></footer></div>`;
   };
-  const why = !rem ? '<p class="muted center fhint">Set targets first, so there\'s something to fill.</p><button class="wide" data-act="foodtargets">Set targets</button>'
+  const why = !rem ? '<p class="muted center fhint">Start a nutrition program or set targets first, so there\'s something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button>'
     : !L.staples().length ? '<p class="muted center fhint">Add the foods you keep around, with the portion you\'d normally have. This then works out which of them, and how much, fit what\'s left of your day.</p>'
       : !st.plans.length ? `<p class="muted center fhint">${rem.kcal != null && rem.kcal < 50 ? 'You\'re at your calories for the day.' : 'None of the staples you have in fit what\'s left.'}</p>` : '';
   return `${sheetHead('Fill my day', '<button class="chip ghost" data-act="staples">Staples</button>')}<div class="scroll">
@@ -200,7 +149,6 @@ A.nutrients = () => push({ type: 'nutrients', date: ui.food.date });
 document.addEventListener('input', (ev) => {
   const el = ev.target, k = el.dataset?.fin, st = top();
   if (!k || !st) return;
-  if (k === 'gen') { if (el.dataset.f === 'age') S.saveSettings({ age: Math.round(dec(el.value)) }); else st.d[el.dataset.f] = el.value; const o = $('#fg-out'); if (o) o.innerHTML = genOut(st); }
   if (k === 'suppt') st.d[el.dataset.f] = el.value;
   if (k === 'supp') st.d.n[el.dataset.f] = el.value;
 });

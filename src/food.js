@@ -83,9 +83,37 @@ export async function remove(ids) {
 }
 
 // ---- targets: [{ from, kcal, p, c, f }], so changing them doesn't rewrite the days before
-export function targetOn(date) {
+export function baseTarget(date) {
   const list = [...(S.settings.foodTargets || [])].sort((a, b) => (a.from < b.from ? -1 : 1));
   return list.filter((t) => t.from <= date).pop() || list[0] || null;
+}
+// A training day: a workout is on it (logged, or set up for today or later), unless you said otherwise.
+export function trainingDay(date) {
+  const v = S.settings.foodTrain?.[date];
+  if (v != null) return !!v;
+  const now = C.isoDate(new Date());
+  return S.data.sets.some((s) => s.date === date && (C.isDone(s) || date >= now));
+}
+// The day's target. With more on training days, rest days give it back, so the week adds up the same.
+export function targetOn(date) {
+  const t = baseTarget(date);
+  if (!t?.shift || !(t.days > 0 && t.days < 7)) return t;
+  const train = trainingDay(date), by = train ? t.shift : -Math.round((t.shift * t.days) / (7 - t.days) / 10) * 10;
+  return { ...t, kcal: t.kcal + by, c: t.c ? Math.max(0, t.c + Math.round(by / 4)) : 0, train };
+}
+// 'none' nothing logged · 'part' · 'full' · 'check' (under half its target: could be a light day or a forgotten one)
+export function dayState(date) {
+  const said = S.settings.foodDays?.[date];
+  if (said === 'part') return 'part';
+  if (!logged(date)) return 'none';
+  if (said === 'full') return 'full';
+  const t = baseTarget(date)?.kcal;
+  return t && dayTotal(date).kcal < t / 2 ? 'check' : 'full';
+}
+export async function markDay(date, v) {
+  const d = { ...(S.settings.foodDays || {}) };
+  if (v) d[date] = v; else delete d[date];
+  await S.saveSettings({ foodDays: d });
 }
 export async function setTarget(t, from) {
   await S.saveSettings({ foodTargets: [...(S.settings.foodTargets || []).filter((x) => x.from !== from), { ...t, from }] });

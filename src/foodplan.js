@@ -20,29 +20,33 @@ export function buffer(date) {
   let watch = w?.active ?? null;
   // a watch that only gives a total: take off what you'd have burned at rest (1 MET)
   if (watch == null && w?.total != null && app?.kg) watch = Math.max(0, Math.round(w.total - (app.kg * app.mins) / 60));
-  return pickBuffer(app?.active, watch);
+  const b = pickBuffer(app?.active, watch), t = F.targetOn(date);
+  // a training day that already got extra calories only has what's beyond them
+  return b && t?.train && t.shift ? (b.kcal > t.shift ? { ...b, kcal: b.kcal - t.shift, less: t.shift } : null) : b;
 }
 
 // ---- what you burn in a day, from what you logged and how your weight moved
 export const KCAL_PER_KG = 7700;
 export const NEED = { days: 14, weighs: 6, span: 14, window: 28 };
 // days: [{ date, kcal }] fully logged; weights: [{ date, kg }]. → { kcal, … } or what's still missing
-export function expenditureFrom(days, weights) {
+export function expenditureFrom(days, weights, need = NEED) {
   const have = { days: days.length, weighs: new Set(weights.map((w) => w.date)).size };
   const xs = weights.map((w) => C.parseIso(w.date) / 864e5), x0 = Math.min(...xs);
   const span = xs.length ? Math.max(...xs) - x0 : 0;
-  if (have.days < NEED.days || have.weighs < NEED.weighs || span < NEED.span) return { ready: false, ...have, span };
+  if (have.days < need.days || have.weighs < need.weighs || span < need.span) return { ready: false, ...have, span };
   const mx = xs.reduce((a, x) => a + x, 0) / xs.length, my = weights.reduce((a, w) => a + w.kg, 0) / weights.length;
   const slope = xs.reduce((a, x, i) => a + (x - mx) * (weights[i].kg - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
   const intake = days.reduce((a, d) => a + d.kcal, 0) / days.length;
   return { ready: true, kcal: Math.round((intake - slope * KCAL_PER_KG) / 10) * 10, intake: Math.round(intake), perWeek: slope * 7, ...have, span };
 }
-export function expenditure(today = C.isoDate(new Date())) {
-  const from = C.addDays(today, -NEED.window), partial = S.settings.foodPartial || {};
-  const dates = [...new Set(S.data.foodlog.map((e) => e.date))].filter((d) => d >= from && d < today && !partial[d] && F.logged(d));
+// the last four weeks of fully logged days (never today, which isn't over) and weigh-ins
+export function window(today = C.isoDate(new Date())) {
+  const from = C.addDays(today, -NEED.window);
+  const dates = [...new Set(S.data.foodlog.map((e) => e.date))].filter((d) => d >= from && d < today && F.dayState(d) === 'full');
   const weights = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date >= from && r.date <= today).map((r) => ({ date: r.date, kg: r.value }));
-  return expenditureFrom(dates.map((date) => ({ date, kcal: F.dayTotal(date).kcal })), weights);
+  return { days: dates.map((date) => ({ date, kcal: F.dayTotal(date).kcal })), weights };
 }
+export const expenditure = (today) => { const w = window(today); return expenditureFrom(w.days, w.weights); };
 // your weight as an average of the last week's weigh-ins (or the last one there is)
 export function weightNow(today = C.isoDate(new Date())) {
   const all = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date <= today).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -61,8 +65,12 @@ export function generate({ burn, kg, rate = 0, protein = 1.8, fat = 0.3, sex = '
   let kcal = burn + ((rate / 100) * kg * KCAL_PER_KG) / 7;
   const floor = Math.max(burn * 0.75, sex === 'f' ? 1200 : 1500, Math.min(rest, burn));
   if (rate < 0 && kcal < floor) { kcal = Math.min(floor, burn); notes.push('That pace needs a bigger cut than this will suggest, so expect to lose more slowly.'); }
-  kcal = Math.round(kcal / 10) * 10;
-  const p = Math.round((protein * kg) / 5) * 5;
+  const m = macros(kcal, kg, protein, fat);
+  return { ...m, notes: [...notes, ...m.notes] };
+}
+// calories split into protein (g per kg), fat (a share, never under 0.5 g per kg) and carbs with what's left
+export function macros(kcal0, kg, protein, fat) {
+  const kcal = Math.round(kcal0 / 10) * 10, p = Math.round((protein * kg) / 5) * 5, notes = [];
   let f = Math.round(Math.max((kcal * fat) / 9, 0.5 * kg));
   let c = Math.round((kcal - 4 * p - 9 * f) / 4);
   if (c < 0) { c = 0; f = Math.max(0, Math.round((kcal - 4 * p) / 9)); notes.push('Protein takes up most of these calories. Try a lower protein setting or a slower pace.'); }

@@ -11,6 +11,7 @@ import { cat, dUnit, dateLabel, esc, ex, fmtSet, icon, prsFor, setsFor, sheetHea
 import { weekSummary, clubData } from './sheets-insights.js';
 import { targetLines } from './log.js';
 import { kcalLine, kcalRefresh } from './kcal-ui.js';
+import { nutritionCard } from './food-prog.js';
 import { short } from './log.js';
 
 // ---------------------------------------------------------------- Calendar
@@ -137,12 +138,13 @@ export function viewPrograms() {
   }
   return `<header class="top"><h1>Programs</h1><button class="chip ghost" data-act="open" data-sheet="progimport">Import</button><button class="chip ghost" data-act="open" data-sheet="generate">Generate</button><button class="chip" data-act="newprog">+ New</button></header>
     <div class="scroll">
-      ${activeHtml}
+      ${activeHtml}${act ? nutritionCard() : ''}
       ${list.length ? `<h2>${act ? 'Other programs' : 'Your programs'}</h2>` : ''}
       ${list.map(card).join('')}
       ${!S.data.programs.length ? `<div class="empty"><p class="big">No programs yet.</p>
         <p class="muted">A program is a plan you follow for weeks: training days, sets and reps, and a progression rule for each lift. AFS Lift works out your weights each session and moves you through it.</p>
         <button class="primary wide" data-act="newprog">Build a program</button><button class="wide" data-act="open" data-sheet="generate">Have Claude draft one</button></div>` : ''}
+      ${act ? '' : nutritionCard()}
     </div>`;
 }
 

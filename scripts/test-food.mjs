@@ -6,6 +6,7 @@ import * as C from '../src/calc.js';
 import * as F from '../src/food.js';
 import * as L from '../src/foodplan.js';
 import * as X from '../src/supps.js';
+import * as N from '../src/foodprog.js';
 import * as D from '../src/fooddb.js';
 
 await S.openStore();
@@ -67,7 +68,7 @@ await t('days that were never logged, or only partly, are not averaged as low da
     if (i % 3 === 0) await S.put('records', { id: 'bw' + i, measureId: 'bodyweight', date: d, value: 80 });
   }
   await F.log([{ food: X.drink('coffee', 95), qty: 1, u: 'serving' }], C.addDays(today, -5), 480); // caffeine alone isn't a logged day
-  await S.saveSettings({ foodPartial: { [C.addDays(today, -1)]: true } });
+  await S.saveSettings({ foodDays: { [C.addDays(today, -1)]: 'part' } });
   const e = L.expenditure(today);
   assert.equal(e.ready, true); assert.equal(e.kcal, 2200); assert.equal(e.days, 21);
 });
@@ -139,5 +140,47 @@ await t('lookups: Open Food Facts, USDA brands and described meals', () => {
   const x = D.fromDescribed({ name: 'Eggs', measure: 'egg', count: 2, grams: 100, kcal: 143, protein: 12.6, carbs: 0.7, fat: 9.5 });
   near(F.nutrition(x).kcal, 143); assert.equal(x.u, 'egg');
   assert.equal(F.normCode('0012345'), F.normCode('12345'));
+});
+const cut = { id: 'p1', name: 'Cut', start: '2026-09-07', phases: [{ rate: -0.5, weeks: 2 }, { rate: 0, weeks: 1 }], burn: 2600, kg: 80, protein: 2, fat: 0.3, shift: 0, checkins: [] };
+await t('program: weeks, phases, when a check-in is due, and the end', () => {
+  const s = (d, p = cut) => N.status(p, d);
+  assert.equal(s('2026-09-01').waiting, true); assert.equal(s('2026-09-13').week, 1); assert.equal(s('2026-09-13').due, 0);
+  assert.equal(s('2026-09-14').due, 1); assert.equal(s('2026-09-14').week, 2); assert.equal(s('2026-09-21').phase.rate, 0);
+  assert.equal(s('2026-09-21', { ...cut, checkins: [{ week: 2 }] }).due, 0);
+  assert.equal(s('2026-09-28').due, 3); assert.equal(s('2026-10-20', { ...cut, checkins: [{ week: 3 }] }).finished, true);
+  near(N.plannedKg(cut, '2026-09-28'), 79.2, 0.01);
+});
+await t('TDEE moves from the starting number to your logs as they build up', () => {
+  const days = (k) => Array.from({ length: k }, (_, i) => ({ date: C.addDays('2026-02-01', i), kcal: 2000 })), w = (k) => Array.from({ length: k }, (_, i) => ({ date: C.addDays('2026-02-01', i), kg: 80 }));
+  assert.equal(N.burnFrom(2600, [], []).kcal, 2600);
+  const early = N.burnFrom(2600, days(7), w(7)); assert.ok(early.kcal < 2600 && early.kcal > 2450, String(early.kcal));
+  assert.equal(N.burnFrom(2600, days(21), w(21)).kcal, 2000); assert.equal(N.burnFrom(2600, days(21), w(21)).share, 1);
+});
+await t('check-in: holds without data, steps within a phase, turns with it', async () => {
+  await S.saveSettings({ foodTargets: [], foodDays: {} }); await S.del('records', 'x');
+  for (const r of [...S.data.records]) await S.del('records', r.id);
+  await S.put('foodprogs', cut); await F.setTarget({ kcal: 2160, p: 160, c: 218, f: 72, prog: 'p1' }, '2026-09-07');
+  let c = N.checkin(cut, 1); assert.equal(c.hold, true); assert.match(c.why, /0 full days/);
+  // eight weeks of eating 2,000 while weight holds: burn is really near 2,000, so the cut has to go lower, in steps
+  for (let i = -28; i < 7; i++) { const d = C.addDays('2026-09-07', i); await F.log([{ food: food('meal', 100, 8, 10, 3), qty: 2000, u: 'g' }], d, 700); await S.put('records', { id: 'r' + i, measureId: 'bodyweight', date: d, value: 80 }); }
+  c = N.checkin(cut, 1);
+  assert.equal(c.burn.kcal, 2000); assert.equal(c.w.full, 7); near(c.w.change, 0, 0.01); assert.equal(c.before.kcal - c.after.kcal, N.MAX_STEP);
+  await N.applyCheckin(cut, c, true, '2026-09-14');
+  assert.equal(F.targetOn('2026-09-13').kcal, 2160); assert.equal(F.targetOn('2026-09-14').kcal, 1960);
+  const p = S.get('foodprogs', 'p1'); assert.equal(p.checkins[0].applied, true); assert.equal(N.status(p, '2026-09-15').due, 0);
+  for (let i = 7; i < 14; i++) await F.log([{ food: food('meal', 100, 8, 10, 3), qty: 2000, u: 'g' }], C.addDays('2026-09-07', i), 700);
+  const turn = N.checkin(p, 2); assert.equal(turn.turn, true); assert.ok(turn.after.kcal >= 1950, String(turn.after.kcal)); // a new phase goes straight to its number
+  const end = N.checkin(p, 3); assert.equal(end.last, true); assert.equal(end.next.phase.rate, 0);
+  await N.applyCheckin(p, turn, false, '2026-09-21'); assert.equal(F.targetOn('2026-09-21').kcal, 1960); // declined: nothing changes
+});
+await t('a day under half its target is asked about, not counted', async () => {
+  const d = '2026-09-22'; await F.log([{ food: food('snack', 100, 5, 10, 3), qty: 500, u: 'g' }], d, 700);
+  assert.equal(F.dayState(d), 'check'); await F.markDay(d, 'full'); assert.equal(F.dayState(d), 'full'); await F.markDay(d, 'part'); assert.equal(F.dayState(d), 'part'); assert.equal(F.dayState('2026-09-25'), 'none');
+});
+await t('more on training days, same over the week, and not counted twice in the buffer', async () => {
+  await F.setTarget({ kcal: 2100, p: 160, c: 200, f: 70, shift: 150, days: 4 }, '2026-10-05');
+  await S.saveSettings({ foodTrain: { '2026-10-05': 1, '2026-10-06': 0 } });
+  assert.equal(F.targetOn('2026-10-05').kcal, 2250); assert.equal(F.targetOn('2026-10-06').kcal, 1900);
+  assert.equal(F.targetOn('2026-10-05').kcal * 4 + F.targetOn('2026-10-06').kcal * 3, 2100 * 7);
 });
 console.log(`food checks passed (${n})`);
