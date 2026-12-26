@@ -341,9 +341,20 @@ async def run():
         check('toggle back to the full list', await pg.locator('.wex').count() >= 2 and await pg.locator('.wfocus').count() == 0, '')
         await pg.click('[data-tab=log]'); await T(200)
         await pg.locator('.wex [data-act=exinfo]').first.click(); await T(600)
-        if await pg.locator('[data-act=gvpick]').count():
-            await pg.locator('[data-act=gvpick]').first.click(); await T(1000)
-            check('animation picker lists matches', await pg.locator('.gvopt').count() >= 5, str(await pg.locator('.gvopt').count()))
+        check('every exercise page has a way to change its animation', await pg.locator('#layer [data-act=gvpick]').count() >= 1, '')
+        if await pg.locator('#layer [data-act=gvpick]').count():
+            await pg.locator('#layer [data-act=gvpick]').first.click(); await T(1000)
+            n3 = await pg.locator('#layer .t3opt').count()
+            check('animation picker opens on 3D with choices', n3 >= 5, str(n3))
+            pick = await pg.locator('#layer .t3opt:not(.on)').first.get_attribute('data-v')
+            await pg.locator('#layer [data-act=gvkind][data-v=gif]').click(); await T(800)
+            check('GIF tab lists GIFs', await pg.locator('#layer .gvopt').count() >= 5, str(await pg.locator('#layer .gvopt').count()))
+            await pg.locator('#layer [data-act=gvkind][data-v="3d"]').click(); await T(500)
+            await pg.locator(f'#layer .t3opt[data-v="{pick}"]').click(); await T(1500)
+            check('picking a 3D animation swaps it on the exercise', await pg.locator(f'#layer .t3fig[data-t3="{pick}"]').count() == 1 and 'matched by name' not in (await pg.inner_text('#layer .gvctl')), await pg.inner_text('#layer .gvctl'))
+            await pg.locator('#layer [data-act=gvpick]').first.click(); await T(800)
+            await pg.locator('#layer [data-act=gvauto]').click(); await T(1200)
+            check('"automatic match" undoes the choice', await pg.locator(f'#layer .t3fig[data-t3="{pick}"]').count() == 0, '')
         while await pg.locator('#layer.open [data-act=back]').count():
             await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
         check('focus view without errors', len(errs) == n, '; '.join(errs[n:]))

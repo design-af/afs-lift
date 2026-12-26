@@ -33,10 +33,15 @@ export const t3On = () => S.settings.t3Animations !== false;
 export const t3ById = (id) => rows.find((r) => r.id === id) || null;
 export const t3Sex = () => (S.settings.t3Sex === 'female' ? 'female' : 'male');
 export const t3Match = (name) => matchIn(rows, name, { eqWild: true });
-export const t3Search = (q, n = 30) => {
+// For the picker: most words in common first (a word counts if a name word starts with it).
+export function t3Search(q, n = 40) {
   const want = [...toks(q)];
-  return rows.filter((r) => want.every((w) => [...r.toks].some((t) => t.startsWith(w)))).slice(0, n);
-};
+  if (!want.length) return rows.slice(0, n);
+  return rows.map((r) => { let k = 0; for (const w of want) if ([...r.toks].some((t) => t.startsWith(w))) k++; return { r, k }; })
+    .filter((x) => x.k).sort((a, b) => b.k - a.k || a.r.toks.size - b.r.toks.size).slice(0, n).map((x) => x.r);
+}
+// what the automatic match would pick (ignoring any choice you made)
+export const t3Auto = (e) => (e ? t3Match(e.name) || (e.aliases || []).map(t3Match).find(Boolean) || null : null);
 
 // Exercises whose 3D couldn't load this session (offline and not kept yet): they show the GIF instead.
 const failed = new Set();

@@ -42,34 +42,48 @@ export function gvFigure(e, { cls = '' } = {}) {
     <figcaption class="gvcap"><button class="gvc" data-act="gvcred" aria-label="Animation credit" aria-expanded="false">©</button><button class="gvcredit" data-act="openurl" data-url="${G.CREDIT_URL}" tabindex="-1">${G.CREDIT}</button></figcaption></figure>`;
 }
 
-// Under the figure on the exercise screen: which animation it is, and a way to change it.
+// Under the figure on the exercise screen: which animation it is, and a way to change it (3D or GIF).
 export function gvControls(e) {
+  if (!e) return '';
   const r3 = T.t3For(e);
-  if (r3) return `<p class="gvctl muted small">3D: ${esc(r3.name)}${e.t3 ? '' : ' (matched by name)'}</p>`;
-  if (!G.gvOn()) return '';
-  gvEnsure();
-  const g = G.gvReady() ? G.gvFor(e) : null;
-  return `<p class="gvctl muted small">${g ? `Animation: ${esc(g.name)}${e.gv ? '' : ' (matched by name)'}` : 'No animation linked.'}
-    <button class="chip ghost sm" data-act="gvpick" data-id="${e.id}">${g ? 'Change' : 'Find one'}</button></p>`;
+  if (!r3) gvEnsure();
+  const g = !r3 && G.gvOn() && G.gvReady() ? G.gvFor(e) : null;
+  const what = r3 ? `3D: ${esc(r3.name)}${e.t3 ? '' : ' (matched by name)'}` : g ? `Animation: ${esc(g.name)}${e.gv ? '' : ' (matched by name)'}` : 'No animation linked.';
+  return `<p class="gvctl muted small">${what} <button class="chip ghost sm" data-act="gvpick" data-id="${e.id}">${r3 || g ? 'Change' : 'Find one'}</button></p>`;
 }
 
-// ---- picker: { type: 'gvpick', id, q }
+// ---- picker: { type: 'gvpick', id, q, kind: '3d' | 'gif' } — 3D first; GIFs on their own tab
 export function sheetGvPick(st) {
-  gvEnsure();
   const e = ex(st.id);
   st.q ??= e?.name || '';
-  const cur = G.gvReady() ? G.gvFor(e) : null;
+  st.kind ??= T.t3On() ? '3d' : 'gif';
+  if (st.kind === 'gif') gvEnsure();
+  const name = esc(e?.name || 'this exercise');
+  const custom = e && ((e.t3 && e.t3 !== '') || (e.gv && e.gv !== ''));
   return `${sheetHead('Choose an animation')}
     <div class="scroll form">
-      <input class="search" id="gv-q" type="search" placeholder="Search, e.g. lever chest press" value="${esc(st.q)}" autocomplete="off">
-      <p class="muted small">Machine lifts are called "lever" here (Machine Chest Press is Lever Chest Press). Animations © Gym visual, loaded online.</p>
-      <div class="gvgrid" id="gv-list">${gvResults(st.q, cur?.id, e)}</div>
-      <button class="wide ghost" data-act="gvset" data-v="-">No animation for ${esc(e?.name || 'this exercise')}</button>
-      ${e?.gv ? '<button class="wide ghost" data-act="gvset" data-v="">Go back to the automatic match</button>' : ''}
+      <div class="segs">${T.t3On() ? `<button class="${st.kind === '3d' ? 'on' : ''}" data-act="gvkind" data-v="3d">3D</button>` : ''}<button class="${st.kind === 'gif' ? 'on' : ''}" data-act="gvkind" data-v="gif">GIF</button></div>
+      <input class="search" id="gv-q" type="search" placeholder="${st.kind === '3d' ? 'Search, e.g. machine pec fly' : 'Search, e.g. lever chest press'}" value="${esc(st.q)}" autocomplete="off">
+      <p class="muted small">${st.kind === '3d' ? '680 exercises in 3D (TalktoFit, MIT). Tap one to use it for this exercise.' : 'Machine lifts are called "lever" here (Machine Chest Press is Lever Chest Press). Animations © Gym visual, loaded online.'}</p>
+      <div class="${st.kind === '3d' ? 't3list' : 'gvgrid'}" id="gv-list">${gvResults(st.q, null, e, st.kind)}</div>
+      ${st.kind === '3d' ? `<button class="wide ghost" data-act="gvset3" data-v="-">No 3D for ${name} (show the GIF)</button>` : ''}
+      <button class="wide ghost" data-act="gvnone">No animation for ${name}</button>
+      ${custom ? '<button class="wide ghost" data-act="gvauto">Go back to the automatic match</button>' : ''}
     </div>`;
 }
-export function gvResults(q, curId) {
+export function gvResults(q, _cur, e, kind) {
+  const st = top();
+  e ??= ex(st?.id);
+  kind ??= st?.kind || 'gif';
+  if (kind === '3d') {
+    const cur = T.t3For(e)?.id, auto = T.t3Auto(e)?.id;
+    let list = T.t3Search(q, 40);
+    const first = [cur, auto].filter(Boolean).map(T.t3ById).filter(Boolean);
+    list = [...first, ...list.filter((r) => !first.includes(r))];
+    return list.length ? list.map((r) => `<button class="t3opt ${r.id === cur ? 'on' : ''}" data-act="gvset3" data-v="${r.id}"><b>${esc(r.name)}</b><span class="muted small">${r.id === cur ? 'In use · ' : r.id === auto ? 'Automatic match · ' : ''}${esc(r.muscles.slice(0, 3).map((m) => m.name).join(', '))}</span></button>`).join('') : '<p class="muted small">Nothing by that name. Try fewer words.</p>';
+  }
   if (!G.gvReady()) return '<p class="muted small">Loading…</p>';
+  const curId = G.gvFor(e)?.id;
   const list = G.gvSearch(q, 30);
   return list.length ? list.map((r) => `<button class="gvopt paused ${r.id === curId ? 'on' : ''}" data-act="gvset" data-v="${r.id}">${anim(G.gvUrl(r), '')}<span>${esc(r.name)}</span></button>`).join('') : '<p class="muted small">Nothing by that name. Try fewer words.</p>';
 }
@@ -89,11 +103,16 @@ A.gvcred = (d, el) => {
   cap.querySelector('.gvc')?.setAttribute('aria-expanded', String(open));
   cap.querySelector('.gvcredit')?.setAttribute('tabindex', open ? '0' : '-1');
 };
-A.gvset = async (d) => {
-  const st = top();
-  const e = ex(st.id);
-  const next = { ...e, gv: d.v };
-  if (d.v === '') delete next.gvAuto; // re-match by name next time
+const saveEx = async (patch, drop = []) => {
+  const e = ex(top().id);
+  const next = { ...e, ...patch };
+  for (const k of drop) delete next[k];
   await S.put('exercises', next);
   pop();
 };
+A.gvkind = (d) => { top().kind = d.v; renderLayer(); };
+// a GIF: it shows only without 3D, so picking one also turns 3D off for this exercise
+A.gvset = (d) => saveEx({ gv: d.v, t3: '-' });
+A.gvset3 = (d) => saveEx({ t3: d.v });
+A.gvnone = () => saveEx({ t3: '-', gv: '-' });
+A.gvauto = () => saveEx({}, ['t3', 'gv', 'gvAuto']);

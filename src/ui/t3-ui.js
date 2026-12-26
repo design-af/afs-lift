@@ -117,8 +117,8 @@ export function sheetT3View(st) {
   const m = r.mistakes[st.mis];
   return `${sheetHead(esc(r.name))}
     <div class="scroll t3full">
-      <figure class="t3fig t3big" data-key="full" data-t3="${r.id}"><span class="t3box"></span><span class="t3load muted small">Loading 3D…</span><span class="gvoffmsg">3D loads when you're online</span></figure>
-      <p class="muted small t3hint">Drag to turn · pinch to zoom · tap a muscle to show it alone</p>
+      <figure class="t3fig t3big" data-key="full" data-t3="${r.id}"><span class="t3box"></span><span class="t3load muted small">Loading 3D…</span><span class="gvoffmsg">3D loads when you're online</span>
+        <span class="t3hint">Drag to turn · pinch to zoom · tap a muscle</span></figure>
       <div class="t3ctl">
         <button class="icon" data-act="t3step" data-v="-1" aria-label="Back one frame">${icon('stepb')}</button>
         <button class="icon t3main" data-act="t3pp" aria-label="${st.playing ? 'Pause' : 'Play'}">${icon(st.playing ? 'pause' : 'play')}</button>
@@ -126,12 +126,11 @@ export function sheetT3View(st) {
         <input id="t3-seek" type="range" min="0" max="${Math.max(1, (slots.get('full')?.frames || 120) - 1)}" value="0" oninput="t3Seek(this.value)" aria-label="Frame">
         <select data-chg="t3speed" aria-label="Speed">${[0.25, 0.5, 1].map((v) => `<option value="${v}" ${st.speed === v ? 'selected' : ''}>${v}×</option>`).join('')}</select>
       </div>
-      <div class="segs t3seg">${seg('t3sex', 'male', st.sex === 'male', 'Male')}${seg('t3sex', 'female', st.sex === 'female', 'Female')}</div>
-      <div class="chips t3mus">${seg('t3mus', 0, !st.muscle, 'All muscles')}${r.muscles.map((x, i) => seg('t3mus', i + 1, st.muscle === i + 1, esc(x.name))).join('')}</div>
-      ${r.mistakes.length ? `<p class="muted small t3lbl">Form</p>
-      <div class="chips t3mis">${r.mistakes.map((x, i) => seg('t3mis', i, st.mis === i, esc(x.label))).join('')}</div>
-      ${m ? `<div class="segs t3seg">${seg('t3wrong', 0, !st.wrong, 'Correct form')}${seg('t3wrong', 1, st.wrong, 'Wrong form')}</div>` : ''}` : ''}
-      <p class="muted small credits">3D animation: <button class="link" data-act="openurl" data-url="${T.CREDIT_URL}">TalktoFit 3D Exercises</button> (MIT). Gym machines from gym3d (MIT).</p>
+      <div class="t3row"><div class="segs t3sex">${seg('t3sex', 'male', st.sex === 'male', 'M')}${seg('t3sex', 'female', st.sex === 'female', 'F')}</div>
+        <div class="chips t3mus">${seg('t3mus', 0, !st.muscle, 'All')}${r.muscles.map((x, i) => seg('t3mus', i + 1, st.muscle === i + 1, esc(x.name))).join('')}</div></div>
+      ${r.mistakes.length ? `<div class="t3row">${m ? `<div class="segs t3wr">${seg('t3wrong', 0, !st.wrong, 'Right')}${seg('t3wrong', 1, st.wrong, 'Wrong')}</div>` : '<span class="muted small t3lbl">Mistakes</span>'}
+        <div class="chips t3mis">${r.mistakes.map((x, i) => seg('t3mis', i, st.mis === i, esc(x.label))).join('')}</div></div>` : ''}
+      <p class="muted small t3cred">3D: <button class="link" data-act="openurl" data-url="${T.CREDIT_URL}">TalktoFit 3D Exercises</button> (MIT) · machines: gym3d (MIT)</p>
     </div>`;
 }
 window.t3Seek = (v) => withPlayer((p) => { p.seek(Number(v)); const st = top(); if (st?.type === 't3view' && st.playing) { st.playing = false; p.pause(); renderLayer(); } });

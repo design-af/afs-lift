@@ -38,7 +38,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.filter) { applyFilter(el); if (top()) top().q = el.value; return; }
-  if (el.id === 'gv-q') { const st = top(); st.q = el.value; const l = document.getElementById('gv-list'); if (l) l.innerHTML = gvResults(el.value, null); return; }
+  if (el.id === 'gv-q') { const st = top(); st.q = el.value; const l = document.getElementById('gv-list'); if (l) l.innerHTML = gvResults(el.value, null, null, st.kind); return; }
   if (el.classList.contains('win')) { el.classList.remove('pre'); return; }
   const st = top();
   if (el.id === 'pick-q' && st?.type === 'picker') {

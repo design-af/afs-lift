@@ -1518,23 +1518,32 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .t3fig:not(.t3ready) .t3pp { display: none; }
 .t3fig .t3exp { position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 10px; border: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--fg); }
 .t3fig .t3exp svg { width: 18px; height: 18px; }
-.t3full { display: flex; flex-direction: column; gap: 10px; }
+.t3full { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .t3full > * { flex-shrink: 0; }
-.t3big { position: relative; margin: 0; border-radius: 16px; overflow: hidden; }
-.t3big .t3box { aspect-ratio: auto; height: min(56vh, 520px); }
+.t3big { position: relative; margin: 0; border-radius: 16px; overflow: hidden; flex: 1 1 auto !important; min-height: 220px; display: block; }
+.t3big .t3box { position: absolute; inset: 0; aspect-ratio: auto; height: auto; }
 .t3big .t3c { touch-action: none; }
-.t3hint { margin: -4px 0 0; text-align: center; }
+.t3big .t3hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: var(--mute); pointer-events: none; }
 .t3ctl { display: flex; align-items: center; gap: 6px; }
 .t3ctl .icon { width: 40px; height: 40px; min-height: 40px; flex: none; }
 .t3ctl .t3main { background: var(--fg); color: var(--bg); border-radius: 50%; }
 .t3ctl input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
 .t3ctl select { flex: none; width: auto; min-height: 40px; padding: 0 8px; }
-.t3seg { display: flex; }
-.t3seg button { flex: 1; }
-.t3lbl { margin: 4px 0 -4px; }
-.t3full .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.t3full .chips button { min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+.t3row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.t3row .segs { flex: none; }
+.t3row .segs button { padding: 7px 12px; }
+.t3lbl { flex: none; }
+.t3full .chips { display: flex; flex-wrap: nowrap !important; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; padding: 2px 0; }
+.t3full .chips::-webkit-scrollbar { display: none; }
+.t3full .chips button { flex: none; min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
 .t3full .chips button.on { background: var(--accent); color: var(--accent-fg); }
+.t3cred { margin: 0; text-align: center; font-size: 11px; }
+.t3cred .link { font-size: inherit; background: none; padding: 0; min-height: 0; border: 0; color: var(--accent); }
+.t3list { display: flex; flex-direction: column; gap: 6px; }
+.t3opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid transparent; color: inherit; min-height: 52px; }
+.t3opt b { font-weight: 600; }
+.t3opt.on { border-color: var(--accent); }
+#layer .scroll.t3full { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .fmedia.t3fig .t3exp { width: 24px; height: 24px; min-height: 24px; right: 3px; top: 3px; border-radius: 7px; }
 .fmedia.t3fig .t3exp svg { width: 13px; height: 13px; }
 .fmedia.t3fig .t3pp { width: 20px; height: 20px; left: 4px; bottom: 4px; }
