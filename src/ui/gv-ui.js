@@ -1,6 +1,8 @@
 // AFS Lift UI: exercise animations (© Gym visual) — the figure with its credit, and the picker to choose one.
 import * as S from '../store.js';
 import * as G from '../gvlib.js';
+import * as T from '../ttf3d.js';
+import { t3Figure } from './t3-ui.js';
 import { A, top } from './state.js';
 import { esc, ex, pop, push, render, renderLayer, sheetHead } from './core.js';
 
@@ -29,6 +31,8 @@ const anim = (url, alt) => `<span class="gvbox"><img src="${url}" alt="${esc(alt
 
 // The animation for an exercise, credited. Tapping it plays or pauses.
 export function gvFigure(e, { cls = '' } = {}) {
+  const r3 = T.t3For(e);
+  if (r3) return t3Figure(e, r3, { cls });
   gvEnsure();
   const g = G.gvFor(e);
   if (!g) return '';
@@ -40,6 +44,8 @@ export function gvFigure(e, { cls = '' } = {}) {
 
 // Under the figure on the exercise screen: which animation it is, and a way to change it.
 export function gvControls(e) {
+  const r3 = T.t3For(e);
+  if (r3) return `<p class="gvctl muted small">3D: ${esc(r3.name)}${e.t3 ? '' : ' (matched by name)'}</p>`;
   if (!G.gvOn()) return '';
   gvEnsure();
   const g = G.gvReady() ? G.gvFor(e) : null;

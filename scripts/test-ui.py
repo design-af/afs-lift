@@ -316,7 +316,17 @@ async def run():
         before = await pg.locator('.fcard [data-act=flog]').get_attribute('data-id')
         check('focus view lists every set of the exercise', await pg.locator('.fex.active .frow').count() + 1 == await pg.locator('.wfocus .fex.active .frows > *:not(.fgroup)').count(), '')
         await T(1200)
-        check('focus view shows the exercise animation with its credit', await pg.locator('.wfocus .gvfig').count() == 1 and await pg.locator('.wfocus .gvfig .gvc').count() == 1 and 'gym visual' in ((await pg.locator('.wfocus .gvfig .gvcredit').text_content()) or '').lower(), '')
+        if await pg.locator('.wfocus .t3fig').count():
+            await T(2500)
+            check('focus view shows the 3D animation, paused, with an expand button', await pg.locator('.wfocus .t3fig.paused.t3ready canvas').count() == 1 and await pg.locator('.wfocus .t3fig .t3exp').count() == 1, '')
+            await pg.locator('.wfocus .t3fig').click(); await T(300)
+            check('tapping the 3D animation plays it', await pg.locator('.wfocus .t3fig.playing').count() == 1, '')
+            await pg.locator('.wfocus .t3exp').click(); await T(3000)
+            check('expand opens the full 3D viewer (turnable, muscles, body, speed)', await pg.locator('#layer .t3big.t3ready canvas').count() == 1 and await pg.locator('#layer [data-act=t3mus]').count() >= 2 and await pg.locator('#layer [data-act=t3sex]').count() == 2 and await pg.locator('.wfocus .t3fig.playing').count() == 0, '')
+            await pg.click('#layer.open [data-act=back]'); await T(1500)
+            check('closing the viewer puts the small animation back', await pg.locator('.wfocus .t3fig canvas').count() == 1, '')
+        else:
+            check('focus view shows the exercise animation with its credit', await pg.locator('.wfocus .gvfig').count() == 1 and await pg.locator('.wfocus .gvfig .gvc').count() == 1 and 'gym visual' in ((await pg.locator('.wfocus .gvfig .gvcredit').text_content()) or '').lower(), '')
         check('focus view keeps the list tools (add set, swap, menu)', await pg.locator('.ftools [data-act=waddset]').count() == 1 and await pg.locator('.ftools [data-act=wswap]').count() == 1, '')
         await pg.locator('.fcard [data-act=fstep][data-f=reps][data-d="1"]').click(); await T(300)
         await pg.click('[data-act=flog]'); await T(600)

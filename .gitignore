@@ -3,3 +3,4 @@ dist/
 *.keystore
 *.jks
 .env
+public/ttf3d/

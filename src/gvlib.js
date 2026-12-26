@@ -39,7 +39,7 @@ const MILD = new Set(['seated', 'standing', 'kneeling', 'bent', 'over', 'full', 
 const TARGET = new Set(['tricep', 'bicep', 'glute', 'quad', 'hamstring', 'calf', 'pec', 'delt']);
 const ODD_EQ = new Set(['band', 'kettlebell', 'trap', 'landmine']);
 const stem = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
-function toks(name) {
+export function toks(name) {
   let n = ' ' + String(name).toLowerCase() + ' ';
   for (const [re, to] of PHRASES) n = n.replace(re, to);
   const out = new Set();
@@ -54,14 +54,19 @@ function toks(name) {
 // exercise has to agree (a dumbbell press never gets the barbell animation), most of your words must be in
 // its name, and a name that adds variant words (decline, single arm, close grip…) loses to one that doesn't.
 export function gvMatch(name) {
-  if (!rows) return null;
+  return rows ? matchIn(rows, name) : null;
+}
+// Shared with the 3D library (its rows: { toks, eq: '' }). There a name with no equipment word ("Seated Leg
+// Curl") is a machine or bodyweight lift and isn't ruled out by the equipment test.
+export function matchIn(list, name, { eqWild = false } = {}) {
+  const rows = list;
   const want = toks(name);
   if (!want.size) return null;
   const eqWant = EQUIP.filter((q) => want.has(q));
   let best = null, bestScore = 0;
   for (const r of rows) {
     const eqHave = EQUIP.filter((q) => r.toks.has(q) || (q === 'lever' && /lever/.test(r.eq)));
-    if (eqWant.length && !eqWant.every((q) => eqHave.includes(q))) continue;
+    if (eqWant.length && !eqWant.every((q) => eqHave.includes(q)) && !(eqWild && !eqHave.length)) continue;
     let inter = 0;
     for (const t of want) if (r.toks.has(t)) inter++;
     const cover = inter / want.size;

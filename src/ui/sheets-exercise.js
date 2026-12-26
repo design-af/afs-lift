@@ -11,6 +11,7 @@ import { graphBlock } from './views.js';
 import { gvControls, gvFigure } from './gv-ui.js';
 import { soreTag } from './sore.js';
 import * as G from '../gvlib.js';
+import * as T from '../ttf3d.js';
 
 // ---- exercise picker
 // A program slot's swaps: its own exercise, the program's alternates (by name, matched to yours by name or
@@ -184,7 +185,7 @@ export function howToTab(e) {
     <label class="lab">Your notes on doing this exercise</label>
     <textarea id="ex-howto" rows="3" placeholder="Setup, cues, machine settings — shown here, not in every workout">${esc(e.notes || '')}</textarea>
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${icon('link')} ${/youtu/.test(e.formUrl) ? 'Watch the demo' : 'Open demo link'}</button>` : `<button class="wide ghostbtn" data-act="editex">Add a demo link or photos</button>`}
-    ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
+    ${L?.images?.length && !T.t3For(e) && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
     ${L?.steps?.length ? stepsList(L.steps) : ''}
   </div>`;
 }
@@ -198,7 +199,7 @@ export function formBlock(e) {
   return `<details class="form-card" ${S.settings.formOpen ? 'open' : ''}><summary>Form${L ? ` · <span class="muted small">${esc(L.name)}</span>` : ''}</summary>
     ${anim}${gvControls(e)}
     ${e.formUrl ? `<button class="wide" data-act="openurl" data-url="${esc(e.formUrl)}">${/youtu/.test(e.formUrl) ? 'Watch the demo video' : 'Open form link'}</button>` : ''}
-    ${L?.images?.length && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
+    ${L?.images?.length && !T.t3For(e) && !(G.gvOn() && G.gvReady() && G.gvFor(e)) ? `<div class="flip">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg muted small">Photos load when you're online.</span></div>` : ''}
     ${L?.steps?.length ? stepsList(L.steps) : ''}
   </details>`;
 }

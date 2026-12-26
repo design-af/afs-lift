@@ -34,6 +34,7 @@ import { sheetBackfill, sheetCopy, sheetMovePlan, sheetProgDay, sheetCopyFrom, s
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
 import { sheetGvPick } from './ui/gv-ui.js';
+import { sheetT3View } from './ui/t3-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
@@ -45,6 +46,7 @@ import { sheetGenerate } from './ui/sheets-generate.js';
 // every sheet, now that all modules are loaded
 Object.assign(SHEETS, {
   gvpick: sheetGvPick,
+  t3view: sheetT3View,
   fbsurvey: sheetFbSurvey,
   fbreport: sheetFbReport,
   weekly: sheetWeekly,
