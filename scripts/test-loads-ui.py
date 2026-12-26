@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Headless checks for the "what to load" line in the workout log (npm run test:loads). Sample data only.
+Build first. SHOTS=<folder> also saves screenshots at three phone sizes."""
+import asyncio, os, signal, subprocess, sys, time
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+PORT = 4197
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+SHOTS = os.environ.get('SHOTS')
+results = []
+
+def check(name, ok, detail=''):
+    results.append(bool(ok))
+    print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail != '' and not ok else ''))
+
+# today: a two-stack machine and a dumbbell press, both logged as one total
+SEED = """async () => {
+  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const tx = db.transaction(['sets', 'exercises'], 'readwrite');
+  const all = await new Promise((r) => { const q = tx.objectStore('exercises').getAll(); q.onsuccess = () => r(q.result); });
+  const lb = 0.45359237, add = (id, name, loading, sets) => {
+    tx.objectStore('exercises').put({ ...all[0], id, name, unit: 'lb', loading });
+    sets.forEach(([w, reps, kind], i) => tx.objectStore('sets').put({ id: id + i, exerciseId: id, date: day, order: i, kg: w * lb, reps, done: false, ...(kind ? { kind } : {}) }));
+  };
+  add('tstack', 'Two Stack Press', { kind: 'stack2', log: 'total' }, [[100, 8, 'warm'], [180, 4, 'warm'], [250, 4], [250, 4]]);
+  add('tdb', 'Dumbbell Press', { kind: 'db2', log: 'total' }, [[100, 10], [150, 8]]);
+  add('teach', 'Crossover', { kind: 'stack2', log: 'each' }, [[50, 12], [60, 12]]);
+  await new Promise((r) => { tx.oncomplete = r; });
+}"""
+
+async def steps(b, w, h):
+    errs = []
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, timezone_id='America/New_York')
+    pg = await ctx.new_page(); pg.set_default_timeout(5000)
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    T = lambda ms=250: pg.wait_for_timeout(ms)
+    try:
+        await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector('#nav button')
+        await pg.evaluate(SEED); await pg.reload(); await pg.wait_for_selector('#nav button')
+        await pg.locator('#nav button', has_text='Workout').click(); await T()
+        if await pg.locator('.wfocus').count(): await pg.click('[data-act=wview]'); await T()
+        line = lambda name: pg.locator(f'.wex:has-text("{name}") .plsteps')
+        text = lambda s: ' '.join(s.split())
+        t = text(await line('Two Stack').inner_text())
+        check(f'{w}x{h} two stacks: half for each set, warm-ups first', t == 'Each stack 50 → 90 → 125 120 or 130', t)
+        t = text(await line('Dumbbell Press').inner_text())
+        check(f'{w}x{h} two dumbbells: the weight for each hand', t == 'Each hand 50 → 75', t)
+        check(f'{w}x{h} no line when the logged weight is already per stack', await line('Crossover').count() == 0)
+        wide = await pg.evaluate("() => [...document.querySelectorAll('.plsteps, .plsteps *')].some((e) => e.getBoundingClientRect().right > innerWidth)")
+        check(f'{w}x{h} the line fits across', not wide)
+        if SHOTS: await line('Two Stack').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/loads_{w}x{h}.png')
+        box = pg.locator('.wex:has-text("Two Stack") .win[data-wf=kg]').nth(1)
+        await box.fill('200'); await T()
+        t = text(await line('Two Stack').inner_text())
+        check(f'{w}x{h} the line follows a weight as you type', '50 → 100 → 125' in t, t)
+        await box.press('Tab'); await T(400)
+        await pg.evaluate("() => document.activeElement?.blur()")
+        await pg.click('[data-act=wview]'); await T(500)
+        t = text(await pg.locator('.fex.active .fplates').inner_text())
+        check(f'{w}x{h} focus view says what to load', t in ('Load 50 lb on each stack', 'Load 50 lb in each hand'), t)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/focus_{w}x{h}.png')
+    except Exception as e: check(f'{w}x{h}: ran to the end', False, str(e)[:400])
+    check(f'{w}x{h} no page errors', not errs, '; '.join(errs))
+    await ctx.close()
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
+        await asyncio.gather(*(steps(b, w, h) for w, h in ((412, 780), (360, 740), (412, 915))))
+        await b.close()
+
+srv = subprocess.Popen(['npx', 'vite', 'preview', '--port', str(PORT), '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setsid)
+try:
+    time.sleep(2); asyncio.run(main())
+finally:
+    os.killpg(os.getpgid(srv.pid), signal.SIGTERM)
+print(f'{sum(results)}/{len(results)} passed')
+sys.exit(0 if results and all(results) else 1)

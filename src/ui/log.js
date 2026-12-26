@@ -15,7 +15,7 @@ import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
-import { PLATE_KINDS, invLimits, loPlates, loadingFor, unitOf } from '../loading.js';
+import { PLATE_KINDS, invLimits, loPlates, loadingFor, onList, onRack, rackList, rackOf, stackOf, unitOf } from '../loading.js';
 import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
@@ -509,8 +509,9 @@ function recoveryAll() {
 // the plate line under an exercise's set-up: what's on each side for each set, and what changes
 function plStepsHtml(e, list) {
   const ps = plateSteps(e, list);
-  if (!ps || ps.size < 2) return '';
+  if (!ps?.size) return '';
   const steps = [...ps.values()].filter((x, i) => i === 0 || x.diff !== 'no change');
+  if (ps.split) return `<p class="plsteps"><em>${ps.split}</em>${steps.map((x) => `<span><b>${esc(x.short)}</b>${x.off ? `<small>${esc(x.off)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
   if (steps.length < 2) return '';
   const lo = loadingFor(e.id);
   return `<p class="plsteps"><em>${lo.kind === 'bwplus' ? 'Belt' : loPlates(lo).sides === 1 ? 'Loaded side' : 'Each side'}</em>${steps.map((x, i) => `<span><b>${esc(x.short)}</b>${i ? `<small>${esc(x.diff)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
@@ -532,6 +533,7 @@ export function refreshPlates(exId, date, typed = null) {
 // just adding plates. Map of set id → { side, text, diff }.
 function plateSteps(e, list) {
   const lo = e && loadingFor(e.id);
+  if (lo?.log === 'total' && (lo.kind === 'stack2' || lo.kind === 'db2')) return splitSteps(e, lo, list);
   if (!lo || !(PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus')) return null;
   const u = unitOf(e), L = loPlates(lo), plates = S.settings.plates[u] || [];
   const opt = { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates, limits: invLimits(L, u) };
@@ -552,6 +554,24 @@ function plateSteps(e, list) {
     }
     out.set(s.id, { side, text: `${fmt(side)} ${where}`, short: side.length ? side.map((p) => C.num(p, 2)).join('·') : lo.kind === 'bwplus' ? '—' : 'bar', diff });
     prev = side;
+  }
+  return out;
+}
+// Two stacks or two dumbbells logged as one total: what goes on each, so you never halve it yourself.
+// split is the label for the line; off names the nearest weights when half falls between two.
+function splitSteps(e, lo, list) {
+  const u = unitOf(e), stacks = lo.kind === 'stack2';
+  const out = new Map();
+  out.split = stacks ? 'Each stack' : 'Each hand';
+  let prev = null;
+  for (const s of [...list].sort(C.setOrder)) {
+    const kg = s.kg || s.tkg;
+    if (!(kg > 0)) continue;
+    const short = C.num(C.toUnit(kg, u) / 2, 2);
+    const r = stacks ? onRack(Number(short), stackOf(lo, u)) : onList(Number(short), rackList(rackOf(lo), u));
+    const off = r.ok ? '' : r.lo === r.hi || Number(short) < Number(r.lo) || Number(short) > Number(r.hi) ? `nearest ${r.v}` : `${r.lo} or ${r.hi}`;
+    out.set(s.id, { text: `${short} ${u} ${stacks ? 'on each stack' : 'in each hand'}`, short, off, diff: short === prev ? 'no change' : off });
+    prev = short;
   }
   return out;
 }
