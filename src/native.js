@@ -113,16 +113,16 @@ export function liveRestClear() { if (isNative) Timers.clearRest().catch(() => {
 // Body weight: @capgo/capacitor-health (read + write). Workouts: the app's own WorkoutHealth plugin (write).
 import { registerPlugin } from '@capacitor/core';
 const WorkoutHealth = registerPlugin('WorkoutHealth');
+// Never return a Capacitor plugin from an async function: `await` looks for `.then`, the plugin proxy answers
+// with a native call that never settles, and everything hangs ("Checking…" forever). Keep the module
+// and reach the plugin through it.
 let healthMod = null;
-async function health() {
-  if (!healthMod) healthMod = (await import('@capgo/capacitor-health')).Health;
-  return healthMod;
-}
+const healthLib = async () => (healthMod ||= await import('@capgo/capacitor-health'));
 
 export async function hcAvailable() {
   if (!isNative) return { available: false, reason: 'Health Connect works in the Android app, not the browser.' };
   try {
-    const r = await (await health()).isAvailable();
+    const r = await (await healthLib()).Health.isAvailable();
     return { available: !!r.available, reason: r.reason || '' };
   } catch (e) {
     return { available: false, reason: e.message || String(e) };
@@ -130,24 +130,34 @@ export async function hcAvailable() {
 }
 
 export async function hcConnect() {
-  const H = await health();
+  const { Health: H } = await healthLib();
   await H.requestAuthorization({ read: ['weight'], write: ['weight'] });
-  let workouts = false;
-  try { workouts = (await WorkoutHealth.requestPermission()).granted; } catch {}
+  let workouts = false, calories = false, heart = false;
+  try { ({ granted: workouts, calories, heart } = await WorkoutHealth.requestPermission()); } catch {}
   const st = await H.checkAuthorization({ read: ['weight'], write: ['weight'] });
-  return { weightRead: (st.readAuthorized || []).includes('weight'), weightWrite: (st.writeAuthorized || []).includes('weight'), workouts };
+  return { weightRead: (st.readAuthorized || []).includes('weight'), weightWrite: (st.writeAuthorized || []).includes('weight'), workouts: !!workouts, calories: !!calories, heart: !!heart };
+}
+// what's allowed now (without asking)
+export async function hcPerms() {
+  if (!isNative) return null;
+  try { const r = await WorkoutHealth.hasPermission(); return { workouts: !!r.granted, calories: !!r.calories, heart: !!r.heart }; } catch { return null; }
+}
+// what a watch (or anything else) recorded in Health Connect during a workout: kcal and heart rate
+export async function hcWorkoutStats(start, end) {
+  if (!isNative) return null;
+  return WorkoutHealth.readStats({ start, end });
 }
 
 const noonIso = (date) => new Date(`${date}T12:00:00`).toISOString();
 
 export async function hcSaveWeight(kg, date) {
-  await (await health()).saveSample({ dataType: 'weight', value: kg, unit: 'kilogram', startDate: noonIso(date), endDate: noonIso(date) });
+  await (await healthLib()).Health.saveSample({ dataType: 'weight', value: kg, unit: 'kilogram', startDate: noonIso(date), endDate: noonIso(date) });
 }
 
 export async function hcReadWeights(days = 365) {
   const end = new Date();
   const start = new Date(end.getTime() - days * 864e5);
-  const r = await (await health()).readSamples({ dataType: 'weight', startDate: start.toISOString(), endDate: end.toISOString(), limit: 2000 });
+  const r = await (await healthLib()).Health.readSamples({ dataType: 'weight', startDate: start.toISOString(), endDate: end.toISOString(), limit: 2000 });
   return (r.samples || []).map((s) => ({ kg: s.value, at: new Date(s.startDate), source: s.sourceName || s.sourceId || '' }));
 }
 

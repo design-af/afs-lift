@@ -1,0 +1,45 @@
+// AFS Lift UI: a workout's calories — the app's estimate beside your watch's number (from Health Connect).
+import * as S from '../store.js';
+import * as K from '../calories.js';
+import { hcWorkoutStats, isNative } from '../native.js';
+import { esc } from './core.js';
+
+const watchHtml = (w) => {
+  if (!S.settings.hcCalories) return `<span class="muted small">${isNative ? 'Turn on watch calories in Settings → Health Connect.' : 'From Health Connect, in the phone app.'}</span>`;
+  if (!w) return '<span class="muted small">Nothing from your watch for this time yet. Watches can take a while to sync.</span>';
+  const kc = w.active != null ? `<b>${w.active}</b> kcal active` : w.total != null ? `<b>${w.total}</b> kcal` : '';
+  const tot = w.active != null && w.total != null ? `<span class="muted small">${w.total} kcal total</span>` : '';
+  const hr = w.hrAvg != null ? `<span class="muted small">♥ ${w.hrAvg} avg${w.hrMax != null ? ` · ${w.hrMax} max` : ''}</span>` : '';
+  const src = K.sourceName(w.sources);
+  return `${kc ? `<span>${kc}</span>` : ''}${tot}${hr}${src ? `<span class="muted small">${esc(src)}</span>` : ''}`;
+};
+const appHtml = (e) => {
+  if (!e) return '<span class="muted small">No logged sets.</span>';
+  if (e.need === 'weight') return '<span class="muted small">Add your body weight (More → Body) to estimate this.</span>';
+  if (e.need === 'time') return '<span class="muted small">Needs the workout\'s time.</span>';
+  return `<span>≈ <b>${e.kcal}</b> kcal${e.live ? ' so far' : ''}</span><span class="muted small">${e.active} kcal active</span><span class="muted small">${e.met} MET · ${esc(e.why)}</span>`;
+};
+// the two side by side (workout time sheet)
+export function kcalBlock(date) {
+  return `<label class="lab">Calories</label>
+    <div class="kcal" id="kcal-${date}"><div><em>This app</em>${appHtml(K.estimate(date))}</div><div><em>Your watch</em><span class="kw">${watchHtml(K.watchKept(date))}</span></div></div>
+    <p class="muted small">The app's number is an estimate from your body weight, the workout's length and how hard it was (MET values from the 2024 Compendium of Physical Activities); expect ±25–30%. Active leaves out what you'd burn at rest.</p>`;
+}
+// one line (calendar day, weekly report)
+export function kcalLine(date) {
+  const e = K.estimate(date), w = K.watchKept(date);
+  const parts = [];
+  if (e?.kcal) parts.push(`≈ ${e.kcal} kcal <span class="muted">app</span>`);
+  if (S.settings.hcCalories && w?.active != null) parts.push(`${w.active} active <span class="muted">watch</span>`);
+  else if (S.settings.hcCalories && w?.total != null) parts.push(`${w.total} kcal <span class="muted">watch</span>`);
+  return parts.length ? `<p class="small kline" data-kline="${date}">${parts.join(' · ')}</p>` : `<p class="small kline" data-kline="${date}" hidden></p>`;
+}
+// ask Health Connect (on the phone) and update what's on screen without a redraw
+export async function kcalRefresh(date) {
+  if (!isNative || !S.settings.hcCalories) return;
+  const before = JSON.stringify(K.watchKept(date));
+  const w = await K.refreshWatch(date, hcWorkoutStats);
+  if (JSON.stringify(w) === before) return;
+  document.querySelectorAll(`#kcal-${date} .kw`).forEach((el) => { el.innerHTML = watchHtml(w); });
+  document.querySelectorAll(`[data-kline="${date}"]`).forEach((el) => { const tmp = document.createElement('div'); tmp.innerHTML = kcalLine(date); el.replaceWith(tmp.firstElementChild); });
+}

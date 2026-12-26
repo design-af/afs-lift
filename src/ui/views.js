@@ -10,6 +10,7 @@ import { ui } from './state.js';
 import { cat, dUnit, dateLabel, esc, ex, fmtSet, icon, prsFor, setsFor, sheetHead, shortDate, today, unit, uOf } from './core.js';
 import { weekSummary, clubData } from './sheets-insights.js';
 import { targetLines } from './log.js';
+import { kcalLine, kcalRefresh } from './kcal-ui.js';
 import { short } from './log.js';
 
 // ---------------------------------------------------------------- Calendar
@@ -90,6 +91,7 @@ export function calDayCard(date) {
     const sch = targetLines(fp, it0, f.wk).join(' · ');
     return `<div class="caldex plan" style="--cat:${cat(e).color}"><b>${esc(e?.name || '?')}</b><span>${esc(sch)}</span></div>`;
   };
+  if (exIds.length) queueMicrotask(() => kcalRefresh(date));
   const rest = P.isRestDay(date);
   const future = date >= today();
   const pushWhy = future ? P.shiftCheck(date, 1) : '';
@@ -104,6 +106,7 @@ export function calDayCard(date) {
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
     ${canPush || canPull ? `<div class="btns calshift">${canPush ? `<button data-act="calshift" data-date="${date}" data-dir="1">Push back a day</button>` : ''}${canPull ? `<button data-act="calshift" data-date="${date}" data-dir="-1">Pull in a day</button>` : ''}</div>` : ''}
     ${future && pushWhy && (fday || rest) ? `<p class="muted small">${esc(pushWhy)}</p>` : ''}
+    ${exIds.length ? kcalLine(date) : ''}
     ${body}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
   </section>`;

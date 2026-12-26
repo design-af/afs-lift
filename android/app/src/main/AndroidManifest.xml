@@ -36,6 +36,18 @@
         </receiver>
 
         <receiver
+            android:name=".LiftBarWidget"
+            android:exported="false"
+            android:label="AFS Lift bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bar_info" />
+        </receiver>
+
+        <receiver
             android:name=".LogSetReceiver"
             android:exported="false" />
 
@@ -59,4 +71,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <!-- read what a watch recorded during a workout, to compare with the app's calorie estimate -->
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 </manifest>

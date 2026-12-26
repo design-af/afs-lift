@@ -14,6 +14,7 @@ class WidgetDataPlugin : Plugin() {
         val json = call.getString("json") ?: return call.reject("json is required")
         context.getSharedPreferences(InsightsWidget.PREFS, Context.MODE_PRIVATE).edit().putString(InsightsWidget.KEY, json).apply()
         InsightsWidget.refreshAll(context)
+        LiftBarWidget.refreshAll(context)
         call.resolve()
     }
 }

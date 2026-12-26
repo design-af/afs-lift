@@ -284,6 +284,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-wurange') patch.warmupRange = el.value;
     if (el.id === 'st-hcw') patch.hcWeight = el.checked;
     if (el.id === 'st-hcx') patch.hcWorkouts = el.checked;
+    if (el.id === 'st-hcc') patch.hcCalories = el.checked;
     if (el.id === 'st-key') patch.apiKey = el.value.trim();
     if (el.id === 'st-model') patch.model = el.value.trim() || 'claude-sonnet-5-5';
     if (el.id === 'st-plates') {

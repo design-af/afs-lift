@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   scoreMap: {},
   hcWeight: false,
   hcWorkouts: false,
+  hcCalories: false,
   apiKey: '',
   model: 'claude-sonnet-5-5',
   warmups: null, // {1: [[pct, reps]...], 2: ..., 3: ..., 4: ...}; null = defaults

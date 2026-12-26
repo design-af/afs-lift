@@ -934,12 +934,12 @@ A.hcpull = async () => {
   } catch (e) { toast(`Health Connect: ${e.message || e}`); }
 };
 A.hcconnect = async () => {
-  const a = await hcAvailable();
+  const a = await Promise.race([hcAvailable(), new Promise((r) => setTimeout(() => r({ available: false, reason: 'Health Connect didn\'t answer' }), 6000))]);
   if (!a.available) return toast(a.reason || 'Health Connect is not available');
   try {
     const r = await hcConnect();
-    await S.saveSettings({ hcWeight: r.weightRead || r.weightWrite, hcWorkouts: r.workouts });
-    toast(`Connected · weight ${r.weightWrite ? 'on' : 'off'} · workouts ${r.workouts ? 'on' : 'off'}`);
+    await S.saveSettings({ hcWeight: r.weightRead || r.weightWrite, hcWorkouts: r.workouts, hcCalories: r.calories || r.heart });
+    toast(`Connected · weight ${r.weightWrite ? 'on' : 'off'} · workouts ${r.workouts ? 'on' : 'off'} · watch calories ${r.calories ? 'on' : 'off'}`);
     renderLayer();
   } catch (e) { toast(`Health Connect: ${e.message || e}`); }
 };

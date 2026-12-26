@@ -5,4 +5,5 @@
     <string name="package_name">af.design.lift</string>
     <string name="custom_url_scheme">af.design.lift</string>
     <string name="widget_description">Your training at a glance: pick what it shows in AFS Lift settings</string>
+    <string name="widget_bar_description">AFS Lift in one row: the app icon, today\'s workout and this week</string>
 </resources>

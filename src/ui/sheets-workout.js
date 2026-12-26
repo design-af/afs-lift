@@ -4,6 +4,7 @@ import * as C from '../calc.js';
 import { A, top, ui } from './state.js';
 import { $, esc, render, renderLayer, setsOn, sheetHead, toast, today, confirmBox, pop } from './core.js';
 import { liveWorkoutClear } from '../native.js';
+import { kcalBlock, kcalRefresh } from './kcal-ui.js';
 
 // The workout record ("w|date"): start, end, pausedMs (total), pausedAt (while paused).
 export function workoutRec(date) {
@@ -36,6 +37,7 @@ export function sheetWorkoutTime(st) {
   const hhmm = startT ? `${String(startT.getHours()).padStart(2, '0')}:${String(startT.getMinutes()).padStart(2, '0')}` : '';
   const state = r.end ? 'Finished' : r.pausedAt ? 'Paused' : r.start ? 'Running' : 'Not started';
   st.after = (layer) => {
+    kcalRefresh(date);
     clearInterval(sheetWorkoutTime.t);
     if (r.end || r.pausedAt || !r.start) return;
     sheetWorkoutTime.t = setInterval(() => { const el = $('#wt-big', layer); if (!el || top() !== st) return clearInterval(sheetWorkoutTime.t); el.textContent = C.fmtDuration(Math.round(elapsedMs(workoutRec(date)) / 1000)); }, 1000);
@@ -49,6 +51,7 @@ export function sheetWorkoutTime(st) {
       <label class="lab" for="wt-start">Started at</label><input id="wt-start" type="time" value="${hhmm}">
       <label class="lab" for="wt-date">Date</label><input id="wt-date" type="date" value="${date}">
       <p class="muted small">Changing the date moves every set and note of this workout to that day.</p>
+      ${setsOn(date).some(C.isDone) ? kcalBlock(date) : ''}
       <button class="primary wide" data-act="wtsave">Done</button>
       ${r.end ? `<button class="wide" data-act="wtreopen">Reopen workout</button>` : ''}
     </div>`;

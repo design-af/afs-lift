@@ -1,0 +1,98 @@
+// AFS Lift: calories for a workout, two ways.
+// 1. The app's estimate: MET × body weight (kg) × hours, using the 2024 Adult Compendium of Physical
+//    Activities (1 MET ≈ 1 kcal per kg per hour). The MET is picked from what you logged:
+//      3.5  resistance training, multiple exercises, 8–15 reps (02054)
+//      5.0  heavy lifting: squats, deadlifts, low reps (02052)
+//      5.8  circuit / reciprocal supersets (02055)
+//      6.0  vigorous weight lifting or bodybuilding (02050)
+//    then lowered a little for long rests between sets. "Active" leaves out the 1 MET you'd burn anyway.
+//    Expect it to be off by 25–30% either way.
+// 2. Your watch: what Health Connect has for the workout's time window (active and total kcal, heart
+//    rate), read when you look and kept on the workout once found (watches sync late).
+import * as S from './store.js';
+import * as C from './calc.js';
+import * as P from './programs.js';
+
+export function bodyKgOn(date) {
+  let best = null, any = null;
+  for (const r of S.data.records || []) {
+    if (r.measureId !== 'bodyweight' || !(r.value > 0)) continue;
+    if (!any || r.date > any.date) any = r;
+    if (r.date <= date && (!best || r.date > best.date)) best = r;
+  }
+  return (best || any)?.value || 0;
+}
+
+// the workout's start and end (ms) and minutes, from its clock, else from when sets were logged
+export function workoutWindow(date) {
+  const w = S.get('notes', 'w|' + date);
+  if (w?.start && w?.end && w.end > w.start) return { start: w.start, end: w.end, mins: (w.end - w.start - (w.pausedMs || 0)) / 60000 };
+  // still going: so far
+  if (w?.start && !w.end && Date.now() - w.start < 12 * 3600e3) { const end = w.pausedAt || Date.now(); return { start: w.start, end, mins: (end - w.start - (w.pausedMs || 0)) / 60000, live: true }; }
+  const ats = S.data.sets.filter((s) => s.date === date && C.isDone(s) && s.at > 1e12).map((s) => s.at);
+  if (ats.length < 2) return null;
+  const start = Math.min(...ats) - 120000, end = Math.max(...ats) + 60000;
+  return { start, end, mins: (end - start) / 60000 };
+}
+
+export function metFor(date) {
+  const work = S.data.sets.filter((s) => s.date === date && C.isDone(s) && s.kind !== 'warm' && !s.skipped);
+  if (!work.length) return null;
+  const why = [];
+  let met = 3.5;
+  const low = work.filter((s) => s.reps > 0 && s.reps <= 6).length / work.length;
+  const rpes = work.map((s) => s.rpe).filter((r) => r > 0);
+  const hard = rpes.length >= work.length / 2 && rpes.reduce((a, r) => a + r, 0) / rpes.length >= 8.5;
+  const ssIds = new Set(P.supersets(date).flat());
+  const ssShare = work.filter((s) => ssIds.has(s.exerciseId)).length / work.length;
+  if (ssShare >= 0.5) { met = 5.8; why.push('mostly supersets'); }
+  else if (hard && low >= 0.4) { met = 6.0; why.push('heavy, near failure'); }
+  else if (hard) { met = 5.0; why.push('near failure'); }
+  else if (low >= 0.4) { met = 5.0; why.push('heavy, low reps'); }
+  else why.push('moderate lifting');
+  const win = workoutWindow(date);
+  const perSet = win ? win.mins / work.length : 0;
+  if (perSet > 4 && met > 3.5) { met -= 0.5; why.push('long rests'); }
+  return { met, why: why.join(', '), sets: work.length };
+}
+
+// { kcal, active, met, why, kg, mins } or { need: 'weight' | 'time' } when it can't be worked out
+export function estimate(date) {
+  const m = metFor(date);
+  if (!m) return null;
+  const win = workoutWindow(date);
+  if (!win || (!win.live && win.mins < 5)) return { need: 'time' };
+  const kg = bodyKgOn(date);
+  if (!kg) return { need: 'weight' };
+  const h = Math.min(win.mins, 240) / 60;
+  return { kcal: Math.round(m.met * kg * h), active: Math.round((m.met - 1) * kg * h), met: m.met, why: m.why, kg, mins: Math.round(win.mins), live: !!win.live };
+}
+
+// ---- the watch's number (Health Connect), kept on the workout record as `watch`
+export const watchKept = (date) => S.get('notes', 'w|' + date)?.watch || null;
+const fresh = new Map(); // date → time asked this session
+export async function refreshWatch(date, read) {
+  if (!S.settings.hcCalories || !read) return watchKept(date);
+  const win = workoutWindow(date);
+  if (!win) return null;
+  const kept = watchKept(date);
+  // settled once it's a day old and we have numbers; otherwise ask again at most every 5 minutes
+  if (kept?.active != null && Date.now() - win.end > 24 * 3600e3) return kept;
+  if (Date.now() - (fresh.get(date) || 0) < 5 * 60e3) return kept;
+  fresh.set(date, Date.now());
+  let r;
+  try { r = await read(win.start, win.end); } catch { return kept; }
+  if (!r) return kept;
+  const got = { active: r.active != null ? Math.round(r.active) : null, total: r.total != null ? Math.round(r.total) : null, hrAvg: r.hrAvg ?? null, hrMax: r.hrMax ?? null, sources: r.sources || [], at: Date.now() };
+  if (got.active == null && got.total == null && got.hrAvg == null) return kept;
+  const rec = S.get('notes', 'w|' + date) || { id: 'w|' + date, start: win.start, end: win.end };
+  await S.put('notes', { ...rec, watch: got });
+  return got;
+}
+
+// the source app's name for a package (the common ones)
+export function sourceName(pkgs = []) {
+  const names = { 'com.sec.android.app.shealth': 'Samsung Health', 'com.google.android.apps.fitness': 'Google Fit', 'com.fitbit.FitbitMobile': 'Fitbit', 'com.garmin.android.apps.connectmobile': 'Garmin Connect', 'com.google.android.apps.healthdata': 'Health Connect', 'com.whoop.android': 'WHOOP', 'com.ouraring.oura': 'Oura', 'com.polar.beat': 'Polar', 'com.polar.polarflow': 'Polar Flow', 'com.coros.coros': 'COROS', 'com.huawei.health': 'Huawei Health' };
+  const list = pkgs.map((p) => names[p] || p.split('.').slice(-1)[0]);
+  return list.length ? [...new Set(list)].join(', ') : '';
+}

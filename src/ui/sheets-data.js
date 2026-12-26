@@ -3,15 +3,16 @@ import * as S from '../store.js';
 import * as B from '../backup.js';
 import * as W_ from './widget.js';
 import * as T_ from './theme.js';
-import { hcAvailable, isNative } from '../native.js';
+import { hcAvailable, hcPerms, isNative } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { currentBuild } from '../updater.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate } from './core.js';
+import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, today } from './core.js';
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
 import * as T3 from '../ttf3d.js';
+import APP_ICON from './app-icon.png';
 
 // ---- import / export
 // Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
@@ -123,8 +124,11 @@ export function sheetSettings(st) {
     aboutAfter(st, layer);
     const el = $('#hc-status', layer);
     if (!el) return;
-    const a = await hcAvailable();
-    el.textContent = a.available ? 'Health Connect is available. Connect once, then pick what to sync.' : `Not available: ${a.reason || 'install Health Connect from the Play Store'}`;
+    const a = await Promise.race([hcAvailable(), new Promise((r) => setTimeout(() => r({ available: false, reason: 'Health Connect didn\'t answer. Is it installed and up to date?' }), 6000))]);
+    if (!a.available) { el.textContent = `Not available: ${a.reason || 'install Health Connect from the Play Store'}`; return; }
+    const pm = await hcPerms();
+    const on = pm ? [pm.workouts && 'saving workouts', pm.calories && 'reading calories', pm.heart && 'reading heart rate'].filter(Boolean) : [];
+    el.textContent = on.length ? `Connected: ${on.join(', ')}.` : 'Health Connect is available. Tap Connect, allow what you want, then pick what to sync.';
   };
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   // collapsible sections, so the page fits on one screen when they're closed
@@ -156,16 +160,19 @@ export function sheetSettings(st) {
       ${sec('', 'Home Screen widget', 'What it shows', `
       <p class="muted small">Long-press your Home Screen, choose Widgets, and add AFS Lift. It shows up to four of these, in this order, and opens the app to the page above.</p>
       ${(() => { const on = s.widgetItems?.length ? s.widgetItems : W_.DEFAULT_WIDGET; return W_.INSIGHTS.map(([k, l]) => `<label class="check"><input type="checkbox" data-widget="${k}" ${on.includes(k) ? 'checked' : ''}> ${l}${on.includes(k) ? ` <span class="muted small">#${on.indexOf(k) + 1}</span>` : ''}</label>`).join(''); })()}
+      <p class="muted small">Two widgets: the <b>AFS Lift bar</b> (4×1, the app icon with today's workout and this week, to put in place of the app icon) and the bigger insights widget. Long-press your Home screen → Widgets → AFS Lift. Both show what you pick here.</p>
+      ${(() => { let b = null; try { b = W_.widgetBar(); } catch {} const dd = b?.days?.[today()] || { k: 'AFS LIFT', t: 'Open AFS Lift', s: '' }; const ws = C.weekStartOf(today(), s.weekStart); const names = ['S', 'M', 'T', 'W', 'T', 'F', 'S']; const dots = Array.from({ length: 7 }, (_, i) => { const d = C.addDays(ws, i); const st = b?.dots?.[d] || ''; return `<i class="${st} ${d === today() ? 'now' : ''}">${st === 'done' ? '●' : st === 'plan' ? '○' : '•'}</i>`; }).join(''); return `<div class="barprev" aria-label="Bar widget preview"><img src="${APP_ICON}" alt=""><div class="bpmain"><em>${esc(dd.k)}</em><b>${esc(dd.t)}</b>${dd.s ? `<span>${esc(dd.s)}</span>` : ''}</div><div class="bpweek"><small>WEEK</small><span>${dots}</span><small>${Array.from({ length: 7 }, (_, i) => names[(s.weekStart + i) % 7]).join('')}</small></div></div>`; })()}
       <div class="widgetprev" aria-label="Widget preview"><span>AFS Lift</span>${W_.widgetRows().map((r) => `<div><em>${esc(r.label)}</em><b>${esc(r.value)}</b></div>`).join('') || '<p class="muted small">Nothing to show yet</p>'}</div>`)}
       ${sec('warmups', 'Warm-ups', 'Schemes by number of warm-up sets', `
       <p class="muted small">Each line is one warm-up scheme, as % of your heaviest working set for that exercise today, rounded to your plates. Use <b>bar</b> for the empty bar. A program's warm-up count picks the line (a "2–3" uses the ${s.warmupRange === 'low' ? 'low' : 'high'} end); with no count, you choose when you tap + Warm-up.</p>
       ${[1, 2, 3, 4].map((c) => `<label class="lab">${c} set${c === 1 ? '' : 's'}</label><input id="st-wu${c}" data-setting value="${esc(C.formatWarmupTemplate(P.warmupTemplate(c)))}" placeholder="e.g. 50% x5, 75% x3">`).join('')}
       <label class="lab">For a range like "2–3"</label>${sel('st-wurange', [['high', 'Use the high end'], ['low', 'Use the low end']], s.warmupRange || 'high')}`)}
-      ${sec('', 'Health Connect', 'Body weight and workouts', `
+      ${sec('', 'Health Connect', 'Body weight, workouts, watch calories', `
       <div id="hc-status" class="muted small">Checking…</div>
       <button class="wide" data-act="hcconnect">Connect to Health Connect</button>
       <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
-      <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>`)}
+      <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
+      <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
       ${sec('', 'Claude', 'API key for generating programs', `
       <label class="lab">API key <span class="muted small">for generating programs; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}

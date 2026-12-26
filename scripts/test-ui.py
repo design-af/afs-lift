@@ -177,6 +177,8 @@ async def run():
         # workout time sheet: pause, then resume
         await pg.click('[data-act=wtime]'); await T(400)
         check('workout time sheet opens from the timer', await pg.locator('#wt-big').count() == 1, '')
+        kt = await pg.inner_text('#layer .kcal') if await pg.locator('#layer .kcal').count() else ''
+        check('workout time shows calories: the app estimate beside the watch', 'this app' in kt.lower() and 'your watch' in kt.lower() and ('kcal' in kt or 'body weight' in kt), kt[:200])
         await pg.click('[data-act=wtpause]'); await T(300)
         check('pause the workout', 'Paused' in await pg.inner_text('#layer'), '')
         await pg.click('[data-act=wtpause]'); await T(300)

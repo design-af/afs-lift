@@ -2,12 +2,18 @@
 import { weekBars } from './weekly.js';
 import * as C from '../calc.js';
 import * as S from '../store.js';
+import * as K from '../calories.js';
 import * as P from '../programs.js';
 import { lineChart } from '../chart.js';
 import { top } from './state.js';
 import { W, cat, dateLabel, esc, ex, fmtSet, icon, prsFor, sheetHead, shortDate, today, unit } from './core.js';
 
 // ---- weekly report
+function weekKcal(dates) {
+  let app = 0, watch = 0, nWatch = 0;
+  for (const d of dates) { const e = K.estimate(d); if (e?.kcal) app += e.kcal; const wv = K.watchKept(d); if (wv?.active != null) { watch += wv.active; nWatch++; } }
+  return { app, watch, nWatch };
+}
 export function weekSummary(ws) {
   const we = C.addDays(ws, 7);
   const sets = S.data.sets.filter((s) => s.date >= ws && s.date < we);
@@ -59,6 +65,7 @@ export function sheetReport(st) {
           <div><b>${kU(w.vol)}</b><span>lifted</span>${deltaTag(w.vol, prev.vol, kU)}</div>
           <div><b>${w.sets}</b><span>working sets</span></div>
           <div><b>${w.streak}</b><span>week streak</span></div>
+          ${(() => { const k = weekKcal(w.dates); return k.app ? `<div><b>≈${k.app}</b><span>kcal (app estimate)</span></div>${S.settings.hcCalories && k.watch ? `<div><b>${k.watch}</b><span>active kcal (watch, ${k.nWatch} of ${w.dates.length})</span></div>` : ''}` : ''; })()}
         </div>
       </div>
       <h2>New PRs (${w.prs.length})</h2>
