@@ -611,7 +611,7 @@ function lastLine(date) {
   return `<button class="nlast" data-act="gotodate" data-date="${date}"><span class="muted small">LAST</span><span class="nlastw"><b>${esc(name)}</b><span class="muted small">${esc(dateLabel(date))} · ${nEx} exercise${nEx === 1 ? '' : 's'} · ${nSets} sets</span></span>${icon('fwd')}</button>`;
 }
 // An exercise's targets in short lines: "2×4–6 @10 · 200 lb", one per group.
-function targetLines(p, it0, wk) {
+export function targetLines(p, it0, wk) {
   const e = ex(P.itemAt(it0, wk).exerciseId);
   if (!it0.blocks?.length) return [itemTargetLine(p, it0, wk)];
   return P.plannedBlocks(p, it0, wk).map((pl) => {
@@ -625,7 +625,10 @@ function targetLines(p, it0, wk) {
 function planCard(p, st) {
   if (!p || !st) return '';
   if (st.finished) return upNextCard();
-  const n = st.next;
+  // a coming day shows the program day the calendar puts there
+  const fc = ui.date > today() && !st.next.pending ? P.forecast(ui.date).get(ui.date) : null;
+  const ahead = fc && (fc.wk !== st.next.wk || fc.dy !== st.next.dy);
+  const n = ahead ? { wk: fc.wk, dy: fc.dy, pending: null } : st.next;
   const day = p.days[n.dy];
   const deload = (p.deloadWeeks || []).includes(n.wk);
   const items = P.itemsFor(p, n.dy, n.wk);
@@ -651,6 +654,7 @@ function planCard(p, st) {
   const btns = pend && !pendDone
     ? `<button class="primary" data-act="pendhere" data-id="${p.id}">${ui.date === today() ? 'Start today' : startLbl}</button>`
     : pend ? `<button class="primary" data-act="startday" data-id="${p.id}">Continue ${esc(shortDate(pend.date))}</button>`
+    : ahead ? `<button class="primary" data-act="startat" data-id="${p.id}" data-wk="${n.wk}" data-dy="${n.dy}">${startLbl}</button>`
     : `<button class="primary" data-act="startday" data-id="${p.id}">${startLbl}</button>`;
   return `<section class="card upnext plan">
     <div class="phead">
@@ -660,7 +664,7 @@ function planCard(p, st) {
     <div class="pcats">${[...cats].filter(([nm]) => !/^uncategori[sz]ed$/i.test(nm)).map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
     ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => esc(ex(c.exId)?.name || 'Exercise')).join(', ')} · first or last once you start</p>` : ''}
     <div class="pgrid">${cells}</div>
-    <div class="btns">${btns}<button data-act="skipday" data-id="${p.id}">Skip day</button></div>
+    <div class="btns">${btns}${ahead ? '' : `<button data-act="skipday" data-id="${p.id}">Skip day</button>`}</div>
   </section>`;
 }
 // Exercises you skipped on an earlier program day: fit them in first or last today, or leave them skipped.

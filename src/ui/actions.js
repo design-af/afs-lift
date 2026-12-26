@@ -14,7 +14,7 @@ import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
-import { $, W, cat, confirmBox, dUnit, esc, ex, modal, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
+import { $, W, cat, confirmBox, dUnit, dateLabel, esc, ex, modal, toastAction, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
 import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore, resyncLive } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, plateInv, rackSpec, saveLoading, seU, stepWeight } from './sheets-tools.js';
@@ -43,6 +43,24 @@ A.pickdate = () => push({ type: 'datepick' });
 A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []; ui.tab = 'log'; render(); } };
 A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.month = C.isoDate(dt).slice(0, 7); render(); };
 // Calendar: the first tap shows that day under the month; tapping it again (or Open) goes to it.
+// Push the plan back a day from the chosen day, or pull it in a day to fill a rest day. Shows what moves,
+// asks, then offers an undo.
+A.calshift = async (d) => {
+  const from = d.date, dir = Number(d.dir);
+  const why = P.shiftCheck(from, dir);
+  if (why) return toast(why);
+  const p = P.active();
+  const fc = P.forecast(C.addDays(from, 45));
+  const lines = [...fc].filter(([dt]) => (dir > 0 ? dt >= from : dt > from)).slice(0, 4)
+    .map(([dt, f]) => `<li><b>${esc(p.days[f.dy].name)}</b> <span class="muted">wk ${f.wk}</span> · ${esc(shortDate(dt))} → ${esc(shortDate(C.addDays(dt, dir)))}</li>`).join('');
+  const head = dir > 0 ? `<b>${esc(dateLabel(from))}</b> becomes a rest day, and everything after it moves one day later.` : `The rest day on <b>${esc(dateLabel(from))}</b> is filled: everything after it moves one day earlier.`;
+  const ok = await modal(`<h3>${dir > 0 ? 'Push back a day' : 'Pull in a day'}</h3><p>${head}</p>${lines ? `<ul class="shiftlist">${lines}</ul>` : ''}<p class="muted small">Rest days, set-up workouts and notes move with the plan. Nothing you've logged moves.</p><div class="btns"><button data-m="no">Cancel</button><button class="primary" data-m="ok">${dir > 0 ? 'Push back' : 'Pull in'}</button></div>`);
+  if (ok !== true) return;
+  let undo;
+  try { undo = await P.shiftPlan(from, dir); } catch (err) { return toast(err.message); }
+  render();
+  toastAction(dir > 0 ? 'Plan pushed back a day' : 'Plan pulled in a day', 'Undo', async () => { await undo(); render(); toast('Back as it was'); }, 8000);
+};
 A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'; } else ui.calSel = d.date; render(); };
 A.back = async () => {
   const st = top();
@@ -842,6 +860,12 @@ A.startslot = async (d) => {
   toast(`${p.days[dy].name} (week ${wk}) on ${shortDate(date)} · tap a set when it's done`);
 };
 // A program day set up on another day with nothing logged: bring it here and start it.
+// set up the program day the calendar has on this (coming) day
+A.startat = async (d) => {
+  const p = S.get('programs', d.id);
+  await P.startSession(p, Number(d.wk), Number(d.dy), ui.date);
+  ui.stack = []; render();
+};
 A.pendhere = async (d) => {
   const p = S.get('programs', d.id);
   const n = P.status(p)?.next;

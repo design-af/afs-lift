@@ -1549,3 +1549,11 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fmedia.t3fig .t3pp { width: 20px; height: 20px; left: 4px; bottom: 4px; }
 .fmedia.t3fig .t3pp svg { width: 10px; height: 10px; }
 .fmedia.t3fig .t3load { font-size: 10px; }
+/* calendar: the program's coming days */
+.calgrid .day.plan i b { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.calgrid .day.plan { background: color-mix(in srgb, var(--accent) 9%, var(--bg2)); }
+.caldex.plan b { font-weight: 600; }
+.calshift { margin: 2px 0 8px; display: flex; gap: 8px; }
+.calshift button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; }
+.calshift button svg { width: 16px; height: 16px; transform: scaleX(-1); }
+.shiftlist { margin: 6px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

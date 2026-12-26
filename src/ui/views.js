@@ -9,6 +9,7 @@ import { lineChart } from '../chart.js';
 import { ui } from './state.js';
 import { cat, dUnit, dateLabel, esc, ex, fmtSet, icon, prsFor, setsFor, sheetHead, shortDate, today, unit, uOf } from './core.js';
 import { weekSummary, clubData } from './sheets-insights.js';
+import { targetLines } from './log.js';
 import { short } from './log.js';
 
 // ---------------------------------------------------------------- Calendar
@@ -23,6 +24,14 @@ export function viewCalendar() {
     if (!byDate.has(s.date)) byDate.set(s.date, new Set());
     byDate.get(s.date).add(cat(ex(s.exerciseId)).color);
   }
+  // the running program's coming days (planned, not logged): faint dots in its exercises' colours
+  const fc = P.forecast(`${ui.month}-31`);
+  const planDots = (iso) => {
+    const f = fc.get(iso);
+    if (!f) return [];
+    const p = P.active();
+    return [...new Set(P.itemsFor(p, f.dy, f.wk).map((it) => cat(ex((p.run.swaps || {})[it.id] || P.itemAt(it, f.wk).exerciseId)).color))];
+  };
   const names = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   // the selected day (shown under the month): what you tapped, else the workout day you're on
   if (!ui.calSel?.startsWith(ui.month)) ui.calSel = ui.date.startsWith(ui.month) ? ui.date : null;
@@ -33,11 +42,13 @@ export function viewCalendar() {
   for (let i = 0; i < lead; i++) cells += '<div></div>';
   for (let d = 1; d <= days; d++) {
     const iso = `${ui.month}-${String(d).padStart(2, '0')}`;
-    const cols = [...(byDate.get(iso) || [])].slice(0, 4);
+    const logged = [...(byDate.get(iso) || [])];
+    const plan = logged.length ? [] : planDots(iso);
+    const cols = (logged.length ? logged : plan).slice(0, 4);
     const rest = !cols.length && P.isRestDay(iso);
     if (rest) nRest++;
-    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${cols.length ? 'has' : ''} ${rest ? 'rest' : ''}" data-act="calday" data-date="${iso}" ${rest ? 'aria-label="Rest day"' : ''}>
-      <span>${d}</span><i>${rest ? icon('moon') : cols.map((c) => `<b style="background:${c}"></b>`).join('')}</i></button>`;
+    cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${logged.length ? 'has' : ''} ${plan.length ? 'plan' : ''} ${rest ? 'rest' : ''}" data-act="calday" data-date="${iso}" ${rest ? 'aria-label="Rest day"' : plan.length ? 'aria-label="Planned"' : ''}>
+      <span>${d}</span><i>${rest ? icon('moon') : cols.map((c) => `<b style="${plan.length ? 'color' : 'background'}:${c}"></b>`).join('')}</i></button>`;
   }
   const monthLabel = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const usedCats = new Map();
@@ -68,10 +79,32 @@ export function calDayCard(date) {
     for (const s of done.filter((x) => x.exerciseId === id && x.kind !== 'warm')) { const t = short(s, e); const l = parts[parts.length - 1]; if (l && l.t === t) l.n++; else parts.push({ t, n: 1 }); }
     return `<div class="caldex" style="--cat:${cat(e).color}"><b>${esc(e?.name || 'Deleted exercise')}</b><span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}`).join(' · ') || '<span class="muted">warm-ups only</span>'}</span></div>`;
   };
+  // a coming day the program lands on: its exercises and targets
+  const f = !exIds.length ? P.forecast(date).get(date) : null;
+  const fp = f && P.active();
+  const fday = fp && fp.days[f.dy];
+  const fitems = fday ? P.itemsFor(fp, f.dy, f.wk) : [];
+  const fline = (it0) => {
+    const it = P.itemAt(it0, f.wk);
+    const e = ex((fp.run.swaps || {})[it.id] || it.exerciseId);
+    const sch = targetLines(fp, it0, f.wk).join(' · ');
+    return `<div class="caldex plan" style="--cat:${cat(e).color}"><b>${esc(e?.name || '?')}</b><span>${esc(sch)}</span></div>`;
+  };
+  const rest = P.isRestDay(date);
+  const future = date >= today();
+  const pushWhy = future ? P.shiftCheck(date, 1) : '';
+  const canPush = future && !pushWhy, canPull = future && rest && !P.shiftCheck(date, -1);
+  const title = prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : fday ? `${esc(fp.name)} · ${esc(fday.name)}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : rest ? 'Rest day' : 'No workout';
+  const body = exIds.length ? exIds.map(line).join('')
+    : fday ? `<p class="muted small">${f.setUp ? 'Set up' : 'Planned'} · week ${f.wk}${(fp.deloadWeeks || []).includes(f.wk) ? ' · deload' : ''}</p>${fitems.map(fline).join('')}`
+    : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>`
+    : rest ? `<p class="muted small">${P.autoRest(date) ? 'Nothing logged, so it counts as a rest day.' : 'Marked as a rest day.'}</p>` : '<p class="muted small">Nothing logged.</p>';
   return `<section class="card calday">
-    <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : P.isRestDay(date) ? 'Rest day' : 'No workout'}</h3></div>
+    <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${title}</h3></div>
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
-    ${exIds.length ? exIds.map(line).join('') : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>` : P.isRestDay(date) ? `<p class="muted small">${P.autoRest(date) ? 'Nothing logged, so it counts as a rest day.' : 'Marked as a rest day.'}</p>` : '<p class="muted small">Nothing logged.</p>'}
+    ${canPush || canPull ? `<div class="btns calshift">${canPush ? `<button data-act="calshift" data-date="${date}" data-dir="1">Push back a day</button>` : ''}${canPull ? `<button data-act="calshift" data-date="${date}" data-dir="-1">Pull in a day</button>` : ''}</div>` : ''}
+    ${future && pushWhy && (fday || rest) ? `<p class="muted small">${esc(pushWhy)}</p>` : ''}
+    ${body}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
   </section>`;
 }
