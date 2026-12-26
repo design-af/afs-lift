@@ -17,13 +17,13 @@ const appHtml = (e) => {
   if (!e) return '<span class="muted small">No logged sets.</span>';
   if (e.need === 'weight') return '<span class="muted small">Add your body weight (More → Body) to estimate this.</span>';
   if (e.need === 'time') return '<span class="muted small">Needs the workout\'s time.</span>';
-  return `<span>≈ <b>${e.kcal}</b> kcal${e.live ? ' so far' : ''}</span><span class="muted small">${e.active} kcal active</span><span class="muted small">${e.met} MET · ${esc(e.why)}</span>`;
+  return `<span>≈ <b>${e.kcal}</b> kcal${e.live ? ' so far' : ''}</span><span class="muted small">${e.active} kcal active</span><span class="muted small">${e.counted} of ${e.mins} min counted</span><span class="muted small">${e.met} MET · ${esc(e.why)}</span>`;
 };
 // the two side by side (workout time sheet)
 export function kcalBlock(date) {
   return `<label class="lab">Calories</label>
     <div class="kcal" id="kcal-${date}"><div><em>This app</em>${appHtml(K.estimate(date))}</div><div><em>Your watch</em><span class="kw">${watchHtml(K.watchKept(date))}</span></div></div>
-    <p class="muted small">The app's number is an estimate from your body weight, the workout's length and how hard it was (MET values from the 2024 Compendium of Physical Activities); expect ±25–30%. Active leaves out what you'd burn at rest.</p>`;
+    <p class="muted small">The app's number counts only the time your sets account for: each set's reps plus up to 2 minutes' rest (1 minute after a warm-up), so waiting around doesn't add calories. It uses your body weight and how hard the sets were (MET values from the 2024 Compendium of Physical Activities); expect ±25–30%. Active leaves out what you'd burn at rest. Your watch measures your heart rate, so it counts the waiting at its true (lower) cost.</p>`;
 }
 // one line (calendar day, weekly report)
 export function kcalLine(date) {

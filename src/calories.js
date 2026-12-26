@@ -5,7 +5,10 @@
 //      5.0  heavy lifting: squats, deadlifts, low reps (02052)
 //      5.8  circuit / reciprocal supersets (02055)
 //      6.0  vigorous weight lifting or bodybuilding (02050)
-//    then lowered a little for long rests between sets. "Active" leaves out the 1 MET you'd burn anyway.
+//    Only the time your sets account for counts, not the whole clock: each working set is its reps at ~4 s
+//    a rep plus up to 2 minutes of rest (the rest the measured studies used), each warm-up its reps plus
+//    1 minute. Waiting longer than that (a busy gym, a long chat) adds nothing. "Active" leaves out the 1 MET
+//    you'd burn anyway.
 //    Expect it to be off by 25–30% either way.
 // 2. Your watch: what Health Connect has for the workout's time window (active and total kcal, heart
 //    rate), read when you look and kept on the workout once found (watches sync late).
@@ -50,9 +53,6 @@ export function metFor(date) {
   else if (hard) { met = 5.0; why.push('near failure'); }
   else if (low >= 0.4) { met = 5.0; why.push('heavy, low reps'); }
   else why.push('moderate lifting');
-  const win = workoutWindow(date);
-  const perSet = win ? win.mins / work.length : 0;
-  if (perSet > 4 && met > 3.5) { met -= 0.5; why.push('long rests'); }
   return { met, why: why.join(', '), sets: work.length };
 }
 
@@ -64,8 +64,20 @@ export function estimate(date) {
   if (!win || (!win.live && win.mins < 5)) return { need: 'time' };
   const kg = bodyKgOn(date);
   if (!kg) return { need: 'weight' };
-  const h = Math.min(win.mins, 240) / 60;
-  return { kcal: Math.round(m.met * kg * h), active: Math.round((m.met - 1) * kg * h), met: m.met, why: m.why, kg, mins: Math.round(win.mins), live: !!win.live };
+  const counted = Math.min(win.mins, setMinutes(date), 240);
+  const h = counted / 60;
+  return { kcal: Math.round(m.met * kg * h), active: Math.round((m.met - 1) * kg * h), met: m.met, why: m.why, kg, mins: Math.round(win.mins), counted: Math.round(counted), live: !!win.live };
+}
+// the minutes your logged sets account for: reps at ~4 s each, plus up to 2 min rest per working set
+// (1 min per warm-up)
+export function setMinutes(date) {
+  let secs = 0;
+  for (const s of S.data.sets) {
+    if (s.date !== date || !C.isDone(s) || s.skipped) continue;
+    const reps = s.reps > 0 ? s.reps : s.secs > 0 ? s.secs / 4 : 8;
+    secs += Math.max(20, reps * 4) + (s.kind === 'warm' ? 60 : 120);
+  }
+  return secs / 60;
 }
 
 // ---- the watch's number (Health Connect), kept on the workout record as `watch`

@@ -566,13 +566,13 @@ async def run():
         await pg.check('#del-noask'); await pg.click('.modal [data-m=del]'); await T(500)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check('swipe left deletes a set', await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, f'{r0} -> {await kbx.locator(".wrow:not(.whead)").count()}')
-        await pg.click('#toast .tact'); await T(400)
+        await pg.evaluate("document.querySelector('#toast .tact')?.click()"); await T(400)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check('undo brings the set back', await kbx.locator('.wrow:not(.whead)').count() == r0, '')
         await swipe_left(r0 - 1)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         check("after 'don't ask again', the next swipe deletes straight away", await pg.locator('.modal').count() == 0 and await kbx.locator('.wrow:not(.whead)').count() == r0 - 1, '')
-        await pg.click('#toast .tact'); await T(400)
+        await pg.evaluate("document.querySelector('#toast .tact')?.click()"); await T(400)
         kbx = pg.locator('.wex:has-text("Kettlebell Swing")').first
         ins = kbx.locator('input.win[data-wf=kg]')
         for i in range(await ins.count()): await ins.nth(i).fill('24'); await ins.nth(i).dispatch_event('change'); await T(150)
