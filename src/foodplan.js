@@ -1,0 +1,142 @@
+// AFS Lift: planning food. The exercise buffer, targets worked out from your own numbers, and filling the
+// rest of a day from the staples you have on hand.
+import * as S from './store.js';
+import * as C from './calc.js';
+import * as K from './calories.js';
+import * as F from './food.js';
+
+// ---- exercise buffer: the lower of the app's and the watch's active calories for the day's workout.
+// Spare room on top of the target, never part of it: both numbers are rough, so only the smaller one counts.
+export function pickBuffer(app, watch) {
+  const a = app > 0 ? app : null, w = watch > 0 ? watch : null;
+  if (a == null && w == null) return null;
+  if (w == null) return { kcal: a, from: 'app', app: a, watch: null };
+  if (a == null) return { kcal: w, from: 'watch', app: null, watch: w };
+  return { kcal: Math.min(a, w), from: w < a ? 'watch' : 'app', app: a, watch: w };
+}
+export function buffer(date) {
+  if (S.settings.foodBuffer === false) return null;
+  const app = K.estimate(date), w = S.settings.hcCalories ? K.watchKept(date) : null;
+  let watch = w?.active ?? null;
+  // a watch that only gives a total: take off what you'd have burned at rest (1 MET)
+  if (watch == null && w?.total != null && app?.kg) watch = Math.max(0, Math.round(w.total - (app.kg * app.mins) / 60));
+  return pickBuffer(app?.active, watch);
+}
+
+// ---- what you burn in a day, from what you logged and how your weight moved
+export const KCAL_PER_KG = 7700;
+export const NEED = { days: 14, weighs: 6, span: 14, window: 28 };
+// days: [{ date, kcal }] fully logged; weights: [{ date, kg }]. → { kcal, … } or what's still missing
+export function expenditureFrom(days, weights) {
+  const have = { days: days.length, weighs: new Set(weights.map((w) => w.date)).size };
+  const xs = weights.map((w) => C.parseIso(w.date) / 864e5), x0 = Math.min(...xs);
+  const span = xs.length ? Math.max(...xs) - x0 : 0;
+  if (have.days < NEED.days || have.weighs < NEED.weighs || span < NEED.span) return { ready: false, ...have, span };
+  const mx = xs.reduce((a, x) => a + x, 0) / xs.length, my = weights.reduce((a, w) => a + w.kg, 0) / weights.length;
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (weights[i].kg - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  const intake = days.reduce((a, d) => a + d.kcal, 0) / days.length;
+  return { ready: true, kcal: Math.round((intake - slope * KCAL_PER_KG) / 10) * 10, intake: Math.round(intake), perWeek: slope * 7, ...have, span };
+}
+export function expenditure(today = C.isoDate(new Date())) {
+  const from = C.addDays(today, -NEED.window), partial = S.settings.foodPartial || {};
+  const dates = [...new Set(S.data.foodlog.map((e) => e.date))].filter((d) => d >= from && d < today && !partial[d] && F.logged(d));
+  const weights = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date >= from && r.date <= today).map((r) => ({ date: r.date, kg: r.value }));
+  return expenditureFrom(dates.map((date) => ({ date, kcal: F.dayTotal(date).kcal })), weights);
+}
+// your weight as an average of the last week's weigh-ins (or the last one there is)
+export function weightNow(today = C.isoDate(new Date())) {
+  const all = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date <= today).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!all.length) return null;
+  const wk = all.filter((r) => r.date > C.addDays(all[0].date, -7));
+  return { kg: wk.reduce((a, r) => a + r.value, 0) / wk.length, n: wk.length, date: all[0].date };
+}
+
+// ---- targets
+// Resting energy, Mifflin-St Jeor (1990)
+export const resting = ({ kg, cm, age, sex }) => 10 * kg + 6.25 * cm - 5 * age + (sex === 'f' ? -161 : 5);
+export const ACTIVITY = [[1.2, 'Mostly sitting'], [1.375, 'Some walking'], [1.55, 'On my feet a lot'], [1.725, 'Physical job']];
+// burn: kcal a day; rate: % of body weight a week (minus to lose); protein: g per kg; fat: share of calories
+export function generate({ burn, kg, rate = 0, protein = 1.8, fat = 0.3, sex = 'm', rest = 0 }) {
+  const notes = [];
+  let kcal = burn + ((rate / 100) * kg * KCAL_PER_KG) / 7;
+  const floor = Math.max(burn * 0.75, sex === 'f' ? 1200 : 1500, Math.min(rest, burn));
+  if (rate < 0 && kcal < floor) { kcal = Math.min(floor, burn); notes.push('That pace needs a bigger cut than this will suggest, so expect to lose more slowly.'); }
+  kcal = Math.round(kcal / 10) * 10;
+  const p = Math.round((protein * kg) / 5) * 5;
+  let f = Math.round(Math.max((kcal * fat) / 9, 0.5 * kg));
+  let c = Math.round((kcal - 4 * p - 9 * f) / 4);
+  if (c < 0) { c = 0; f = Math.max(0, Math.round((kcal - 4 * p) / 9)); notes.push('Protein takes up most of these calories. Try a lower protein setting or a slower pace.'); }
+  return { kcal, p, c, f, notes };
+}
+
+// ---- staples: foods in `foods` with stock: { qty, u, max, out }, one portion and how many you'd have in a day
+export const staples = () => S.data.foods.filter((f) => f.stock).sort((a, b) => a.name.localeCompare(b.name));
+export async function setStaple(food, stock) {
+  const f = S.get('foods', food.ref);
+  if (!stock) {
+    if (f?.kind === 'saved' && !f.fav) return S.del('foods', f.id);
+    const { stock: _, ...rest } = f;
+    return S.put('foods', rest);
+  }
+  return S.put('foods', { ...(f || { ...F.bare(food), id: food.ref, kind: 'saved', fav: false }), stock: { max: 2, ...f?.stock, ...stock } });
+}
+const WEIGHED = /^(g|ml|oz|lb|fl oz)$/;
+// rem: { kcal, p, c, f } still to go (leave out what has no target); list: [{ food, qty, u, max }]
+// → up to three ways to get there, best first: [{ items, n }]
+export function fill(rem, list, { limit = 3 } = {}) {
+  const has = (k) => rem[k] != null;
+  if (!list.length || (has('kcal') ? rem.kcal < 50 : !(rem.p > 5))) return [];
+  const opts = list.map((s) => {
+    const step = WEIGHED.test(s.u) ? 0.5 : 1, out = [];
+    for (let x = step; x <= s.max + 1e-9; x += step) {
+      const raw = s.qty * x, it = { food: s.food, qty: s.u === 'g' || s.u === 'ml' ? Math.max(1, Math.round(raw / 5) * 5) : Number(raw.toFixed(2)), u: s.u };
+      out.push({ it, x, n: F.nutrition(it) });
+    }
+    return out;
+  });
+  const deep = list.length > 24 ? 3 : 4, cap = has('kcal') ? rem.kcal * 1.03 + 25 : Infinity;
+  const cost = (n, kinds, units) => {
+    let v = kinds * 0.35 + units * 0.08;
+    if (has('kcal')) v += n.kcal > rem.kcal ? (n.kcal - rem.kcal) / 40 : (rem.kcal - n.kcal) / 100; else v += n.kcal / 250;
+    if (has('p')) v += n.p < rem.p ? ((rem.p - n.p) / 10) * 1.5 : (n.p - rem.p) / 60;
+    if (has('c')) v += n.c > rem.c ? (n.c - rem.c) / 30 : (rem.c - n.c) / 80;
+    if (has('f')) v += n.f > rem.f ? (n.f - rem.f) / 10 : (rem.f - n.f) / 40;
+    return v;
+  };
+  const best = new Map(); // which foods → the best amounts of them
+  const walk = (i, n, picked, units) => {
+    if (picked.length) {
+      const k = picked.map((x) => x[0]).join(), v = cost(n, picked.length, units);
+      if (!best.has(k) || best.get(k).v > v) best.set(k, { v, n, items: picked.map((x) => x[1]) });
+    }
+    if (picked.length >= deep) return;
+    for (let j = i; j < opts.length; j++) for (const o of opts[j]) {
+      if (n.kcal + o.n.kcal > cap) break;
+      walk(j + 1, { kcal: n.kcal + o.n.kcal, p: n.p + o.n.p, c: n.c + o.n.c, f: n.f + o.n.f }, [...picked, [j, o.it]], units + o.x);
+    }
+  };
+  walk(0, { kcal: 0, p: 0, c: 0, f: 0 }, [], 0);
+  const idle = cost({ kcal: 0, p: 0, c: 0, f: 0 }, 0, 0), out = [];
+  // the next ones have to be a real alternative: at least half their foods differ from each one already shown
+  for (const r of [...best.values()].filter((r) => r.v < idle).sort((a, b) => a.v - b.v)) {
+    const ids = r.items.map((x) => F.keyOf(x.food));
+    if (out.every((o) => ids.filter((x) => o.items.some((y) => F.keyOf(y.food) === x)).length <= Math.max(ids.length, o.items.length) / 2)) out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out.map(({ items, n }) => ({ items, n }));
+}
+// what's left of a day (with anything already on the plate counted), and the staples still available for it
+export function remaining(date, plate = []) {
+  const t = F.targetOn(date);
+  if (!t) return null;
+  const n = F.dayTotal(date), q = F.sum(plate);
+  return Object.fromEntries(['kcal', 'p', 'c', 'f'].filter((k) => t[k] > 0).map((k) => [k, Math.max(0, t[k] - n[k] - q[k])]));
+}
+export function available(date, plate = []) {
+  const eaten = [...F.onDay(date), ...plate];
+  return staples().filter((f) => !f.stock.out).map((f) => {
+    const food = F.asFood(f), one = F.grams({ food, ...f.stock });
+    const had = eaten.filter((e) => e.food.ref === food.ref && (e.food.base === 1) === (food.base === 1)).reduce((a, e) => a + F.grams(e), 0);
+    return { food, qty: f.stock.qty, u: f.stock.u, max: f.stock.max - (one > 0 ? had / one : 0) };
+  }).filter((s) => s.max > 0.4);
+}

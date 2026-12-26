@@ -1,0 +1,143 @@
+// Food logging: amounts, totals, targets, the buffer, filling a day, supplements, caffeine and lookups.
+import 'fake-indexeddb/auto';
+import assert from 'node:assert/strict';
+import * as S from '../src/store.js';
+import * as C from '../src/calc.js';
+import * as F from '../src/food.js';
+import * as L from '../src/foodplan.js';
+import * as X from '../src/supps.js';
+import * as D from '../src/fooddb.js';
+
+await S.openStore();
+let n = 0;
+const t = async (name, fn) => { try { await fn(); n++; } catch (e) { console.error('FAIL', name); throw e; } };
+const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} is not near ${b}`);
+const food = (id, kcal, p, c, f, sv = [], extra = {}) => ({ ref: 'my:' + id, name: id, brand: '', base: 100, n: { ...F.zero(), kcal, p, c, f, ...extra }, sv });
+const day = '2026-03-10';
+
+await t('amounts: weight, own measures, whole servings', () => {
+  const egg = food('egg', 140, 12, 1, 10, [{ l: 'large', g: 50 }]);
+  near(F.nutrition({ food: egg, qty: 2, u: 'large' }).kcal, 140);
+  near(F.nutrition({ food: egg, qty: 1, u: 'oz' }).kcal, 39.7, 0.1);
+  assert.equal(F.amountText({ food: egg, qty: 2, u: 'large' }), '2 large (100 g)');
+});
+await t('copy, move and undo', async () => {
+  const [a] = await F.log([{ food: food('rice', 130, 3, 28, 0), qty: 200, u: 'g' }], day, 480);
+  const undo = await F.transfer([a.id], '2026-03-11', 720, true);
+  assert.equal(F.onDay(day).length, 0); assert.equal(F.onDay('2026-03-11')[0].min, 720);
+  await undo();
+  assert.equal(F.onDay(day)[0].min, 480); assert.equal(F.onDay('2026-03-11').length, 0);
+  const undo2 = await F.transfer([a.id], '2026-03-11', null, false);
+  assert.equal(F.onDay('2026-03-11')[0].min, 480); assert.equal(F.onDay(day).length, 1);
+  await undo2();
+  await (await F.remove([a.id]))(); assert.equal(F.onDay(day).length, 1);
+});
+await t('targets keep the days before', async () => {
+  await S.saveSettings({ foodTargets: [] });
+  assert.equal(F.targetOn(day), null);
+  await F.setTarget({ kcal: 2000, p: 150 }, '2026-03-01'); await F.setTarget({ kcal: 2400, p: 160 }, '2026-03-10');
+  assert.equal(F.targetOn('2026-03-09').kcal, 2000); assert.equal(F.targetOn(day).kcal, 2400);
+});
+await t('recipes: per serving, by weight, and split back into ingredients', async () => {
+  const r = { id: 'my:r', kind: 'recipe', name: 'bowl', serves: 2, weight: 400, items: [{ food: food('rice', 130, 3, 28, 0), qty: 200, u: 'g' }, { food: food('beans', 90, 6, 16, 0), qty: 200, u: 'g' }] };
+  await S.put('foods', r);
+  const f = F.asFood(r);
+  near(F.nutrition({ food: f, qty: 1, u: 'serving' }).kcal, 220); near(F.nutrition({ food: f, qty: 100, u: 'g' }).kcal, 110);
+  assert.deepEqual(F.explode({ food: f, qty: 1, u: 'serving' }).map((x) => x.qty), [100, 100]);
+});
+await t('buffer: the lower of app and watch, or whichever there is', () => {
+  assert.equal(L.pickBuffer(300, 220).kcal, 220); assert.equal(L.pickBuffer(180, 220).kcal, 180);
+  assert.equal(L.pickBuffer(300, null).kcal, 300); assert.equal(L.pickBuffer(null, 150).from, 'watch');
+  assert.equal(L.pickBuffer(null, 0), null);
+});
+await t('maintenance from logs: steady, losing, and not enough yet', () => {
+  const days = (k, kcal) => Array.from({ length: k }, (_, i) => ({ date: C.addDays('2026-02-01', i), kcal }));
+  const w = (per) => Array.from({ length: 10 }, (_, i) => ({ date: C.addDays('2026-02-01', i * 3), kg: 80 + per * i * 3 }));
+  assert.equal(L.expenditureFrom(days(20, 2500), w(0)).kcal, 2500);
+  near(L.expenditureFrom(days(20, 2000), w(-0.05)).kcal, 2385, 6); // losing 0.05 kg a day = 385 kcal
+  assert.equal(L.expenditureFrom(days(13, 2000), w(0)).ready, false);
+  assert.equal(L.expenditureFrom(days(20, 2000), w(0).slice(0, 4)).ready, false);
+  assert.equal(L.expenditureFrom([], []).ready, false);
+});
+await t('days that were never logged, or only partly, are not averaged as low days', async () => {
+  const today = '2026-06-30';
+  for (let i = 1; i <= 27; i++) {
+    const d = C.addDays(today, -i);
+    if (i % 5) await F.log([{ food: food('meal', 100, 10, 10, 2), qty: i === 1 ? 300 : 2200, u: 'g' }], d, 700); // every fifth day skipped
+    if (i % 3 === 0) await S.put('records', { id: 'bw' + i, measureId: 'bodyweight', date: d, value: 80 });
+  }
+  await F.log([{ food: X.drink('coffee', 95), qty: 1, u: 'serving' }], C.addDays(today, -5), 480); // caffeine alone isn't a logged day
+  await S.saveSettings({ foodPartial: { [C.addDays(today, -1)]: true } });
+  const e = L.expenditure(today);
+  assert.equal(e.ready, true); assert.equal(e.kcal, 2200); assert.equal(e.days, 21);
+});
+await t('targets add up, and a hard cut is held back', () => {
+  const g = L.generate({ burn: 2600, kg: 80, rate: -0.5, protein: 2, fat: 0.3 });
+  near(g.kcal, 2160, 5); assert.equal(g.p, 160); near(4 * g.p + 4 * g.c + 9 * g.f, g.kcal, 8); assert.equal(g.notes.length, 0);
+  const h = L.generate({ burn: 1900, kg: 120, rate: -0.75, protein: 2, fat: 0.3 });
+  assert.equal(h.kcal, 1500); assert.ok(h.notes.length >= 1);
+  const low = L.generate({ burn: 1400, kg: 60, rate: -0.5, protein: 1.8, fat: 0.3 });
+  assert.equal(low.kcal, 1400); // never above maintenance because of the floor
+});
+const st = [
+  { food: food('chicken', 165, 31, 0, 3.6), qty: 150, u: 'g', max: 2 }, { food: food('rice', 130, 2.7, 28, 0.3), qty: 200, u: 'g', max: 2 },
+  { food: food('shake', 400, 80, 8, 5, [{ l: 'scoop', g: 30 }]), qty: 1, u: 'scoop', max: 2 }, { food: food('oil', 884, 0, 0, 100, [{ l: 'tbsp', g: 14 }]), qty: 1, u: 'tbsp', max: 2 },
+  { food: food('oats', 380, 13, 67, 7), qty: 50, u: 'g', max: 2 }, { food: food('banana', 89, 1.1, 23, 0.3, [{ l: 'medium', g: 118 }]), qty: 1, u: 'medium', max: 2 },
+];
+await t('fill: hits calories and protein without going over, whole units for counted foods', () => {
+  const rem = { kcal: 800, p: 65, c: 90, f: 18 }, plans = L.fill(rem, st);
+  assert.ok(plans.length >= 2);
+  near(plans[0].n.kcal, 800, 80); assert.ok(plans[0].n.p >= 58, String(plans[0].n.p));
+  for (const p of plans) { assert.ok(p.n.kcal <= 800 * 1.03 + 25); for (const i of p.items) if (i.u === 'scoop' || i.u === 'medium') assert.equal(i.qty % 1, 0); }
+  assert.notDeepEqual(plans[0].items.map((x) => x.food.name), plans[1].items.map((x) => x.food.name));
+  assert.deepEqual(L.fill({ kcal: 30, p: 40 }, st), []); assert.deepEqual(L.fill(rem, []), []);
+  const lean = L.fill({ p: 48 }, st)[0]; assert.ok(lean.n.p >= 40); // a protein target alone works too
+});
+await t('fill stays quick with a full cupboard', () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...st[i % 6], food: { ...st[i % 6].food, ref: 'my:x' + i, name: 'x' + i } }));
+  const t0 = performance.now(); L.fill({ kcal: 1800, p: 150, c: 180, f: 55 }, many);
+  const ms = performance.now() - t0; console.log(`  30 staples: ${Math.round(ms)} ms`); assert.ok(ms < 1500, `${ms} ms`);
+});
+await t('staples: used up through the day, out of stock left out, favourites kept', async () => {
+  const f = food('yogurt', 60, 10, 4, 0), d = '2026-04-01';
+  await L.setStaple(f, { qty: 170, u: 'g', max: 2 });
+  await F.log([{ food: f, qty: 170, u: 'g' }], d, 500);
+  near(L.available(d)[0].max, 1, 0.01);
+  await F.log([{ food: f, qty: 170, u: 'g' }], d, 900); assert.equal(L.available(d).length, 0);
+  await F.toggleFav(f); await F.toggleFav(f); assert.ok(S.get('foods', f.ref).stock);
+  await L.setStaple(f, { out: true }); assert.equal(L.available('2026-04-02').length, 0);
+  await L.setStaple(f, null); assert.equal(S.get('foods', f.ref), undefined);
+});
+await t('supplements count toward the day, on their days, and keep history when changed', async () => {
+  const d = '2026-04-06'; // a Monday
+  await S.put('supps', { id: 's1', name: 'Multi', n: { ...F.zero(), vd: 25, kcal: 10 }, days: [] });
+  await S.put('supps', { id: 's2', name: 'Pre', n: { ...F.zero(), caf: 150 }, days: [2] });
+  assert.deepEqual(X.dueOn(d).map((s) => s.id), ['s1']); assert.equal(X.dueOn('2026-04-07').length, 2);
+  await X.toggle(d, 's1', 480); assert.equal(F.dayTotal(d).vd, 25); assert.equal(F.logged(d), false);
+  await S.put('supps', { ...S.get('supps', 's1'), n: { ...F.zero(), vd: 50 }, off: true });
+  assert.equal(F.dayTotal(d).vd, 25); assert.equal(X.dueOn(d).length, 1); assert.equal(X.dueOn('2026-04-08').length, 0);
+  await X.toggle(d, 's1'); assert.equal(F.dayTotal(d).vd, 0);
+});
+await t('caffeine: from drinks and supplements, halving every five hours', async () => {
+  const d = '2026-04-07';
+  await F.log([{ food: X.drink('Coffee', 100), qty: 2, u: 'serving' }], d, 480); await X.toggle(d, 's2', 780);
+  assert.deepEqual(X.caffeineOn(d).map((x) => x.mg), [200, 150]);
+  near(X.caffeineLeft(d, 780), 250); near(X.caffeineLeft(d, 1080), 125); near(X.caffeineLeft('2026-04-08', 480), 250 * 0.5 ** 3.8, 1);
+});
+await t('common foods carry vitamins, minerals and caffeine', async () => {
+  const rows = JSON.parse((await import('node:fs')).readFileSync('src/data/foods.json')).map(D.toRow);
+  const by = (id) => rows.find((r) => r.food.ref === 'sr:' + id).food;
+  near(by('14209').n.caf, 40, 0); near(by('09040').n.k, 358, 0); near(by('09040').n.vc, 8.7, 0.1); near(by('01123').n.vd, 2, 0.1);
+  assert.equal(F.rank(rows, 'banana', 1)[0].name, 'Banana'); assert.equal(F.rank(rows, 'egg', 1)[0].name, 'Egg, whole');
+});
+await t('lookups: Open Food Facts, USDA brands and described meals', () => {
+  const o = D.fromOff({ code: '0012', product_name: 'Bar', brands: 'Acme, Other', serving_quantity: 40, nutriments: { 'energy-kcal_100g': 400, proteins_100g: 50, carbohydrates_100g: 30, fat_100g: 10, sodium_100g: 0.5, caffeine_100g: 0.032 } });
+  assert.equal(o.brand, 'Acme'); near(o.n.na, 500); near(o.n.caf, 32); near(F.nutrition({ food: o, qty: 1, u: 'serving' }).kcal, 160);
+  assert.equal(D.fromOff({ code: '1', product_name: 'x', nutriments: {} }), null);
+  const u = D.fromFdc({ fdcId: 9, description: 'PROTEIN CHIPS', brandOwner: 'ACME', servingSize: 32, servingSizeUnit: 'g', householdServingFullText: '20 chips', foodNutrients: [{ nutrientId: 1008, value: 440 }, { nutrientId: 1003, value: 60 }] });
+  assert.equal(u.name, 'Protein Chips'); near(F.nutrition({ food: u, qty: 20, u: 'chips' }).kcal, 140.8);
+  const x = D.fromDescribed({ name: 'Eggs', measure: 'egg', count: 2, grams: 100, kcal: 143, protein: 12.6, carbs: 0.7, fat: 9.5 });
+  near(F.nutrition(x).kcal, 143); assert.equal(x.u, 'egg');
+  assert.equal(F.normCode('0012345'), F.normCode('12345'));
+});
+console.log(`food checks passed (${n})`);

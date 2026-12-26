@@ -314,7 +314,7 @@ async def run():
         check('Progress graph switches metric in place', await pg.inner_text('#layer .progfit [data-act=metric].on') == g0, g0)
         await pg.click('#layer.open [data-act=back]'); await T(200)
         await pg.click('[data-tab=home]'); await T(300)
-        check('Progress is not a tab any more', await pg.locator('#nav button').count() == 5 and await pg.locator('[data-tab=prog]').count() == 0, '')
+        check('Food has the tab, Progress does not', await pg.locator('#nav button').count() == 6 and await pg.locator('[data-tab=prog]').count() == 0, '')
         await pg.click('.htile[data-sheet=prog]'); await T(400)
         check('Home streak opens Progress', await pg.locator('#layer .progfit').count() == 1, '')
         await pg.click('#layer.open [data-act=back]'); await T(200)

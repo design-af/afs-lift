@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Headless checks for the Food tab (npm run test:food). Sample data only.
+SHOTS=<folder> also saves screenshots at three phone sizes."""
+import asyncio, os, signal, subprocess, sys, time
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+PORT = 4198
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+SHOTS = os.environ.get('SHOTS')
+results = []
+
+def check(name, ok, detail=''):
+    results.append(bool(ok))
+    print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail != '' and not ok else ''))
+
+# a finished workout today with a watch reading, body weight, and a few weeks of food
+SEED = """async () => {
+  const iso = (o) => { const d = new Date(); d.setDate(d.getDate() + o); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const names = ['foodlog', 'records', 'sets', 'notes', 'exercises'];
+  const tx = db.transaction(names, 'readwrite'), ex = await new Promise((r) => { const q = tx.objectStore('exercises').getAll(); q.onsuccess = () => r(q.result); });
+  const now = Date.now(), meal = { ref: 'my:meal', name: 'Rice bowl', brand: '', base: 100, n: { kcal: 150, p: 10, c: 20, f: 3 }, sv: [] };
+  for (let i = 1; i <= 24; i++) { if (i === 4) continue; tx.objectStore('foodlog').put({ id: 'm' + i, date: iso(-i), min: 750, i: now - i * 864e5, food: meal, qty: 1500, u: 'g' }); }
+  for (let i = 0; i <= 24; i += 3) tx.objectStore('records').put({ id: 'b' + i, measureId: 'bodyweight', date: iso(-i), value: 80 });
+  for (let i = 0; i < 16; i++) tx.objectStore('sets').put({ id: 's' + i, exerciseId: ex[0].id, date: iso(0), order: i, kg: 60, reps: 10, done: true, at: now - (90 - i * 5) * 6e4 });
+  tx.objectStore('notes').put({ id: 'w|' + iso(0), start: now - 95 * 6e4, end: now - 5 * 6e4, watch: { active: 90, total: 200, at: now } });
+  await new Promise((r) => { tx.oncomplete = r; });
+}"""
+
+async def flow(b, w, h, full):
+    errs = []
+    try: await steps(b, w, h, full, errs)
+    except Exception as e: check(f'{w}x{h}: ran to the end', False, f'{str(e)[:500]} {errs}')
+
+async def steps(b, w, h, full, errs):
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, timezone_id='America/New_York')
+    pg = await ctx.new_page(); pg.set_default_timeout(5000)
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    T = lambda ms=200: pg.wait_for_timeout(ms)
+    async def shot(n):
+        await T(300)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/{n}_{w}x{h}.png')
+        # nothing may stick out sideways
+        wide = await pg.evaluate("() => [...document.querySelectorAll('.food *, .fsum *, #layer .sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.ftabs'); }).map((e) => e.className || e.tagName).slice(0, 4)")
+        cut = await pg.evaluate("() => [...document.querySelectorAll('.fbig > b, .fminor, .ftiles b, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
+        check(f'{w}x{h} {n}: fits across', not wide and not cut, f'{wide} {cut}')
+    async def back(n=1):
+        for _ in range(n): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+    txt = lambda s: pg.inner_text(s)
+    await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector('#nav button')
+    await pg.evaluate(SEED); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await pg.click('[data-tab=more]'); await T(); await pg.click('button.listbtn:has-text("Settings")'); await T(300)
+    await pg.evaluate("() => { document.querySelectorAll('#layer details').forEach((d) => d.open = true); }"); await pg.check('#st-hcc'); await T(); await back()
+    await pg.click('[data-tab=food]'); await shot('01-empty')
+
+    # targets worked out from the logs
+    await pg.click('.ftiles [data-act=foodtargets]'); await T(); await shot('02-targets')
+    await pg.click('[data-act=foodgen]'); await T()
+    check('maintenance is measured from the logs', '2,250' in (await txt('#layer .sheet')).replace('2250', '2,250'), (await txt('#layer .sheet'))[:400])
+    await pg.click('[data-act=fgset-goal][data-v="-0.5"]'); await T(); await shot('03-generate')
+    if full:
+        await pg.click('[data-act=fgset-how][data-v=known]'); await T(); await pg.fill('#fg-burn', '2500'); await T()
+        check('a known number works too', '2060' in (await txt('#fg-out')).replace(',', ''), await txt('#fg-out'))
+        await pg.click('[data-act=fgset-how][data-v=guess]'); await T(); await shot('04-formula')
+        await pg.fill('#fg-ft', '5'); await pg.fill('#fg-inch', '10'); await pg.fill('#fg-age', '40'); await T()
+        check('the formula says it is a guess', 'guessed' in await txt('#fg-out'), await txt('#fg-out'))
+        await pg.click('[data-act=fgset-how][data-v=logs]'); await T()
+    await pg.click('[data-act=fguse]'); await T(); await pg.click('[data-act=ftsave]'); await T()
+    head = await txt('.fsum')
+    check('buffer uses the lower number', '+90 kcal' in head and 'watch 90' in head, head)
+
+    # search, plate, log
+    await pg.click('.ffoot [data-act=foodadd]'); await T(700)
+    await shot('05-logger')
+    await pg.fill('#food-q', 'egg'); await T(300)
+    check('common foods are found', 'Egg, whole' in await txt('#food-res'), (await txt('#food-res'))[:200]); await shot('06-search')
+    await pg.locator('.ffood:has-text("Egg, whole") [data-act=foodquickadd]').first.click(); await T()
+    await pg.fill('#food-q', 'chicken breast grill'); await T(300); await pg.locator('#food-res [data-act=foodpick]').first.click(); await T()
+    await pg.select_option('#layer select', 'g'); await T(); await pg.fill('#fi-qty', '200'); await T(); await shot('07-food')
+    await pg.click('[data-act=fiadd]'); await T()
+    check('plate collects foods', '2 on the plate' in await txt('#layer .ffoot'), await txt('#layer .ffoot'))
+    await pg.click('[data-t=quick]'); await T(); await pg.fill('#fq-p', '20'); await pg.fill('#fq-c', '10'); await T()
+    check('quick add works out calories', await pg.get_attribute('#fq-kcal', 'placeholder') == '120'); await shot('08-quick')
+    await pg.click('[data-act=foodquick]'); await T()
+    for tab in ('library', 'scan', 'describe'): await pg.click(f'[data-t={tab}]'); await shot('09-' + tab)
+    await pg.click('[data-act=foodplate]'); await shot('10-plate')
+    await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
+    check('the plate is logged', await pg.locator('.frow').count() == 3, str(await pg.locator('.frow').count()))
+
+    # supplements
+    await pg.click('[data-act=suppnew]'); await T(); await pg.fill('#sp-name', 'Multivitamin'); await pg.fill('#sp-caf', '0')
+    await pg.click('#layer details summary'); await T(); await pg.fill('#sp-vd', '25'); await pg.fill('#sp-kcal', '10'); await shot('11-supplement')
+    await pg.click('[data-act=suppsave]'); await T()
+    if full:
+        await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppnew]'); await T(); await pg.fill('#sp-name', 'Pre-workout'); await pg.fill('#sp-caf', '150'); await pg.click('[data-act=suppsave]'); await T(); await shot('12-supplements'); await back()
+    before = await txt('.week, .fsum')
+    await pg.locator('[data-act=supptick]').first.click(); await T()
+    check('a ticked supplement counts', await pg.locator('.fsupps .on').count() == 1 and await txt('.fsum') != before)
+
+    # caffeine
+    await pg.click('[data-act=caffeine]'); await T(); await pg.locator('.fdrinks button').first.click(); await T()
+    await pg.fill('#cf-l', '300'); await pg.press('#cf-l', 'Tab'); await T()
+    check('caffeine is logged', '95' in await txt('#layer .ftwo'), await txt('#layer .ftwo')) if not full else None
+    await shot('13-caffeine'); await back()
+    await pg.click('[data-act=nutrients]'); await T(); check('supplement shows in nutrients', '25 from supplements' in await txt('#layer .sheet')); await shot('14-nutrients'); await back()
+
+    # staples and filling the day
+    await pg.click('[data-act=foodfill]'); await T(); await pg.click('.scroll [data-act=stapleadd]'); await T(300)
+    for q in ('white rice cooked', 'chicken breast grill', 'banana', 'greek yogurt nonfat', 'oats rolled', 'olive oil'):
+        await pg.fill('#food-q', q); await T(200); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T(150)
+    await shot('15-add-staples'); await back()
+    n = await pg.locator('.ffill').count(); check('the day can be filled from staples', n >= 1, n); await shot('16-fill')
+    await pg.click('.sheet header [data-act=staples]'); await T(); await shot('17-staples')
+    await pg.locator('[data-act=stapleout]').first.click(); await T(); check('a staple can run out', await pg.locator('.ffood.dim').count() == 1)
+    await pg.locator('[data-act=stapleopen]').nth(1).click(); await T(); await pg.click('[data-act=staplemax][data-v="3"]'); await T(); await pg.click('[data-act=staplesave]'); await T(); await back()
+    await pg.locator('[data-act=fillpick]').first.click(); await T(300)
+    check('a suggestion lands on the plate', await pg.locator('[data-act=foodplateitem]').count() >= 1)
+    await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
+    await pg.locator('.scroll.food').evaluate('(e) => e.scrollTo(0, 0)'); await shot('18-day')
+
+    # select, copy, undo, recipe
+    rows = await pg.locator('.frow').count()
+    await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await shot('19-selected')
+    await pg.click('[data-act=foodmove][data-m=copy]'); await T(); await shot('20-copy'); await pg.click('[data-act=fmgo]'); await T()
+    await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('foods copied to tomorrow', await pg.locator('.frow').count() == rows, await pg.locator('.frow').count())
+    await pg.click('#toast button'); await T(300); check('copy can be undone', await pg.locator('.frow').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
+    await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await pg.click('[data-act=foodtorecipe]'); await T(); await pg.fill('#rc-name', 'Dinner bowl'); await pg.fill('#rc-serves', '2'); await T(); await shot('21-recipe')
+    await pg.click('[data-act=recipesave]'); await T()
+    await pg.click('.ffoot [data-act=foodadd]'); await T(); await pg.click('[data-t=library]'); await T(); await pg.click('[data-act=foodlib][data-v=recipe]'); await T()
+    check('the recipe is in the library', 'Dinner bowl' in await txt('.flogger'))
+    await pg.locator('[data-act=foodpick]').first.click(); await T(); await pg.click('[data-act=foodexplode]'); await T()
+    check('a recipe splits into its foods', 'on the plate' in await txt('#layer .ffoot'))
+    # own food
+    await pg.click('[data-act=foodlib][data-v=custom]'); await T(); await pg.click('[data-act=foodnew]'); await T(); await pg.fill('#fe-name', 'Protein bar'); await pg.fill('#fe-serving', 'bar'); await pg.fill('#fe-weight', '60'); await pg.fill('#fe-p', '20'); await pg.fill('#fe-kcal', '210'); await shot('22-new-food')
+    await pg.click('[data-act=foodownsave]'); await T()
+    check('own food opens ready to log', '210' in await txt('#fi-out'), await txt('#fi-out')); await back(2)
+    # edit an entry, partial day, survives a reload
+    await pg.locator('[data-act=foodedit1]').first.click(); await T(); await pg.fill('#fi-qty', '4'); await shot('23-edit'); await pg.click('[data-act=fisave]'); await T()
+    check('an entry can be changed', '4 ' in await pg.locator('.frow small').first.inner_text())
+    await pg.click('[data-act=foodmenu]'); await T(); await shot('24-menu'); await pg.click('[data-m=part]'); await T(); check('a day can be marked partly logged', 'partly' in await txt('.daybar'))
+    k = await pg.locator('.frow').count(); await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T()
+    check('everything is still there after a restart', await pg.locator('.frow').count() == k)
+    check(f'{w}x{h}: no page errors', not errs, '; '.join(errs))
+    await ctx.close()
+
+async def run():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
+        await asyncio.gather(*[flow(b, w, h, w == 412 and h == 780) for w, h in ((412, 780), (360, 740), (412, 915))])
+        await b.close()
+
+subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+srv = subprocess.Popen(['npx', 'vite', 'preview', '--port', str(PORT), '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, start_new_session=True)
+try:
+    time.sleep(2); asyncio.run(run())
+finally:
+    os.killpg(srv.pid, signal.SIGTERM)
+print(f'{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)

@@ -83,3 +83,12 @@ by `NOTICE.md` in this repository — NOT by the MIT license above. Cloning this
 repository does not grant you any license to the media; obtain your own from
 Gym visual.
 ```
+
+## Food data
+
+- `src/data/foods.json` is built from the USDA National Nutrient Database for Standard Reference, Release 28
+  (U.S. Department of Agriculture, Agricultural Research Service). Public domain.
+- Brand searches use USDA FoodData Central (https://fdc.nal.usda.gov), CC0 1.0.
+- Barcode lookups use Open Food Facts (https://world.openfoodfacts.org). The database is available under the
+  Open Database License (https://opendatacommons.org/licenses/odbl/1-0/), its contents under the Database
+  Contents License.

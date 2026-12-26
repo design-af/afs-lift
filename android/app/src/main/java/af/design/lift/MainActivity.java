@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WorkoutHealthPlugin.class);
         registerPlugin(WorkoutTimersPlugin.class);
         registerPlugin(WidgetDataPlugin.class);
+        registerPlugin(BarcodePlugin.class);
         super.onCreate(savedInstanceState);
         capTextZoom();
     }

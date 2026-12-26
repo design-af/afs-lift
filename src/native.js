@@ -109,6 +109,14 @@ export async function keepAwake(on) {
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!isNative && awake && document.visibilityState === 'visible') { awake = null; keepAwake(true); } });
 export function liveRestClear() { if (isNative) Timers.clearRest().catch(() => {}); }
 
+// ---------- barcode scanner (BarcodePlugin.kt, Google's own scanner screen) ----------
+const Barcode = registerPlugin('Barcode');
+// the number, or '' when you back out
+export async function scanBarcode() {
+  if (!isNative) throw new Error('works in the phone app');
+  return (await Barcode.scan())?.code || '';
+}
+
 // ---------- Health Connect ----------
 // Body weight: @capgo/capacitor-health (read + write). Workouts: the app's own WorkoutHealth plugin (write).
 import { registerPlugin } from '@capacitor/core';

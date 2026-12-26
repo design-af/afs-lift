@@ -173,8 +173,11 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
       <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
       <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
-      ${sec('', 'Claude', 'API key for generating programs', `
-      <label class="lab">API key <span class="muted small">for generating programs; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
+      ${sec('', 'Food', 'Brand search', `
+      <label class="lab">USDA key <span class="muted small">optional; stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
+      <p class="muted small">Brand search works without one, up to about 30 searches an hour. A free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button> lifts that to 1,000.</p>`)}
+      ${sec('', 'Claude', 'API key for programs and described meals', `
+      <label class="lab">API key <span class="muted small">for generating programs and describing meals; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}
       ${sec('', 'About & updates', 'Version, updates, credits', aboutBody(st))}
       ${sec('', 'Erase data', 'Remove everything on this device', `
@@ -197,6 +200,7 @@ function aboutBody(st) {
       <div id="ab-upd"></div>
       <p class="muted small">Updates also arrive through Obtainium. An independent app, not affiliated with FitNotes.</p>
       <h3 class="lab">Credits</h3>
+      <p class="muted small credits">Food data: <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov">USDA FoodData Central</button> (public domain), and <button class="link" data-act="openurl" data-url="https://world.openfoodfacts.org">Open Food Facts</button> for barcodes, under the Open Database License.</p>
       <p class="muted small credits">3D exercise animations: <button class="link" data-act="openurl" data-url="https://github.com/cihataykas/talktofit-3d-exercises">TalktoFit 3D Exercises</button> © 2026 Mustafa Cihat Aykaş, MIT License. Gym machines from <button class="link" data-act="openurl" data-url="https://github.com/devteamdrew/gym3d">gym3d</button> © 2026 devteamdrew, MIT License.<br>Exercise animations © Gym visual — <button class="link" data-act="openurl" data-url="https://gymvisual.com/">gymvisual.com</button>, used at 180×180 and loaded online, never stored in the app.<br>
         Exercise photos and steps: free-exercise-db (public domain).<br>
         Body figure: react-native-body-highlighter (MIT).</p>

@@ -148,10 +148,10 @@ export function scheduleWidgetUpdate() {
 
 // ---- start page
 export const START_PAGES = [
-  ['home', 'Home'], ['log', 'Workout (today)'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'],
+  ['home', 'Home'], ['log', 'Workout (today)'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Food'], ['prog', 'Progress'],
   ['club', 'Lifting clubs'], ['maxes', 'My maxes'], ['report', 'Weekly report'], ['strength', 'Strength score'],
 ];
-const TABS = new Set(['home', 'log', 'cal', 'programs', 'more']);
+const TABS = new Set(['home', 'log', 'cal', 'programs', 'food', 'more']);
 export function applyStartPage() {
   const p = S.settings.startPage || 'home';
   if (TABS.has(p)) { ui.tab = p; ui.stack = []; return; }

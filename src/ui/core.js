@@ -7,6 +7,7 @@ import { SHEETS, top, ui } from './state.js';
 import { viewHome } from './home.js';
 import { scheduleWidgetUpdate } from './widget.js';
 import { viewLog } from './log.js';
+import { viewFood } from './food.js';
 import { viewCalendar, viewMore, viewPrograms } from './views.js';
 
 // ---------------------------------------------------------------- helpers
@@ -132,6 +133,8 @@ export const I = {
   cal: '<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>',
   programs: '<path d="M5 6h3M5 12h3M5 18h3M11 6h8M11 12h8M11 18h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  food: '<path d="M12 8c-1.5-2-6.5-2.2-7.5 2C3.5 14.5 7 21 9.5 21c1 0 1.5-.6 2.5-.6s1.5.6 2.5.6c2.5 0 6-6.5 5-11-1-4.2-6-4-7.5-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 8c0-2.5 1-4.5 3.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8.5v7M12 8.5v7M16 8.5v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   prog: '<path d="M4 19h16" stroke="currentColor" stroke-width="2"/><path d="M5 15l4-5 4 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>',
   more: '<circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/>',
   fwd: '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -163,7 +166,7 @@ export const I = {
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 // ---------------------------------------------------------------- nav + tabs
-export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['more', 'More']];
+export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Food'], ['more', 'More']];
 
 export function renderNav() {
   $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');
@@ -177,7 +180,7 @@ export function anchorEx(exId, edge = 'bottom') {
 }
 export function render() {
   renderNav();
-  const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, more: viewMore };
+  const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, food: viewFood, more: viewMore };
   const keep = $('#main .scroll')?.scrollTop || 0;
   const sameView = render.last === ui.tab + ui.date;
   $('#main').innerHTML = views[ui.tab]();

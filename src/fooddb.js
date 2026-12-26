@@ -1,0 +1,125 @@
+// AFS Lift: where foods come from. Common foods ship with the app (USDA SR28, public domain, works offline).
+// Brands and barcodes are looked up online: Open Food Facts (ODbL) and USDA FoodData Central (CC0).
+import { CapacitorHttp } from '@capacitor/core';
+import * as S from './store.js';
+import { isNative } from './native.js';
+import { normCode, rank, words, zero } from './food.js';
+
+let rows = null, loading = null;
+const PLAIN = /, (raw|fresh|cooked|plain)\b/;
+// USDA writes brands in capitals ("KEEBLER, …")
+const BRAND = /\b[A-Z][A-Z'&]{3,}\b/;
+const tidy = (s) => s.replace(/, (enriched|unenriched|not fortified)\b/g, '').replace(/ \(includes [^)]*\)/g, '').replace('broilers or fryers, ', '');
+const MICRO = ['k', 'ca', 'fe', 'mg', 'zn', 'va', 'vc', 'vd', 've', 'vk', 'b6', 'fo', 'b12'];
+export function toRow([id, name, also, kcal, p, c, f, fi, su, sf, na, sv, micro, caf, everyday]) {
+  const food = { ref: 'sr:' + id, name: tidy(name), brand: '', base: 100, n: { kcal, p, c, f, fi, su, sf, na, al: 0, caf, ...Object.fromEntries(MICRO.map((k, i) => [k, micro[i] || 0])) }, sv: sv.map(([g, l, q]) => ({ l, g, ...(q ? { q } : {}) })) };
+  // how likely it's what you mean: plain foods up; brands, commodity and odd entries down
+  const b = everyday ? 12 : (PLAIN.test(name) ? 1.5 : 0) + (sv.length ? 1 : 0) - (BRAND.test(name.replace(/\bUSDA\b/, 'XXXXX')) ? 5 : 0) - (/frozen|canned|dried|dehydrated|imitation|babyfood|restaurant|separable|with salt|sauce|powder/i.test(name) ? 2 : 0);
+  return { t: words(name), o: words(also), b, food };
+}
+export function loadCommon() {
+  return (loading ||= import('./data/foods.json').then((m) => { rows = m.default.map(toRow); return rows; }));
+}
+export const commonReady = () => !!rows;
+export const searchCommon = (q, limit = 30) => (rows ? rank(rows, q, limit) : []);
+
+// ---- online
+async function getJson(url) {
+  if (isNative) {
+    // through Android, so sites that don't allow web pages to call them still answer
+    const r = await CapacitorHttp.get({ url, headers: { 'User-Agent': 'WorkoutFoodLog/1.0', Accept: 'application/json' }, connectTimeout: 10000, readTimeout: 15000 });
+    if (r.status === 404) return null;
+    if (r.status === 429) throw new Error('Too many lookups for now. Try again in a while.');
+    if (r.status >= 400) throw new Error(`The food database answered ${r.status}`);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (r.status === 404) return null;
+  if (r.status === 429) throw new Error('Too many lookups for now. Try again in a while.');
+  if (!r.ok) throw new Error(`The food database answered ${r.status}`);
+  return r.json();
+}
+const num = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+const cased = (s) => { const t = String(s || '').trim(); return t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s,(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t; };
+
+// Open Food Facts gives everything per 100 g in grams
+const OFF = { caf: ['caffeine', 1e3], k: ['potassium', 1e3], ca: ['calcium', 1e3], fe: ['iron', 1e3], mg: ['magnesium', 1e3], zn: ['zinc', 1e3], va: ['vitamin-a', 1e6], vc: ['vitamin-c', 1e3], vd: ['vitamin-d', 1e6], ve: ['vitamin-e', 1e3], vk: ['vitamin-k', 1e6], b6: ['vitamin-b6', 1e3], fo: ['vitamin-b9', 1e6], b12: ['vitamin-b12', 1e6] };
+export function fromOff(p) {
+  const m = p?.nutriments;
+  const name = p?.product_name_en || p?.product_name;
+  if (!m || !name) return null;
+  const kcal = m['energy-kcal_100g'] ?? (m.energy_100g != null ? m.energy_100g / 4.184 : null);
+  if (kcal == null && m.proteins_100g == null) return null;
+  const vol = String(p.serving_quantity_unit || '').toLowerCase() === 'ml' || /\bml\b/i.test(p.serving_size || '');
+  const g = num(p.serving_quantity);
+  return {
+    ref: 'off:' + p.code, code: String(p.code), name: String(name).trim(), brand: String(Array.isArray(p.brands) ? p.brands[0] || '' : p.brands || '').split(',')[0].trim(), base: 100, ...(vol ? { vol: true } : {}),
+    n: { kcal: num(kcal), p: num(m.proteins_100g), c: num(m.carbohydrates_100g), f: num(m.fat_100g), fi: num(m.fiber_100g), su: num(m.sugars_100g), sf: num(m['saturated-fat_100g']), na: num(m.sodium_100g) * 1000, al: 0, ...Object.fromEntries(Object.entries(OFF).map(([k, [x, by]]) => [k, num(m[x + '_100g']) * by])) },
+    sv: g > 0 ? [{ l: 'serving', g }] : [],
+  };
+}
+const FDC = { 1008: 'kcal', 1003: 'p', 1005: 'c', 1004: 'f', 1079: 'fi', 2000: 'su', 1258: 'sf', 1093: 'na', 1018: 'al', 1057: 'caf', 1092: 'k', 1087: 'ca', 1089: 'fe', 1090: 'mg', 1095: 'zn', 1106: 'va', 1162: 'vc', 1114: 'vd', 1109: 've', 1185: 'vk', 1175: 'b6', 1177: 'fo', 1178: 'b12' };
+export function fromFdc(x) {
+  if (!x?.description) return null;
+  const n = zero();
+  for (const y of x.foodNutrients || []) { const k = FDC[y.nutrientId]; if (k) n[k] = num(y.value); }
+  const unit = String(x.servingSizeUnit || '').toLowerCase();
+  const vol = /^ml/.test(unit), g = num(x.servingSize);
+  const label = String(x.householdServingFullText || '').toLowerCase().trim();
+  const m = /^([\d.]+)\s+([a-z].*)$/.exec(label);
+  const count = m && Number(m[1]) > 0 ? Number(m[1]) : 1;
+  const sv = g > 0 && (vol || /^gr?m?$/.test(unit)) ? [{ l: 'serving', g }, ...(m && !/^(g|oz|onz|grm|ml|serving)\b/.test(m[2]) ? [{ l: m[2].slice(0, 28), g: g / count, ...(count !== 1 ? { q: count } : {}) }] : [])] : [];
+  return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 100, ...(vol ? { vol: true } : {}), n, sv };
+}
+const fdcUrl = (q, size) => `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}&query=${encodeURIComponent(q)}&dataType=Branded&pageSize=${size}`;
+const OFF_FIELDS = 'code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit';
+
+export async function searchBrands(q) {
+  const j = await getJson(fdcUrl(q, 25));
+  // the same product is often listed again under each package size
+  const seen = new Set();
+  return (j?.foods || []).map(fromFdc).filter((f) => {
+    if (!f) return false;
+    const k = `${f.name}|${f.brand}|${Math.round(f.n.kcal)}|${Math.round(f.n.p)}`.toLowerCase();
+    return seen.has(k) ? false : seen.add(k);
+  });
+}
+// → a food, or null when neither database knows it; throws when neither could be reached
+export async function lookupCode(code) {
+  let failed = null;
+  try { const j = await getJson(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`); const f = j?.status === 1 && fromOff(j.product); if (f) return f; } catch (e) { failed = e; }
+  try {
+    const j = await getJson(fdcUrl(code, 10));
+    const hit = (j?.foods || []).find((x) => normCode(x.gtinUpc) === normCode(code));
+    if (hit) return { ...fromFdc(hit), code };
+  } catch (e) { failed ||= e; }
+  if (failed) throw failed;
+  return null;
+}
+
+// ---- "two eggs, toast with butter and a flat white": Claude turns it into foods with estimated amounts
+const DESCRIBE_TOOL = {
+  name: 'log_foods', description: 'The foods in the meal, one entry per food.',
+  input_schema: { type: 'object', required: ['foods'], properties: { foods: { type: 'array', items: { type: 'object', required: ['name', 'grams', 'kcal', 'protein', 'carbs', 'fat'], properties: {
+    name: { type: 'string', description: 'Short plain name, e.g. "Scrambled eggs".' }, measure: { type: 'string', description: 'How the person counted it, singular, e.g. "egg", "slice", "cup". Leave out for plain weights.' }, count: { type: 'number', description: 'How many of that measure.' },
+    grams: { type: 'number', description: 'Total grams eaten of this food.' }, kcal: { type: 'number', description: 'Total kcal for that amount.' }, protein: { type: 'number' }, carbs: { type: 'number' }, fat: { type: 'number' }, fiber: { type: 'number' }, caffeine: { type: 'number', description: 'Total mg of caffeine, if any.' } } } } } },
+};
+export function fromDescribed(x) {
+  const g = num(x.grams);
+  if (!x.name || !(g > 0)) return null;
+  const k = 100 / g, count = num(x.count);
+  const food = { ref: '', est: true, name: String(x.name).slice(0, 80), brand: '', base: 100, n: { kcal: num(x.kcal) * k, p: num(x.protein) * k, c: num(x.carbs) * k, f: num(x.fat) * k, fi: num(x.fiber) * k, su: 0, sf: 0, na: 0, al: 0, caf: num(x.caffeine) * k }, sv: x.measure && count > 0 ? [{ l: String(x.measure).slice(0, 24), g: g / count }] : [] };
+  return { food, ...(food.sv.length ? { qty: count, u: food.sv[0].l } : { qty: Math.round(g), u: 'g' }) };
+}
+export async function describe(text) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 3000, tools: [DESCRIBE_TOOL], tool_choice: { type: 'tool', name: 'log_foods' }, messages: [{ role: 'user', content: `Split this meal into foods and estimate each one's amount and nutrition. Use the amounts given; where there are none, assume an ordinary adult portion. Cooking fat counts only if it's mentioned or the dish always has it.\n\nMeal: ${text}` }] }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j?.error?.message || `Claude API returned ${res.status}`);
+  const list = ((j.content || []).find((c) => c.type === 'tool_use')?.input?.foods || []).map(fromDescribed).filter(Boolean);
+  if (!list.length) throw new Error('Claude didn\'t find any foods in that. Try adding more detail.');
+  return list;
+}

@@ -1,0 +1,210 @@
+// AFS Lift: food logging. Foods, amounts, the day's log and what to suggest.
+//
+// A food: { ref, name, brand, base, n, sv, vol, code }
+//   n     nutrients (kcal, p, c, f, fi fibre, su sugar, sf saturated fat, na sodium mg, al alcohol, and MICROS)
+//   base  what n is for: 100 (grams, or ml when vol) or 1 (one serving, for foods with no known weight)
+//   sv    its own measures: [{ l: 'large', g: 50, q: 1 }], g in base units, q the usual count
+//   ref   where it came from: sr:01123 (USDA), my:… (your food or recipe), off:… / fdc:… (looked up), '' (quick add)
+// A log entry (collection `foodlog`): { id, date, min (minutes since midnight), food, qty, u }. It carries its own
+// copy of the food, so editing or deleting a food later never changes what you already logged.
+// Collection `foods`: { id: ref, kind: 'custom' | 'recipe' | 'saved', fav, … } ('saved' = a favourite from a database).
+import * as S from './store.js';
+import * as C from './calc.js';
+
+// vitamins and minerals (and caffeine), with the FDA's Daily Value for adults
+export const MICROS = [['caf', 'Caffeine', 'mg', 0], ['k', 'Potassium', 'mg', 4700], ['ca', 'Calcium', 'mg', 1300], ['fe', 'Iron', 'mg', 18], ['mg', 'Magnesium', 'mg', 420], ['zn', 'Zinc', 'mg', 11], ['va', 'Vitamin A', 'mcg', 900], ['vc', 'Vitamin C', 'mg', 90], ['vd', 'Vitamin D', 'mcg', 20], ['ve', 'Vitamin E', 'mg', 15], ['vk', 'Vitamin K', 'mcg', 120], ['b6', 'Vitamin B6', 'mg', 1.7], ['fo', 'Folate', 'mcg', 400], ['b12', 'Vitamin B12', 'mcg', 2.4]];
+export const NUTS = ['kcal', 'p', 'c', 'f', 'fi', 'su', 'sf', 'na', 'al', ...MICROS.map((m) => m[0])];
+export const zero = () => Object.fromEntries(NUTS.map((k) => [k, 0]));
+export const kcalOf = (n) => 4 * (n.p || 0) + 4 * (n.c || 0) + 9 * (n.f || 0) + 7 * (n.al || 0);
+
+// ---- amounts
+const MASS = [['g', 1], ['oz', 28.3495], ['lb', 453.592]];
+const VOL = [['ml', 1], ['fl oz', 29.5735], ['cup', 240]];
+// every way to measure this food: its own measures first, then weight (or volume)
+export function unitsOf(food) {
+  const own = (food.sv || []).filter((s) => s.g > 0).map((s) => ({ u: s.l, g: s.g, q: s.q || 1 }));
+  if (food.base === 1) return own.length ? own : [{ u: 'serving', g: 1, q: 1 }];
+  const std = (food.vol ? VOL : MASS).filter(([u]) => !own.some((o) => o.u === u)).map(([u, g]) => ({ u, g, q: u === 'g' || u === 'ml' ? 100 : u === 'oz' ? 4 : 1 }));
+  return [...own, ...std];
+}
+export const unitOf = (food, u) => unitsOf(food).find((x) => x.u === u) || unitsOf(food)[0];
+export const grams = (e) => (e.qty || 0) * unitOf(e.food, e.u).g;
+export function nutrition(e) {
+  const k = grams(e) / (e.food.base || 100);
+  return Object.fromEntries(NUTS.map((x) => [x, (e.food.n[x] || 0) * k]));
+}
+export function sum(list) {
+  const t = zero();
+  for (const e of list) { const n = nutrition(e); for (const k of NUTS) t[k] += n[k]; }
+  return t;
+}
+export function amountText(e) {
+  const q = C.num(e.qty, 2);
+  const un = unitOf(e.food, e.u);
+  const tight = un.u === 'g' || un.u === 'ml';
+  const w = e.food.base !== 1 && !tight && un.u !== 'oz' && un.u !== 'lb' ? ` (${C.num(grams(e), 0)} ${e.food.vol ? 'ml' : 'g'})` : '';
+  return `${q} ${un.u}${w}`;
+}
+export const keyOf = (food) => food.ref || `q:${(food.name || '').toLowerCase()}`;
+// what's worth keeping of a food on a log entry
+export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}) });
+
+// ---- the log
+export const onDay = (date) => S.data.foodlog.filter((e) => e.date === date).sort((a, b) => a.min - b.min || (a.i || 0) - (b.i || 0));
+// supplements ticked that day (src/supps.js) count toward its nutrients
+export const suppsOn = (date) => S.data.supplog.filter((l) => l.date === date).sort((a, b) => a.min - b.min);
+export function dayTotal(date) {
+  const t = sum(onDay(date));
+  for (const l of suppsOn(date)) for (const k of NUTS) t[k] += l.n?.[k] || 0;
+  return t;
+}
+// has food on it (a black coffee or a supplement alone doesn't make it a logged day)
+export const logged = (date) => sum(onDay(date)).kcal >= 50;
+export const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+export async function log(items, date, min) {
+  const t = Date.now();
+  const rows = items.map((it, i) => ({ id: S.uid() + i, date, min, i: t + i, food: bare(it.food), qty: it.qty, u: it.u }));
+  await S.putMany('foodlog', rows);
+  return rows;
+}
+// Copies or moves entries to a day; min null keeps each one's own time.
+export async function transfer(ids, date, min, move) {
+  const src = ids.map((id) => S.get('foodlog', id)).filter(Boolean);
+  const t = Date.now();
+  const rows = src.map((e, i) => ({ ...structuredClone(e), id: move ? e.id : S.uid() + i, date, min: min == null ? e.min : min, i: t + i }));
+  const before = structuredClone(src);
+  await S.putMany('foodlog', rows);
+  return async () => { if (move) await S.putMany('foodlog', before); else await S.delMany('foodlog', rows.map((r) => r.id)); };
+}
+export async function remove(ids) {
+  const before = ids.map((id) => S.get('foodlog', id)).filter(Boolean);
+  await S.delMany('foodlog', ids);
+  return () => S.putMany('foodlog', before);
+}
+
+// ---- targets: [{ from, kcal, p, c, f }], so changing them doesn't rewrite the days before
+export function targetOn(date) {
+  const list = [...(S.settings.foodTargets || [])].sort((a, b) => (a.from < b.from ? -1 : 1));
+  return list.filter((t) => t.from <= date).pop() || list[0] || null;
+}
+export async function setTarget(t, from) {
+  await S.saveSettings({ foodTargets: [...(S.settings.foodTargets || []).filter((x) => x.from !== from), { ...t, from }] });
+}
+
+// ---- what you usually have
+// The amount to start with: what you last had of this food around this hour, else the last time at all,
+// else its usual serving. (Two scoops after training shouldn't change the one you have at breakfast.)
+export function usualAmount(food, min = nowMin()) {
+  const k = keyOf(food);
+  const past = S.data.foodlog.filter((e) => keyOf(e.food) === k).sort((a, b) => (b.i || 0) - (a.i || 0));
+  const units = unitsOf(food);
+  const hit = past.find((e) => Math.abs(e.min - min) <= 90) || past[0];
+  if (hit && units.some((x) => x.u === hit.u)) return { qty: hit.qty, u: hit.u };
+  return { qty: units[0].q, u: units[0].u };
+}
+// Foods you've logged, newest first, one row each.
+export function latest(limit = 40) {
+  const seen = new Map();
+  for (const e of [...S.data.foodlog].sort((a, b) => (b.i || 0) - (a.i || 0))) {
+    const k = keyOf(e.food);
+    if (!e.food.ref && !e.food.name) continue;
+    if (!seen.has(k)) seen.set(k, e.food);
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+}
+// Your usual foods at this hour: how often and how recently you had each within a couple of hours of it.
+// One time isn't a habit, so a food needs two different days.
+export function usuals(min = nowMin(), today = C.isoDate(new Date()), limit = 6) {
+  const by = new Map();
+  for (const e of S.data.foodlog) {
+    const days = (C.parseIso(today) - C.parseIso(e.date)) / 864e5;
+    if (days < 0 || days > 90 || !e.food.ref) continue;
+    const dh = Math.abs(e.min - min) / 60;
+    const h = Math.min(dh, 24 - dh);
+    if (h > 2.5) continue;
+    const k = keyOf(e.food);
+    const r = by.get(k) || { food: e.food, i: 0, w: 0, days: new Set() };
+    r.w += Math.exp(-days / 21) * Math.exp(-((h / 1.5) ** 2));
+    r.days.add(e.date);
+    if ((e.i || 0) > r.i) { r.i = e.i; r.food = e.food; }
+    by.set(k, r);
+  }
+  return [...by.values()].filter((r) => r.days.size >= 2).sort((a, b) => b.w - a.w).slice(0, limit).map((r) => r.food);
+}
+
+// ---- your foods, recipes and favourites
+export const mine = (kind) => S.data.foods.filter((f) => f.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
+export const isFav = (food) => !!S.get('foods', food.ref)?.fav;
+export async function toggleFav(food) {
+  const f = S.get('foods', food.ref);
+  if (f && f.kind !== 'saved') return S.put('foods', { ...f, fav: !f.fav });
+  if (f?.stock) return S.put('foods', { ...f, fav: !f.fav }); // still one of your staples
+  if (f) return S.del('foods', f.id);
+  return S.put('foods', { ...bare(food), id: food.ref, kind: 'saved', fav: true });
+}
+// A recipe as a food you can log. With a finished weight it can be logged in grams too.
+export function recipeFood(r) {
+  const t = sum(r.items || []);
+  const serves = r.serves > 0 ? r.serves : 1;
+  const base = r.weight > 0 ? 100 : 1;
+  const k = base === 100 ? 100 / r.weight : 1 / serves;
+  const one = base === 100 ? r.weight / serves : 1;
+  return { ref: r.id, name: r.name, brand: '', base, n: Object.fromEntries(NUTS.map((x) => [x, t[x] * k])), sv: [{ l: 'serving', g: one }, ...(serves !== 1 ? [{ l: 'whole recipe', g: one * serves }] : [])] };
+}
+export const asFood = (f) => (f.kind === 'recipe' ? recipeFood(f) : { ...f, ref: f.id });
+// A recipe's ingredients, scaled to the amount logged.
+export function explode(entry) {
+  const r = S.get('foods', entry.food.ref);
+  if (r?.kind !== 'recipe') return null;
+  const total = recipeFood(r);
+  const whole = total.base === 100 ? r.weight : r.serves > 0 ? r.serves : 1;
+  const k = grams(entry) / whole;
+  return r.items.map((it) => ({ food: bare(it.food), qty: Number((it.qty * k).toFixed(3)), u: it.u }));
+}
+export const byCode = (code) => {
+  const same = (c) => c && normCode(c) === normCode(code);
+  const f = S.data.foods.find((x) => same(x.code));
+  if (f) return asFood(f);
+  return [...S.data.foodlog].sort((a, b) => (b.i || 0) - (a.i || 0)).find((e) => same(e.food.code))?.food || null;
+};
+// UPC-A is EAN-13 with a leading 0: compare without leading zeros
+export const normCode = (c) => String(c || '').replace(/\D/g, '').replace(/^0+/, '');
+
+// ---- search
+const STEM = (w) => (w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 4 && /(oes|ches|shes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+export const words = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)\s*%/g, '$1%').split(/[^a-z0-9%.]+/).filter(Boolean).map(STEM);
+// what people call it → the words the USDA table uses
+const SAY = { oatmeal: 'oat', yoghurt: 'yogurt', fries: 'french', soda: 'carbonated', coke: 'cola', mince: 'ground', prawn: 'shrimp', aubergine: 'eggplant', courgette: 'zucchini', skim: 'nonfat', shake: 'shake' };
+const NOISE = new Set(['and', 'with', 'of', 'the', 'a', 'in', 'or', 'without']);
+// Ranks rows of { t: words of the name, o: words of its other names, food } for a query: every word has to match
+// (the last one can be half typed). Plain foods come before products and long preparations.
+export function rank(rows, q, limit = 30) {
+  const qs = words(q).filter((w) => !NOISE.has(w));
+  if (!qs.length) return [];
+  const out = [];
+  for (const r of rows) {
+    let score = 0, ok = true;
+    for (let i = 0; i < qs.length; i++) {
+      const w = qs[i], alt = SAY[w], last = i === qs.length - 1;
+      let at = r.t.findIndex((x) => x === w || x === alt);
+      let s = at >= 0 ? 10 : 0;
+      if (at < 0 && last && w.length > 1) { at = r.t.findIndex((x) => x.startsWith(w)); s = at >= 0 ? 6 : 0; }
+      if (at < 0) { const o = r.o.findIndex((x) => x === w || x === alt || (last && w.length > 1 && x.startsWith(w))); if (o >= 0) { s = 5; at = 2; } }
+      if (at < 0) { ok = false; break; }
+      score += s + (at === 0 ? 8 : at === 1 ? 4 : at < 4 ? 1 : 0);
+    }
+    if (!ok) continue;
+    score -= r.t.length * 0.45;
+    score += r.b || 0;
+    out.push([score, r]);
+  }
+  return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, r]) => r.food);
+}
+export const searchRow = (food, extra = '') => ({ t: words(`${food.name} ${food.brand || ''}`), o: words(extra), food });
+export function searchMine(q) {
+  const own = S.data.foods.filter((f) => f.kind !== 'saved').map((f) => searchRow(asFood(f)));
+  const ids = new Set(own.map((r) => r.food.ref));
+  const hist = latest(400).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
+  return { own: rank(own, q, 8), history: rank(hist, q, 8) };
+}

@@ -5,8 +5,9 @@
   "description": "AFS Lift - personal workout log",
   "type": "module",
   "scripts": {
-    "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs",
+    "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs && node scripts/test-food.mjs",
     "test:ui": "python3 scripts/test-ui.py",
+    "test:food": "python3 scripts/test-food-ui.py",
     "build": "vite build",
     "dev": "vite",
     "sync": "npm test && vite build && cap sync android"

@@ -39,6 +39,8 @@ import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
 import { sheetProgress, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
+import { sheetFoodAdd, sheetFoodEdit, sheetFoodItem, sheetFoodMove, sheetFoodPlate, sheetFoodTargets, sheetRecipe } from './ui/food.js';
+import { sheetCaffeine, sheetFoodFill, sheetFoodGen, sheetNutrients, sheetStaple, sheetStaples, sheetSupp, sheetSupps } from './ui/food-plan.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -52,6 +54,21 @@ Object.assign(SHEETS, {
   weekly: sheetWeekly,
   runreport: sheetRunReport,
   prog: sheetProgress,
+  foodadd: sheetFoodAdd,
+  foodplate: sheetFoodPlate,
+  fooditem: sheetFoodItem,
+  foodedit: sheetFoodEdit,
+  foodmove: sheetFoodMove,
+  foodtargets: sheetFoodTargets,
+  recipe: sheetRecipe,
+  foodgen: sheetFoodGen,
+  foodfill: sheetFoodFill,
+  staples: sheetStaples,
+  staple: sheetStaple,
+  supps: sheetSupps,
+  supp: sheetSupp,
+  caffeine: sheetCaffeine,
+  nutrients: sheetNutrients,
   prs: sheetPRs,
   graphs: sheetGraphs,
   bodymap: sheetBodyMap,
