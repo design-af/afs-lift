@@ -6,12 +6,12 @@ import * as S from '../store.js';
 import { importFile, previewFile } from '../importers.js';
 import { gvResults } from './gv-ui.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, applyFilter } from './core.js';
+import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, uOf, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { setEditorLive } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, refreshNext, rowValues } from './actions-workout.js';
-import { resyncLive } from './log.js';
+import { resyncLive, refreshPlates } from './log.js';
 import { DEFAULT_WIDGET } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
@@ -39,7 +39,12 @@ document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.filter) { applyFilter(el); if (top()) top().q = el.value; return; }
   if (el.id === 'gv-q') { const st = top(); st.q = el.value; const l = document.getElementById('gv-list'); if (l) l.innerHTML = gvResults(el.value, null, null, st.kind); return; }
-  if (el.classList.contains('win')) { el.classList.remove('pre'); return; }
+  if (el.classList.contains('win')) {
+    el.classList.remove('pre');
+    // plate lines follow the weight as you type it
+    if (el.dataset.wf === 'kg') { const s = S.get('sets', el.dataset.id); if (s) refreshPlates(s.exerciseId, s.date, { id: s.id, kg: C.fromUnit(parseFloat(el.value) || 0, uOf(ex(s.exerciseId))) }); }
+    return;
+  }
   const st = top();
   if (el.id === 'pick-q' && st?.type === 'picker') {
     st.q = el.value;
@@ -155,6 +160,7 @@ document.addEventListener('change', async (ev) => {
       const upd = { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true };
       await S.put('sets', upd);
       if (el.dataset.wf === 'kg' && (await fillEmpty(upd))) render();
+      else if (el.dataset.wf === 'kg') refreshPlates(s.exerciseId, s.date);
       refreshNext(s.date); resyncLive(s.date); // notifications show what you typed
     }
     return;

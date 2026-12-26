@@ -363,7 +363,7 @@ export function exerciseSection(exId, list, n, focus = null) {
       const pstep = !m.done ? plateSteps(e, list)?.get(m.s.id) : null;
       return `${groupHead}<div class="fcard ${m.done ? 'done' : ''}">
           <div class="ftgt"><span class="fl">${m.label}</span><b class="${m.up ? 'up' : ''}">${m.target || '—'}</b><span class="fsub">${m.tgtRpe ? `${m.tgtRpe} · ` : ''}Last <b>${m.prev || '—'}</b></span><button class="icon fmenu" data-act="wsetmenu" data-id="${m.s.id}" aria-label="Set options">${icon('more')}</button></div>
-          ${pstep ? `<p class="fplates">Load <b>${esc(pstep.text)}</b>${pstep.diff ? ` · ${esc(pstep.diff)}` : ''}</p>` : ''}
+          <div class="plwrap" data-plset="${m.s.id}">${pstep ? fPlatesHtml(pstep) : ''}</div>
           <div class="fins"><label><small>${cardio ? dUnit() : e?.type === 'reps' ? '+' + unit() : unit()}</small>${step('kg', inKg)}</label><label><small>${cardio ? 'Time' : 'Reps'}</small>${step('reps', inReps || '')}</label><button class="flog ${m.done ? 'on' : 'primary'}" data-act="flog" data-id="${m.s.id}" aria-label="${m.done ? 'Undo set' : 'Log set'}" title="${m.done ? 'Undo set' : 'Log set'}">${icon(m.done ? 'undo' : 'check')}</button></div>
         </div>`;
     }).join('');
@@ -393,14 +393,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}" data-f="1">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${setupLine}
-    ${(() => {
-      const ps = open.length ? plateSteps(e, list) : null;
-      if (!ps || ps.size < 2) return '';
-      const steps = [...ps.values()].filter((x, i, a) => i === 0 || x.diff !== 'no change');
-      if (steps.length < 2) return '';
-      const lo = loadingFor(e.id);
-      return `<p class="plsteps"><em>${lo.kind === 'bwplus' ? 'Belt' : loPlates(lo).sides === 1 ? 'Loaded side' : 'Each side'}</em>${steps.map((x, i) => `<span><b>${esc(x.short)}</b>${i ? `<small>${esc(x.diff)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
-    })()}
+    <div class="plwrap" data-plex="${exId}">${open.length ? plStepsHtml(e, list) : ''}</div>
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}
     <div class="wtable">
@@ -512,6 +505,27 @@ function recoveryAll() {
       <div class="rfigs">${bodyFigure('front', fill, { label: 'Recovery, front', crop: true })}${bodyFigure('back', fill, { label: 'Recovery, back', crop: true })}</div>
       <ul class="rlist" style="--rows:${Math.ceil(sorted.length / 2)}">${list}</ul>
     </div></section>`;
+}
+// the plate line under an exercise's set-up: what's on each side for each set, and what changes
+function plStepsHtml(e, list) {
+  const ps = plateSteps(e, list);
+  if (!ps || ps.size < 2) return '';
+  const steps = [...ps.values()].filter((x, i) => i === 0 || x.diff !== 'no change');
+  if (steps.length < 2) return '';
+  const lo = loadingFor(e.id);
+  return `<p class="plsteps"><em>${lo.kind === 'bwplus' ? 'Belt' : loPlates(lo).sides === 1 ? 'Loaded side' : 'Each side'}</em>${steps.map((x, i) => `<span><b>${esc(x.short)}</b>${i ? `<small>${esc(x.diff)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
+}
+const fPlatesHtml = (p) => `<p class="fplates">Load <b>${esc(p.text)}</b>${p.diff ? ` · ${esc(p.diff)}` : ''}</p>`;
+// Redraw the plate lines for one exercise while you type a weight (typed is { id, kg } for the set being
+// edited, kg in storage units), without redrawing the page, so the keyboard and focus stay where they are.
+export function refreshPlates(exId, date, typed = null) {
+  const e = ex(exId);
+  if (!e) return;
+  const list = setsOn(date, exId).map((s) => (typed && s.id === typed.id ? { ...s, kg: typed.kg } : s));
+  const open = list.filter((s) => !C.isDone(s));
+  document.querySelectorAll(`.plwrap[data-plex="${exId}"]`).forEach((el) => { el.innerHTML = open.length ? plStepsHtml(e, list) : ''; });
+  const ps = plateSteps(e, list);
+  for (const s of list) document.querySelectorAll(`.plwrap[data-plset="${s.id}"]`).forEach((el) => { const p = !C.isDone(s) ? ps?.get(s.id) : null; el.innerHTML = p ? fPlatesHtml(p) : ''; });
 }
 // ---------- plates to load for each set, and what changes from the set before ----------
 // For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is

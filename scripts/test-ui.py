@@ -118,6 +118,13 @@ async def run():
         await squat.locator('[data-act=waddwarm]').click(); await T(500)
         squat = pg.locator('.wex:has-text("Barbell Squat")')
         check('warm-ups added from the 3-set scheme', await squat.locator('.wrow.warm').count() == 3, str(await squat.locator('.wrow.warm').count()))
+        before = await squat.locator('.plsteps').inner_text() if await squat.locator('.plsteps').count() else ''
+        wkg = squat.locator('.wrow.warm .win[data-wf=kg]').first
+        await wkg.fill('95'); await T(300)
+        live = await squat.locator('.plsteps').inner_text() if await squat.locator('.plsteps').count() else ''
+        check('plate steps follow a weight as you type it', before and live and live != before and '25' in live.split('\n')[1], f'{before!r} -> {live!r}')
+        await wkg.press('Tab'); await T(400)
+        check('plate steps stay updated after the weight is saved', (await squat.locator('.plsteps').inner_text()) == live, '')
 
         # log the first working set
         first_work = squat.locator('.wrow:not(.warm) .wcheck').first
