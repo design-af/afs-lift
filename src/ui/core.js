@@ -7,7 +7,7 @@ import { SHEETS, top, ui } from './state.js';
 import { viewHome } from './home.js';
 import { scheduleWidgetUpdate } from './widget.js';
 import { viewLog } from './log.js';
-import { viewCalendar, viewMore, viewPrograms, viewProgress } from './views.js';
+import { viewCalendar, viewMore, viewPrograms } from './views.js';
 
 // ---------------------------------------------------------------- helpers
 export const $ = (s, r = document) => r.querySelector(s);
@@ -163,7 +163,7 @@ export const I = {
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 // ---------------------------------------------------------------- nav + tabs
-export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['prog', 'Progress'], ['more', 'More']];
+export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['more', 'More']];
 
 export function renderNav() {
   $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');
@@ -177,7 +177,7 @@ export function anchorEx(exId, edge = 'bottom') {
 }
 export function render() {
   renderNav();
-  const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, prog: viewProgress, more: viewMore };
+  const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, more: viewMore };
   const keep = $('#main .scroll')?.scrollTop || 0;
   const sameView = render.last === ui.tab + ui.date;
   $('#main').innerHTML = views[ui.tab]();

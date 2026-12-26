@@ -1466,8 +1466,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
   .pgraph .exselect { padding: 5px 10px; }
   .pgraph .exselect .small { display: none; }
 }
-#main .progfit { padding-bottom: 0; }
-#main .progfit.over { padding-bottom: calc(96px + var(--safe-b, 0px)); }
+#layer .progfit { padding-bottom: calc(12px + var(--safe-b, 0px)); }
 .pgc.sel { box-shadow: 0 0 0 2px var(--fg); background-color: color-mix(in srgb, var(--fg) 14%, var(--bg3)); position: relative; z-index: 1; }
 .posel { border-color: color-mix(in srgb, var(--fg) 45%, var(--bg2)); }
 .posel .ponext .btns { gap: 6px; }

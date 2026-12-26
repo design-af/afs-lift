@@ -155,20 +155,16 @@ export function defaultProgressExercise() {
   return best?.[0] || null;
 }
 
-// Progress page: once it's laid out, redraw the chart as tall as the space left above the tab bar.
+// Progress page: once it's laid out, redraw the chart as tall as the space left on the screen.
 let gLast = null;
 export function fitChart() {
-  const box = document.querySelector('#main .progfit'), g = box?.querySelector('.gchart');
+  const box = document.querySelector('#layer .progfit'), g = box?.querySelector('.gchart');
   if (!g || !gLast) return;
   const card = g.closest('.pgraph'), ro = card.querySelector('.readout');
-  // down to the tab bar, or the rest timer's bar when it's showing above it
-  const tops = ['nav', 'timerbar'].map((id) => document.getElementById(id)).filter((el) => el && !el.hidden && el.getBoundingClientRect().height > 0).map((el) => el.getBoundingClientRect().top).filter((t) => t > 0);
-  const bottom = (tops.length ? Math.min(...tops) : box.getBoundingClientRect().bottom) - 8;
+  const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom || 0);
   const avail = bottom - g.getBoundingClientRect().top - ro.offsetHeight - parseFloat(getComputedStyle(card).paddingBottom || 0) - 10;
   const h = Math.round(Math.max(80, Math.min(340, (avail * 340) / Math.max(200, g.clientWidth))));
   g.innerHTML = lineChart(gLast.pts, { fmt: gLast.fmt, color: gLast.color, h });
-  // it fits above the tab bar, so no scroll; if a very short screen still can't fit it, it scrolls clear of the bar
-  box.classList.toggle('over', box.scrollHeight > box.clientHeight + 1);
 }
 export function graphBlock(e, st, opt = {}) {
   const unit = () => uOf(e);
@@ -253,7 +249,7 @@ export function sheetGraphs() {
 export function sheetBodyMap() { return `${sheetHead('Muscles worked')}<div class="scroll">${bodyMapBlock()}</div>`; }
 
 // Progress: the numbers up top, a tile per page, then the exercise graph and the body map right on the page.
-export function viewProgress() {
+export function sheetProgress() {
   if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
   const e = ex(ui.prog.exId);
   const weekStart = C.weekStartOf(today(), S.settings.weekStart);
@@ -275,7 +271,7 @@ export function viewProgress() {
   // one screen: this week, six tiles to the deeper pages, and the exercise graph filling the rest
   // (the chart is drawn tall enough to use the space the phone has; the body map lives under Muscles)
   requestAnimationFrame(fitChart);
-  return `<header class="top"><h1>Progress</h1></header>
+  return `${sheetHead('Progress')}
     <div class="scroll progfit">
       <div class="pweek"><div><b>${weekDays}</b><span>workout${weekDays === 1 ? '' : 's'} this wk</span></div><div><b>${workSets}</b><span>sets this wk</span></div><div><b>${streak}</b><span>week streak${streak >= 4 ? ' 🔥' : ''}</span></div></div>
       <div class="ptiles">
@@ -301,6 +297,7 @@ function latestBodyWeight() {
 // ---------------------------------------------------------------- More
 export function viewMore() {
   const items = [
+    ['prog', 'Progress', 'This week, PRs, weekly report, muscles and exercise graphs'],
     ['hub:strength', 'Strength', 'My maxes, lifting clubs and strength score'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
     ['hub:exercises', 'Exercises', 'Your exercise library, and merging names that are the same lift'],

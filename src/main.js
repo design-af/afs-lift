@@ -38,7 +38,7 @@ import { sheetT3View } from './ui/t3-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
-import { fitChart, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
+import { sheetProgress, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -51,6 +51,7 @@ Object.assign(SHEETS, {
   fbreport: sheetFbReport,
   weekly: sheetWeekly,
   runreport: sheetRunReport,
+  prog: sheetProgress,
   prs: sheetPRs,
   graphs: sheetGraphs,
   bodymap: sheetBodyMap,
@@ -96,8 +97,6 @@ Object.assign(SHEETS, {
 // ---------------------------------------------------------------- timer bar
 function renderTimer(st) {
   const bar = $('#timerbar');
-  const was = bar.hidden;
-  queueMicrotask(() => { if (bar.hidden !== was && ui.tab === 'prog') fitChart(); }); // the Progress chart makes room
   if (st.finished) {
     bar.hidden = false;
     bar.className = 'done';

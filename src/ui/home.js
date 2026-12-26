@@ -26,7 +26,7 @@ export function viewHome() {
   const tile = (attrs, label, val, sub, extra = '') => `<button class="htile" ${attrs}><span class="muted small">${label}</span><span class="hval"><b>${val}</b><small>${sub}</small></span>${extra}</button>`;
   const stats = `<div class="hstats">
       ${tile('data-act="tab" data-tab="cal"', 'This week', days, days === 1 ? 'workout' : 'workouts')}
-      ${tile('data-act="tab" data-tab="prog"', 'Streak', streak, streak === 1 ? 'week' : 'weeks')}
+      ${tile('data-act="open" data-sheet="prog"', 'Streak', streak, streak === 1 ? 'week' : 'weeks')}
       ${total ? tile('data-act="open" data-sheet="hub:strength:club"', `${goal} lb club`, tot, `/ ${goal}`, `<div class="clbar"><i style="width:${clubPct}%"></i></div>`) : tile('data-act="open" data-sheet="hub:strength:club"', 'Club', '—', 'S·B·D')}
     </div>`;
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
