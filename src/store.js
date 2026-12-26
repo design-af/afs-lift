@@ -2,8 +2,8 @@
 // All reads come from `data`; every write goes to memory and IndexedDB together.
 
 const DB_NAME = 'afs-lift';
-const DB_VERSION = 4;
-export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog', 'foodprogs'];
+const DB_VERSION = 5;
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog', 'foodprogs', 'foodsched'];
 
 export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));

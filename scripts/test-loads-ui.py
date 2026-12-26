@@ -22,7 +22,7 @@ SEED = """async () => {
   const tx = db.transaction(['sets', 'exercises'], 'readwrite');
   const all = await new Promise((r) => { const q = tx.objectStore('exercises').getAll(); q.onsuccess = () => r(q.result); });
   const lb = 0.45359237, add = (id, name, loading, sets) => {
-    tx.objectStore('exercises').put({ ...all[0], id, name, unit: 'lb', loading });
+    tx.objectStore('exercises').put({ ...all.find((e) => (e.type || 'weight_reps') === 'weight_reps'), id, name, unit: 'lb', loading });
     sets.forEach(([w, reps, kind], i) => tx.objectStore('sets').put({ id: id + i, exerciseId: id, date: day, order: i, kg: w * lb, reps, done: false, ...(kind ? { kind } : {}) }));
   };
   add('tstack', 'Two Stack Press', { kind: 'stack2', log: 'total' }, [[100, 8, 'warm'], [180, 4, 'warm'], [250, 4], [250, 4]]);

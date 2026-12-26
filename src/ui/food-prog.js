@@ -38,7 +38,7 @@ export function dayClose(date) {
   const s = F.dayState(date);
   if (!F.logged(date)) return '';
   const said = S.settings.foodDays?.[date];
-  if (said) return `<div class="npday"><span>${said === 'full' ? `${icon('check')} Full day, counted in your TDEE` : 'Partly logged, left out of your TDEE'}</span><button data-act="npday" data-date="${date}" data-v="">Change</button></div>`;
+  if (said) return `<div class="npday"><span>${said === 'full' ? `${icon('check')} Full day, counted in your TDEE` : 'Partly logged, left out of your TDEE'}</span><button data-act="npday" data-date="${date}" data-v="">Change</button></div>${said === 'full' && date === today() && !F.planOn(C.addDays(date, 1)).length ? '<button class="fplanbtn" data-act="foodtomorrow">Plan tomorrow</button>' : ''}`;
   return `<div class="npday ${s === 'check' && date < today() ? 'ask' : ''}"><span>${date === today() ? 'Done eating for today?' : s === 'check' ? 'This looks light. Is it everything?' : 'Is this everything you had?'}</span><button data-act="npday" data-date="${date}" data-v="full">That's all</button><button data-act="npday" data-date="${date}" data-v="part">Missed some</button></div>`;
 }
 A.npday = async (d) => { await F.markDay(d.date, d.v); if (ui.stack.length) renderLayer(); else render(); };

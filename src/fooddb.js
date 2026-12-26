@@ -1,5 +1,6 @@
 // AFS Lift: where foods come from. Common foods ship with the app (USDA SR28, public domain, works offline).
-// Brands and barcodes are looked up online: Open Food Facts (ODbL) and USDA FoodData Central (CC0).
+// Brands and barcodes are looked up online: Open Food Facts (ODbL), USDA FoodData Central (CC0) and, for
+// supplements, the NIH Dietary Supplement Label Database.
 import { CapacitorHttp } from '@capacitor/core';
 import * as S from './store.js';
 import { isNative } from './native.js';
@@ -95,6 +96,37 @@ export async function lookupCode(code) {
   } catch (e) { failed ||= e; }
   if (failed) throw failed;
   return null;
+}
+
+// ---- supplement labels: the NIH's Dietary Supplement Label Database (public domain, no key)
+const DSLD = 'https://api.ods.od.nih.gov/dsld/v9';
+const DSLD_NAMES = [[/^caffeine\b/, 'caf'], [/^calories$/, 'kcal'], [/^protein\b/, 'p'], [/^total carbohydrates?$/, 'c'], [/^total fat$/, 'f'], [/^(dietary fib(er|re)|fiber)$/, 'fi'], [/^(total )?sugars?$/, 'su'], [/^saturated fat$/, 'sf'], [/^sodium\b/, 'na'], [/^potassium\b/, 'k'], [/^calcium\b/, 'ca'], [/^iron\b/, 'fe'], [/^magnesium\b/, 'mg'], [/^zinc\b/, 'zn'], [/^vitamin a\b/, 'va'], [/^vitamin c\b/, 'vc'], [/^vitamin d/, 'vd'], [/^vitamin e\b/, 've'], [/^vitamin k/, 'vk'], [/^vitamin b-?6\b/, 'b6'], [/^(folate|folic acid)\b/, 'fo'], [/^vitamin b-?12\b/, 'b12']];
+const MCG = new Set(['va', 'vd', 'vk', 'fo', 'b12']), IU = { va: 0.3, vd: 0.025, ve: 0.67 };
+export function fromDsld(x) {
+  if (!x?.fullName) return null;
+  const n = zero(), other = [];
+  let unit = 'serving', count = 1;
+  const walk = (list) => { for (const r of list || []) {
+    const q = r.quantity?.[0], name = String(r.name || '').trim(), v = num(q?.quantity);
+    if (q?.servingSizeQuantity > 0 && q.servingSizeUnit) { count = num(q.servingSizeQuantity); unit = q.servingSizeUnit; }
+    const k = DSLD_NAMES.find(([re]) => re.test(name.toLowerCase()))?.[1];
+    if (k && v && !n[k]) {
+      const u = String(q.unit || '').toLowerCase(), mg = /^mcg|^µg|^ug|microgram/.test(u) ? v / 1000 : /^(g|gram)/.test(u) ? v * 1000 : v;
+      n[k] = /^iu/.test(u) ? v * (IU[k] || 0) : k === 'kcal' ? v : ['p', 'c', 'f', 'fi', 'su', 'sf'].includes(k) ? mg / (/^(g|gram)/.test(u) || /^mg|^mcg/.test(u) ? 1000 : 1) : MCG.has(k) ? mg * 1000 : mg;
+    } else if (!k && v) other.push(`${name} ${v} ${q.unit || ''}`.trim());
+    walk(r.nestedRows);
+  } };
+  walk(x.ingredientRows);
+  const l = String(unit).toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z ]/g, '').trim() || 'serving';
+  // measured per serving; one unit of it is a capsule, scoop…
+  const one = count > 0 ? count : 1;
+  return { ref: 'dsld:' + x.id, name: cased(x.fullName), brand: cased(x.brandName || ''), base: 1, n: Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v / one])), sv: [{ l, g: 1, ...(one !== 1 ? { q: one } : {}) }], ...(x.upcSku ? { code: String(x.upcSku).replace(/\D/g, '') } : {}), about: other.slice(0, 6).join(', ') };
+}
+export async function searchSupps(q) {
+  const j = await getJson(`${DSLD}/search-filter?q=${encodeURIComponent(q)}&size=12`);
+  // the search only gives names, so each label is read for what's in it
+  const got = await Promise.allSettled((j?.hits || []).slice(0, 8).map((h) => getJson(`${DSLD}/label/${encodeURIComponent(h._id)}`)));
+  return got.map((r) => r.status === 'fulfilled' && fromDsld(r.value)).filter(Boolean);
 }
 
 // ---- "two eggs, toast with butter and a flat white": Claude turns it into foods with estimated amounts

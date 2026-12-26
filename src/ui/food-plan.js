@@ -7,7 +7,7 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dateLabel, esc, icon, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
-import { clockName, dec, plateAdd, plateNow } from './food.js';
+import { clockName, dec, plateAdd, plateNow, usePlate } from './food.js';
 
 const r0 = (v) => C.num(v, 0);
 const chips = (act, list, on) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${String(v) === String(on) ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -21,21 +21,22 @@ export function sheetFoodFill(st) {
     const o = (k, u) => (rem[k] == null ? '' : `${r0(Math.abs(rem[k] - p.n[k]))} ${u} ${rem[k] - p.n[k] >= 0 ? 'left' : 'over'}`);
     return `<div class="card ffill"><header><b>${r0(p.n.kcal)} kcal</b><span>${r0(p.n.p)} P · ${r0(p.n.c)} C · ${r0(p.n.f)} F</span></header>
       ${p.items.map((e) => `<p><span>${esc(e.food.name)}</span><b>${esc(F.amountText(e))}</b></p>`).join('')}
-      <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">Put on plate</button></footer></div>`;
+      <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">Plan it</button></footer></div>`;
   };
   const why = !rem ? '<p class="muted center fhint">Start a nutrition program or set targets first, so there\'s something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button>'
     : !L.staples().length ? '<p class="muted center fhint">Add the foods you keep around, with the portion you\'d normally have. This then works out which of them, and how much, fit what\'s left of your day.</p>'
       : !st.plans.length ? `<p class="muted center fhint">${rem.kcal != null && rem.kcal < 50 ? 'You\'re at your calories for the day.' : 'None of the staples you have in fit what\'s left.'}</p>` : '';
   return `${sheetHead('Fill my day', '<button class="chip ghost" data-act="staples">Staples</button>')}<div class="scroll">
-    ${rem ? `<p class="flead">${left} to go${plateNow().length ? ', plate included' : ''}</p>` : ''}${st.plans.map(card).join('')}${why}
+    ${rem ? `<p class="flead">${left} to go${plateNow().length || F.planOn(st.date).length ? ', plan included' : ''}</p>` : ''}${st.plans.map(card).join('')}${why}
     ${L.staples().length ? '' : '<button class="primary wide" data-act="stapleadd">Add a staple</button>'}</div>`;
 }
-A.foodfill = () => push({ type: 'foodfill', date: ui.food.date });
+A.foodfill = () => { usePlate('plan'); push({ type: 'foodfill', date: ui.food.date < today() ? today() : ui.food.date }); };
 A.fillpick = (d) => {
   const st = top(), p = st.plans[d.i];
   for (const it of p.items) plateAdd(it.food, it);
   pop();
-  A.foodadd({}); A.foodplate();
+  ui.food.date = st.date;
+  A.foodadd({ plan: 1 }); A.foodplate();
 };
 
 export function sheetStaples() {
@@ -68,17 +69,18 @@ const gives = (n) => SUPP.filter(([k]) => n?.[k] > 0).map(([k, l]) => { const m 
 export function suppChips(date) {
   const list = X.dueOn(date);
   if (!list.length) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Add your supplements'}</span></button>`;
-  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i>${esc(s.name)}</button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
+  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span>${esc(s.name)}${s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
 }
-A.supptick = async (d) => { await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : 540); if (ui.stack.length) renderLayer(); else render(); };
+A.supptick = async (d) => { if (d.date > today()) return toast('You can tick this off on the day'); await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : 540); if (ui.stack.length) renderLayer(); else render(); };
 export function sheetSupps() {
   const act = X.active(), off = S.data.supps.filter((s) => s.off);
-  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(s.name)}</b><small>${esc([s.dose, s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
+  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(s.name)}</b><small>${esc([s.brand, s.dose, s.at != null ? clockName(s.at) : '', s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
   return `${sheetHead('Supplements')}<div class="scroll flogger">${act.map(rowOf).join('') || '<p class="muted center fhint">Add what you take now. Each one gets a tick on the day, and what\'s in it counts toward that day\'s nutrients.</p>'}
     <button class="wide" data-act="suppnew">Add a supplement</button>${off.length ? `<h2>Stopped</h2>${off.map(rowOf).join('')}` : ''}</div>`;
 }
 A.supps = () => push({ type: 'supps' });
-A.suppnew = () => push({ type: 'supp', d: { name: '', dose: '', days: [], n: {} } });
+A.suppnew = () => push({ type: 'foodadd', supp: true, tab: 'search', q: '', date: ui.food.date, min: F.nowMin(), lib: 'fav', quick: {}, text: '' });
+A.suppown = () => { const st = top(); push({ type: 'supp', d: { name: st.q?.trim() || '', dose: '', days: [], at: null, n: {} } }); };
 A.suppopen = (d) => { const s = structuredClone(S.get('supps', d.id)); s.n = Object.fromEntries(Object.entries(s.n).filter(([, v]) => v).map(([k, v]) => [k, String(v)])); push({ type: 'supp', d: s, all: SUPP.slice(3).some(([k]) => s.n[k]) }); };
 export function sheetSupp(st) {
   const d = st.d;
@@ -87,18 +89,21 @@ export function sheetSupp(st) {
   return `${sheetHead(d.id ? 'Supplement' : 'New supplement')}<div class="scroll form">
     <label class="lab" for="sp-name">Name</label><input id="sp-name" data-fin="suppt" data-f="name" value="${esc(d.name)}">
     <label class="lab" for="sp-dose">Dose (optional)</label><input id="sp-dose" data-fin="suppt" data-f="dose" value="${esc(d.dose || '')}" placeholder="e.g. 1 scoop, 2 capsules">
+    <label class="lab" for="sp-at">Time (optional)</label><div class="frowin"><input id="sp-at" type="time" data-chg="suppat" value="${d.at != null ? `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}` : ''}">${d.at != null ? '<button data-act="suppat" data-value="">Any time</button>' : ''}</div>
     <label class="lab">Days</label><div class="fdays">${DAYS.map((l, i) => `<button class="${!d.days.length || d.days.includes(i) ? 'on' : ''}" data-act="suppday" data-v="${i}" aria-label="${C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'long' })}">${l}</button>`).join('')}</div>
     <h2>What's in one dose</h2>${pairs(SUPP.slice(0, 2))}
     <details class="acc" ${st.all ? 'open' : ''}><summary><b>Macros, vitamins and minerals</b><span class="muted small">Copy them from the label</span></summary><div class="accbody">${pairs(SUPP.slice(2))}</div></details>
     ${d.id ? `<div class="btns"><button data-act="suppoff">${d.off ? 'Taking it again' : 'Stopped taking it'}</button><button class="danger" data-act="suppdel">Delete</button></div><p class="muted small">Days you already ticked keep what they had.</p>` : ''}</div>
     <div class="ffoot"><button class="primary" data-act="suppsave">Save</button></div>`;
 }
+A.suppat = (d) => { const m = /^(\d+):(\d+)/.exec(d.value || ''); top().d.at = m ? Number(m[1]) * 60 + Number(m[2]) : null; renderLayer(); };
 A.suppday = (d) => { const x = top().d, i = Number(d.v), all = [0, 1, 2, 3, 4, 5, 6]; const on = x.days.length ? x.days : all; const next = on.includes(i) ? on.filter((y) => y !== i) : [...on, i].sort(); if (!next.length) return toast('Pick at least one day'); x.days = next.length === 7 ? [] : next; renderLayer(); };
 const suppRec = (d) => ({ ...d, name: d.name.trim(), dose: (d.dose || '').trim(), n: { ...F.zero(), ...Object.fromEntries(Object.entries(d.n).map(([k, v]) => [k, dec(v)])) } });
 A.suppsave = async () => {
   const d = top().d;
   if (!d.name.trim()) return toast('Give it a name');
   await S.put('supps', { ...suppRec(d), id: d.id || S.uid(), order: d.order || Date.now() });
+  if (!d.id && ui.stack.at(-2)?.type === 'foodadd') ui.stack.pop(); // typed in from the search: done with both
   pop(); toast('Saved');
 };
 A.suppoff = async () => { const d = top().d; if (!d.name.trim()) return toast('Give it a name'); await S.put('supps', { ...suppRec(d), off: !d.off }); pop(); };

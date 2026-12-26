@@ -96,15 +96,18 @@ async def steps(b, w, h, full, errs):
     await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
     check('the plate is logged', await pg.locator('.frow').count() == 3, str(await pg.locator('.frow').count()))
 
-    # supplements
-    await pg.click('[data-act=suppnew]'); await T(); await pg.fill('#sp-name', 'Multivitamin'); await pg.fill('#sp-caf', '0')
-    await pg.click('#layer details summary'); await T(); await pg.fill('#sp-vd', '25'); await pg.fill('#sp-kcal', '10'); await shot('11-supplement')
-    await pg.click('[data-act=suppsave]'); await T()
+    # supplements: searched like food, kept as dailies
+    await pg.click('.fsupadd'); await T(300); await pg.fill('#food-q', 'multivit'); await T(300); await shot('11-supp-search')
+    check('supplements can be searched', 'Multivitamin' in await txt('#food-res'), (await txt('#food-res'))[:200])
+    await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
+    await pg.fill('#food-q', 'creatine'); await T(300); await pg.locator('#food-res [data-act=foodpick]').first.click(); await T(); await pg.select_option('#layer select', 'g'); await pg.fill('#fi-qty', '5'); await shot('11b-supp-amount'); await pg.click('[data-act=fiadd]'); await T()
     if full:
-        await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppnew]'); await T(); await pg.fill('#sp-name', 'Pre-workout'); await pg.fill('#sp-caf', '150'); await pg.click('[data-act=suppsave]'); await T(); await shot('12-supplements'); await back()
-    before = await txt('.week, .fsum')
-    await pg.locator('[data-act=supptick]').first.click(); await T()
-    check('a ticked supplement counts', await pg.locator('.fsupps .on').count() == 1 and await txt('.fsum') != before)
+        await pg.fill('#food-q', 'My blend'); await T(300); await pg.click('[data-act=suppown]'); await T(); check('one that is not found can be typed in', await pg.input_value('#sp-name') == 'My blend'); await pg.fill('#sp-caf', '150'); await pg.fill('#sp-at', '15:00'); await pg.press('#sp-at', 'Tab'); await T(); await shot('12-supplement'); await pg.click('[data-act=suppsave]'); await T()
+    else: await back()
+    check('they are on the day to tick off', await pg.locator('[data-act=supptick]').count() == (3 if full else 2), await pg.locator('[data-act=supptick]').count())
+    if full: await pg.click('.fsupps .edit'); await T(); await shot('12b-supplements'); await back()
+    await pg.click('[data-act=supptick]:has-text("Multi")'); await T()
+    check('a ticked supplement counts', await pg.locator('.fsupps .on').count() == 1)
 
     # caffeine
     await pg.click('[data-act=caffeine]'); await T(); await pg.locator('.fdrinks button').first.click(); await T()
@@ -125,13 +128,25 @@ async def steps(b, w, h, full, errs):
     await pg.locator('[data-act=fillpick]').first.click(); await T(300)
     check('a suggestion lands on the plate', await pg.locator('[data-act=foodplateitem]').count() >= 1)
     await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
-    await pg.locator('.scroll.food').evaluate('(e) => e.scrollTo(0, 0)'); await shot('18-day')
+    await pg.locator('.scroll.food').evaluate('(e) => e.scrollTo(0, 0)'); await T(); plan = await pg.locator('.frow.plan').count(); eaten = await pg.locator('.fbig >> nth=0').inner_text()
+    check('filled food is planned, not eaten', plan >= 1 and 'plan' in eaten and 'with the plan' in (await txt('.fsum')).lower(), eaten); await shot('18-day')
+    await pg.locator('.frow.plan').first.scroll_into_view_if_needed(); await shot('18b-planned')
+    await pg.locator('[data-act=foodhad]').first.click(); await T(); check('ticking one logs it', await pg.locator('.frow.plan').count() == plan - 1 and await pg.locator('.fbig >> nth=0').inner_text() != eaten)
+    while await pg.locator('[data-act=foodhad]').count(): await pg.locator('[data-act=foodhad]').first.click(); await T(100)
+    # plan ahead, repeating
+    await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('a day ahead is only for planning', await pg.locator('.ffoot [data-act=foodadd].primary').inner_text() in ('PLAN FOOD', 'Plan food')); await shot('18c-tomorrow')
+    await pg.click('.ffoot [data-act=foodadd].primary'); await T(300); await pg.fill('#food-q', 'oats rolled'); await T(300); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T(); await shot('18d-planner')
+    await pg.click('[data-act=foodplate]'); await T(); await pg.click('[data-act=foodrepeat][data-v=daily]'); await T(); await shot('18e-repeat'); await pg.click('#layer .ffoot [data-act=foodlogplate]'); await T(300)
+    check('planned for tomorrow, not logged', await pg.locator('.frow.plan').count() == 1 and await pg.locator('.frow:not(.plan)').count() == 0); await shot('18f-planned')
+    await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('and it repeats the day after', await pg.locator('.frow.plan').count() == 1)
+    await pg.locator('.frow.plan [data-act=foodedit1]').click(); await T(); await pg.click('[data-act=fistoprepeat]'); await T(); await pg.click('.modal .danger, .modal [data-m=ok]'); await T(300); check('stopping clears the days ahead', await pg.locator('.frow.plan').count() == 0)
+    await pg.click('[data-act=foodday][data-d="-1"]'); await T(); check('tomorrow is clear too', await pg.locator('.frow.plan').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
 
     # select, copy, undo, recipe
-    rows = await pg.locator('.frow').count()
+    rows = await pg.locator('.fhour:last-of-type .frow').count()
     await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await shot('19-selected')
     await pg.click('[data-act=foodmove][data-m=copy]'); await T(); await shot('20-copy'); await pg.click('[data-act=fmgo]'); await T()
-    await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('foods copied to tomorrow', await pg.locator('.frow').count() == rows, await pg.locator('.frow').count())
+    await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('foods copied to tomorrow as a plan', await pg.locator('.frow.plan').count() == rows, await pg.locator('.frow').count())
     await pg.click('#toast button'); await T(300); check('copy can be undone', await pg.locator('.frow').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
     await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await pg.click('[data-act=foodtorecipe]'); await T(); await pg.fill('#rc-name', 'Dinner bowl'); await pg.fill('#rc-serves', '2'); await T(); await shot('21-recipe')
     await pg.click('[data-act=recipesave]'); await T()

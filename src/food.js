@@ -7,6 +7,7 @@
 //   ref   where it came from: sr:01123 (USDA), my:… (your food or recipe), off:… / fdc:… (looked up), '' (quick add)
 // A log entry (collection `foodlog`): { id, date, min (minutes since midnight), food, qty, u }. It carries its own
 // copy of the food, so editing or deleting a food later never changes what you already logged.
+// An entry with plan: true is something you mean to have. It counts for nothing until you tick it (had).
 // Collection `foods`: { id: ref, kind: 'custom' | 'recipe' | 'saved', fav, … } ('saved' = a favourite from a database).
 import * as S from './store.js';
 import * as C from './calc.js';
@@ -50,7 +51,16 @@ export const keyOf = (food) => food.ref || `q:${(food.name || '').toLowerCase()}
 export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}) });
 
 // ---- the log
-export const onDay = (date) => S.data.foodlog.filter((e) => e.date === date).sort((a, b) => a.min - b.min || (a.i || 0) - (b.i || 0));
+const byTime = (a, b) => a.min - b.min || (a.i || 0) - (b.i || 0);
+export const onDay = (date) => S.data.foodlog.filter((e) => e.date === date && !e.plan).sort(byTime); // eaten
+export const planOn = (date) => S.data.foodlog.filter((e) => e.date === date && e.plan).sort(byTime);
+export const allOn = (date) => S.data.foodlog.filter((e) => e.date === date).sort(byTime);
+// Ticks planned foods as eaten. One planned for later today was had now, not then.
+export async function had(ids, today = C.isoDate(new Date()), now = nowMin()) {
+  const before = ids.map((id) => S.get('foodlog', id)).filter((e) => e?.plan && e.date <= today);
+  await S.putMany('foodlog', before.map(({ plan, ...e }) => ({ ...e, min: e.date === today && e.min > now ? now : e.min })));
+  return () => S.putMany('foodlog', before);
+}
 // supplements ticked that day (src/supps.js) count toward its nutrients
 export const suppsOn = (date) => S.data.supplog.filter((l) => l.date === date).sort((a, b) => a.min - b.min);
 export function dayTotal(date) {
@@ -61,17 +71,17 @@ export function dayTotal(date) {
 // has food on it (a black coffee or a supplement alone doesn't make it a logged day)
 export const logged = (date) => sum(onDay(date)).kcal >= 50;
 export const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-export async function log(items, date, min) {
+export async function log(items, date, min, plan = false) {
   const t = Date.now();
-  const rows = items.map((it, i) => ({ id: S.uid() + i, date, min, i: t + i, food: bare(it.food), qty: it.qty, u: it.u }));
+  const rows = items.map((it, i) => ({ id: S.uid() + i, date, min, i: t + i, food: bare(it.food), qty: it.qty, u: it.u, ...(plan ? { plan: true } : {}) }));
   await S.putMany('foodlog', rows);
   return rows;
 }
 // Copies or moves entries to a day; min null keeps each one's own time.
-export async function transfer(ids, date, min, move) {
+export async function transfer(ids, date, min, move, plan = false) {
   const src = ids.map((id) => S.get('foodlog', id)).filter(Boolean);
   const t = Date.now();
-  const rows = src.map((e, i) => ({ ...structuredClone(e), id: move ? e.id : S.uid() + i, date, min: min == null ? e.min : min, i: t + i }));
+  const rows = src.map(({ plan: _, sched, ...e }, i) => ({ ...structuredClone(e), ...(plan ? { plan: true } : {}), id: move ? e.id : S.uid() + i, date, min: min == null ? e.min : min, i: t + i }));
   const before = structuredClone(src);
   await S.putMany('foodlog', rows);
   return async () => { if (move) await S.putMany('foodlog', before); else await S.delMany('foodlog', rows.map((r) => r.id)); };
@@ -80,6 +90,32 @@ export async function remove(ids) {
   const before = ids.map((id) => S.get('foodlog', id)).filter(Boolean);
   await S.delMany('foodlog', ids);
   return () => S.putMany('foodlog', before);
+}
+
+// ---- repeating plans: { id, items, min, days ([] = every day), from, made: { date: 1 } }
+// A day's foods are put on it as ordinary planned entries the first time the day is shown, so changing or removing
+// them on one day leaves the others alone.
+export function ensurePlan(date, today = C.isoDate(new Date())) {
+  if (date < today) return;
+  const wd = C.parseIso(date).getDay();
+  for (const s of S.data.foodsched) {
+    if (s.from > date || s.made?.[date] || (s.days.length && !s.days.includes(wd))) continue;
+    const made = Object.fromEntries(Object.entries(s.made || {}).filter(([d]) => d >= today));
+    // both land in memory straight away; the disk write follows
+    S.put('foodsched', { ...s, made: { ...made, [date]: 1 } });
+    S.putMany('foodlog', s.items.map((it, i) => ({ id: `${s.id}|${date}|${i}`, date, min: s.min, i: i + 1, food: bare(it.food), qty: it.qty, u: it.u, plan: true, sched: s.id })));
+  }
+}
+export async function repeat(items, from, min, days) {
+  const s = { id: 'sc' + S.uid(), items: items.map((it) => ({ food: bare(it.food), qty: it.qty, u: it.u })), min, days, from, made: {} };
+  await S.put('foodsched', s);
+  ensurePlan(from);
+  return s;
+}
+// stops it and takes what it still had planned off the coming days; what you ate stays
+export async function stopRepeat(id, today = C.isoDate(new Date())) {
+  await S.del('foodsched', id);
+  await S.delMany('foodlog', S.data.foodlog.filter((e) => e.sched === id && e.plan && e.date >= today).map((e) => e.id));
 }
 
 // ---- targets: [{ from, kcal, p, c, f }], so changing them doesn't rewrite the days before
@@ -107,6 +143,7 @@ export function dayState(date) {
   if (said === 'part') return 'part';
   if (!logged(date)) return 'none';
   if (said === 'full') return 'full';
+  if (date < C.isoDate(new Date()) && planOn(date).length) return 'check'; // planned, never ticked or cleared
   const t = baseTarget(date)?.kcal;
   return t && dayTotal(date).kcal < t / 2 ? 'check' : 'full';
 }
@@ -147,7 +184,7 @@ export function usuals(min = nowMin(), today = C.isoDate(new Date()), limit = 6)
   const by = new Map();
   for (const e of S.data.foodlog) {
     const days = (C.parseIso(today) - C.parseIso(e.date)) / 864e5;
-    if (days < 0 || days > 90 || !e.food.ref) continue;
+    if (e.plan || days < 0 || days > 90 || !e.food.ref) continue;
     const dh = Math.abs(e.min - min) / 60;
     const h = Math.min(dh, 24 - dh);
     if (h > 2.5) continue;

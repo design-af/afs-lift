@@ -133,15 +133,15 @@ export function fill(rem, list, { limit = 3 } = {}) {
   }
   return out.map(({ items, n }) => ({ items, n }));
 }
-// what's left of a day (with anything already on the plate counted), and the staples still available for it
+// what's left of a day (with what's planned and on the plate counted), and the staples still available for it
 export function remaining(date, plate = []) {
   const t = F.targetOn(date);
   if (!t) return null;
-  const n = F.dayTotal(date), q = F.sum(plate);
+  const n = F.dayTotal(date), q = F.sum([...F.planOn(date), ...plate]);
   return Object.fromEntries(['kcal', 'p', 'c', 'f'].filter((k) => t[k] > 0).map((k) => [k, Math.max(0, t[k] - n[k] - q[k])]));
 }
 export function available(date, plate = []) {
-  const eaten = [...F.onDay(date), ...plate];
+  const eaten = [...F.allOn(date), ...plate];
   return staples().filter((f) => !f.stock.out).map((f) => {
     const food = F.asFood(f), one = F.grams({ food, ...f.stock });
     const had = eaten.filter((e) => e.food.ref === food.ref && (e.food.base === 1) === (food.base === 1)).reduce((a, e) => a + F.grams(e), 0);

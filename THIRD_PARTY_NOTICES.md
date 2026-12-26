@@ -92,3 +92,4 @@ Gym visual.
 - Barcode lookups use Open Food Facts (https://world.openfoodfacts.org). The database is available under the
   Open Database License (https://opendatacommons.org/licenses/odbl/1-0/), its contents under the Database
   Contents License.
+- Supplement searches use the NIH Dietary Supplement Label Database (https://dsld.od.nih.gov), public domain.

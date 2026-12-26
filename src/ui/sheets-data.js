@@ -200,7 +200,7 @@ function aboutBody(st) {
       <div id="ab-upd"></div>
       <p class="muted small">Updates also arrive through Obtainium. An independent app, not affiliated with FitNotes.</p>
       <h3 class="lab">Credits</h3>
-      <p class="muted small credits">Food data: <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov">USDA FoodData Central</button> (public domain), and <button class="link" data-act="openurl" data-url="https://world.openfoodfacts.org">Open Food Facts</button> for barcodes, under the Open Database License.</p>
+      <p class="muted small credits">Food data: <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov">USDA FoodData Central</button> (public domain), and <button class="link" data-act="openurl" data-url="https://world.openfoodfacts.org">Open Food Facts</button> for barcodes, under the Open Database License. Supplement labels: <button class="link" data-act="openurl" data-url="https://dsld.od.nih.gov">NIH Dietary Supplement Label Database</button> (public domain).</p>
       <p class="muted small credits">3D exercise animations: <button class="link" data-act="openurl" data-url="https://github.com/cihataykas/talktofit-3d-exercises">TalktoFit 3D Exercises</button> © 2026 Mustafa Cihat Aykaş, MIT License. Gym machines from <button class="link" data-act="openurl" data-url="https://github.com/devteamdrew/gym3d">gym3d</button> © 2026 devteamdrew, MIT License.<br>Exercise animations © Gym visual — <button class="link" data-act="openurl" data-url="https://gymvisual.com/">gymvisual.com</button>, used at 180×180 and loaded online, never stored in the app.<br>
         Exercise photos and steps: free-exercise-db (public domain).<br>
         Body figure: react-native-body-highlighter (MIT).</p>

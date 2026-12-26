@@ -183,4 +183,43 @@ await t('more on training days, same over the week, and not counted twice in the
   assert.equal(F.targetOn('2026-10-05').kcal, 2250); assert.equal(F.targetOn('2026-10-06').kcal, 1900);
   assert.equal(F.targetOn('2026-10-05').kcal * 4 + F.targetOn('2026-10-06').kcal * 3, 2100 * 7);
 });
+await t('planned food counts for nothing until it is ticked', async () => {
+  const d = '2026-11-02'; await F.setTarget({ kcal: 2000, p: 150 }, d);
+  const [a] = await F.log([{ food: food('dinner', 100, 10, 10, 2), qty: 900, u: 'g' }], d, 1140, true);
+  assert.equal(F.dayTotal(d).kcal, 0); assert.equal(F.planOn(d).length, 1); assert.equal(L.remaining(d).kcal, 1100); // but filling the day leaves room for it
+  assert.equal(F.logged(d), false); assert.equal((await F.had([a.id], '2026-11-01'), F.planOn(d).length), 1); // not before its day
+  const undo = await F.had([a.id], d, 1000); assert.equal(F.dayTotal(d).kcal, 900); assert.equal(F.onDay(d)[0].min, 1000); // eaten early
+  await undo(); assert.equal(F.planOn(d)[0].min, 1140);
+  await F.transfer([a.id], '2026-11-03', null, false, true); assert.equal(F.planOn('2026-11-03').length, 1);
+  await F.transfer([a.id], '2026-11-01', null, false); assert.equal(F.onDay('2026-11-01').length, 1);
+});
+await t('a past day with planned food never ticked is asked about', async () => {
+  const d = '2026-01-15'; await F.log([{ food: food('lunch', 100, 10, 10, 2), qty: 1500, u: 'g' }], d, 700); assert.equal(F.dayState(d), 'full');
+  await F.log([{ food: food('dinner', 100, 10, 10, 2), qty: 900, u: 'g' }], d, 1140, true); assert.equal(F.dayState(d), 'check');
+});
+await t('repeating plans: chosen days, removals stick, and stopping keeps what was eaten', async () => {
+  const td = '2027-02-01', s = { id: 'scx', items: [{ food: food('shake', 120, 24, 3, 1), qty: 30, u: 'g' }], min: 480, days: [1, 3], from: td, made: {} }; // Mon and Wed
+  await S.put('foodsched', s);
+  for (let i = 0; i < 7; i++) F.ensurePlan(C.addDays(td, i), td);
+  assert.deepEqual([0, 1, 2, 3].map((i) => F.planOn(C.addDays(td, i)).length), [1, 0, 1, 0]);
+  await F.remove([F.planOn(td)[0].id]); F.ensurePlan(td, td); assert.equal(F.planOn(td).length, 0);
+  F.ensurePlan('2027-01-25', td); assert.equal(F.planOn('2027-01-25').length, 0); // never backwards
+  await F.had([F.planOn('2027-02-03')[0].id], '2027-02-03', 500); F.ensurePlan('2027-02-08', td); await F.stopRepeat('scx', td);
+  assert.equal(F.onDay('2027-02-03').length, 1); assert.equal(F.planOn('2027-02-08').length, 0);
+});
+await t('supplements: found by name, kept as a daily, in the order of the day', async () => {
+  for (const [q, want] of [['creatine', 'Creatine monohydrate'], ['vitamin d', 'Vitamin D3'], ['magnesium', 'Magnesium'], ['fish oil', 'Fish oil'], ['omega 3', ''], ['multivit', 'Multivitamin'], ['whey', 'Whey'], ['preworkout', 'Pre-workout'], ['psyllium', 'Psyllium']]) { const r = X.searchCommon(q); assert.ok(r.length && r[0].name.startsWith(want), `${q}: ${r[0]?.name}`); }
+  const d3 = X.searchCommon('vitamin d3 2000')[0], r = await X.addDaily(d3, { qty: 2, u: 'softgel' });
+  assert.equal(r.n.vd, 100); assert.equal(r.dose, '2 softgel');
+  await S.put('supps', { ...r, at: 480 }); await X.addDaily(X.searchCommon('creatine')[0], { qty: 5, u: 'g' });
+  assert.equal(X.dueOn('2026-11-02')[0].id, r.id);
+});
+await t('supplement labels: units, serving count and nested rows', () => {
+  const x = D.fromDsld({ id: 7, fullName: 'DAILY CAPS', brandName: 'ACME', upcSku: '0 12345 67890 5', ingredientRows: [
+    { name: 'Vitamin D3', quantity: [{ quantity: 2000, unit: 'IU', servingSizeQuantity: 2, servingSizeUnit: 'Capsule(s)' }] }, { name: 'Magnesium', quantity: [{ quantity: 200, unit: 'mg' }] }, { name: 'Vitamin B-12', quantity: [{ quantity: 6, unit: 'mcg' }] },
+    { name: 'Total Carbohydrates', quantity: [{ quantity: 1, unit: 'Gram(s)' }] }, { name: 'Blend', quantity: [{ quantity: 500, unit: 'mg' }], nestedRows: [{ name: 'Caffeine', quantity: [{ quantity: 0.1, unit: 'g' }] }] }] });
+  const n = F.nutrition({ food: x, ...F.usualAmount(x) });
+  assert.equal(F.usualAmount(x).qty, 2); near(n.vd, 50, 0.01); near(n.mg, 200, 0.01); near(n.b12, 6, 0.01); near(n.c, 1, 0.01); near(n.caf, 100, 0.01); assert.match(x.about, /Blend 500/);
+  assert.equal(D.fromDsld({}), null);
+});
 console.log(`food checks passed (${n})`);

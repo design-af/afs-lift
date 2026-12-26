@@ -1,5 +1,6 @@
 // AFS Lift: supplements and caffeine.
-// `supps`: { id, name, dose, n (nutrients in one dose), days: [0–6] or [] for every day, off (stopped), order }
+// `supps`: { id, name, brand, dose, n (nutrients in one dose), days: [0–6] or [] for every day, at (minutes since
+//   midnight, or null for any time), off (stopped), order }
 // `supplog`: { id: 'date|supp', date, min, supp, name, dose, n }: what you ticked, with its own copy of the numbers,
 // so changing or stopping a supplement leaves past days alone. Caffeine has no log of its own: it's whatever
 // foods, drinks and supplements with caffeine you logged.
@@ -7,7 +8,7 @@ import * as S from './store.js';
 import * as C from './calc.js';
 import * as F from './food.js';
 
-export const active = () => S.data.supps.filter((s) => !s.off).sort((a, b) => (a.order || 0) - (b.order || 0));
+export const active = () => S.data.supps.filter((s) => !s.off).sort((a, b) => (a.at ?? 1440) - (b.at ?? 1440) || (a.order || 0) - (b.order || 0));
 export const taken = (date, id) => S.get('supplog', `${date}|${id}`);
 // the day's checklist: what's due, plus anything ticked that day that has since been stopped or changed
 export function dueOn(date) {
@@ -45,3 +46,36 @@ export function drinks() {
   const mine = F.latest(200).filter((f) => f.n.caf >= 1).slice(0, 6), have = new Set(mine.map(F.keyOf));
   return [...mine, ...DRINKS.map(([l, u, mg]) => drink(l, mg, u)).filter((f) => !have.has(f.ref))].slice(0, 8);
 }
+
+// A food or product, in an amount, kept as a daily.
+export async function addDaily(food, amt) {
+  const n = F.nutrition({ food, ...amt });
+  const rec = { id: S.uid(), name: food.name, brand: food.brand || '', dose: F.amountText({ food, ...amt }), n: Object.fromEntries(F.NUTS.map((k) => [k, Number((n[k] || 0).toFixed(2))])), days: [], at: null, order: Date.now() };
+  await S.put('supps', rec);
+  return rec;
+}
+
+// ---- finding them. Common ones ship with the app, at a usual dose, so they're found offline; the label on yours wins.
+// [name, other words, one serving, what's in it]
+const COMMON = [
+  ['Creatine monohydrate', 'creapure', '5 g', {}], ['Multivitamin', 'multi mens womens daily vitamin', 'serving', { va: 900, vc: 90, vd: 25, ve: 15, vk: 80, b6: 2, fo: 400, b12: 6, zn: 11, mg: 50, ca: 200 }],
+  ['Vitamin D3, 1000 IU', 'd cholecalciferol 25 mcg', 'softgel', { vd: 25 }], ['Vitamin D3, 2000 IU', 'd cholecalciferol 50 mcg', 'softgel', { vd: 50 }], ['Vitamin D3, 5000 IU', 'd cholecalciferol 125 mcg', 'softgel', { vd: 125 }],
+  ['Vitamin D3 + K2', 'd k mk7 mk-7 5000 iu', 'softgel', { vd: 125, vk: 100 }], ['Vitamin K2 (MK-7)', 'k mk7', 'capsule', { vk: 100 }],
+  ['Vitamin C, 500 mg', 'ascorbic acid', 'tablet', { vc: 500 }], ['Vitamin C, 1000 mg', 'ascorbic acid', 'tablet', { vc: 1000 }], ['Vitamin E, 400 IU', 'tocopherol', 'softgel', { ve: 180 }], ['Vitamin A', 'retinol', 'softgel', { va: 2400 }],
+  ['Vitamin B12, 1000 mcg', 'b cobalamin methylcobalamin', 'tablet', { b12: 1000 }], ['Vitamin B6', 'b pyridoxine p5p', 'capsule', { b6: 50 }], ['B-complex', 'vitamin b', 'capsule', { b6: 50, fo: 400, b12: 50 }], ['Folate', 'folic acid methylfolate', 'tablet', { fo: 680 }], ['Biotin', 'vitamin b7', 'capsule', {}], ['Niacin', 'vitamin b3', 'tablet', {}],
+  ['Magnesium glycinate', 'bisglycinate', 'serving', { mg: 200 }], ['Magnesium citrate', '', 'serving', { mg: 200 }], ['Magnesium oxide', '', 'tablet', { mg: 400 }], ['Magnesium L-threonate', 'magtein', 'serving', { mg: 144 }], ['Zinc', 'picolinate gluconate', 'capsule', { zn: 15 }], ['ZMA', 'zinc magnesium', 'serving', { zn: 30, mg: 450, b6: 10 }],
+  ['Iron', 'ferrous bisglycinate', 'capsule', { fe: 25 }], ['Calcium', 'carbonate citrate', 'tablet', { ca: 600 }], ['Calcium + vitamin D3', '', 'tablet', { ca: 600, vd: 20 }], ['Potassium', 'citrate gluconate', 'capsule', { k: 99 }], ['Selenium', '', 'capsule', {}], ['Iodine', 'kelp', 'capsule', {}],
+  ['Electrolytes', 'hydration sodium drink mix salt', 'packet', { na: 500, k: 200, mg: 60 }], ['Fish oil', 'omega 3 omega-3 epa dha', 'softgel', { kcal: 10, f: 1 }], ['Krill oil', 'omega 3', 'softgel', { kcal: 5, f: 0.5 }], ['Algae oil', 'omega 3 vegan dha', 'softgel', { kcal: 5, f: 0.5 }], ['Flaxseed oil', 'omega 3', 'softgel', { kcal: 10, f: 1 }], ['Cod liver oil', 'omega 3', 'tsp', { kcal: 40, f: 4.5, va: 250, vd: 10 }],
+  ['Whey protein', 'shake isolate powder', 'scoop', { kcal: 120, p: 24, c: 3, f: 1.5, ca: 120, na: 130 }], ['Whey isolate', 'protein shake powder', 'scoop', { kcal: 110, p: 25, c: 1, f: 0.5, ca: 120, na: 130 }], ['Casein protein', 'shake powder', 'scoop', { kcal: 120, p: 24, c: 3, f: 1, ca: 600, na: 220 }], ['Plant protein', 'vegan pea soy shake powder', 'scoop', { kcal: 120, p: 21, c: 5, f: 2.5, na: 300, fe: 5 }], ['Collagen peptides', 'powder', 'scoop', { kcal: 70, p: 18 }], ['Mass gainer', 'shake powder', 'serving', { kcal: 650, p: 32, c: 120, f: 5 }],
+  ['Pre-workout', 'preworkout stimulant energy', 'scoop', { caf: 200 }], ['Pre-workout, caffeine free', 'preworkout stim free pump nitric', 'scoop', {}], ['Caffeine, 100 mg', 'pill', 'tablet', { caf: 100 }], ['Caffeine, 200 mg', 'pill', 'tablet', { caf: 200 }], ['L-theanine', '', 'capsule', {}], ['Green tea extract', 'egcg', 'capsule', { caf: 25 }],
+  ['L-citrulline', 'malate pump', 'serving', {}], ['Beta-alanine', '', 'serving', {}], ['BCAA', 'amino acids branched chain', 'scoop', {}], ['EAA', 'essential amino acids', 'scoop', {}], ['L-glutamine', '', 'serving', {}], ['L-carnitine', '', 'serving', {}], ['Taurine', '', 'serving', {}], ['HMB', '', 'serving', {}], ['Glycine', '', 'serving', {}], ['L-tyrosine', '', 'capsule', {}], ['NAC', 'n-acetyl cysteine', 'capsule', {}],
+  ['Psyllium husk', 'fiber fibre powder', 'tbsp', { kcal: 30, c: 8, fi: 7 }], ['Psyllium husk capsules', 'fiber fibre', 'capsule', { fi: 0.4 }], ['Fiber supplement', 'fibre inulin gummies', 'serving', { kcal: 15, c: 4, fi: 3 }], ['Probiotic', 'gut lactobacillus', 'capsule', {}], ['Digestive enzymes', 'lactase', 'capsule', {}], ['Greens powder', 'super greens', 'scoop', { kcal: 40, c: 6, fi: 2, p: 2 }],
+  ['Ashwagandha', 'ksm-66 withania', 'capsule', {}], ['Rhodiola', '', 'capsule', {}], ['Turmeric', 'curcumin', 'capsule', {}], ['CoQ10', 'ubiquinol coenzyme q10', 'softgel', {}], ['Melatonin', 'sleep', 'tablet', {}], ['Glucosamine + chondroitin', 'joint msm', 'serving', {}], ['Berberine', '', 'capsule', {}], ['Garlic extract', '', 'capsule', {}], ['Elderberry', '', 'serving', {}], ['Apple cider vinegar', 'acv gummies', 'serving', {}], ['Saw palmetto', '', 'softgel', {}], ['Tongkat ali', 'longjack', 'capsule', {}], ['Milk thistle', '', 'capsule', {}], ['Hyaluronic acid', '', 'capsule', {}], ['Shilajit', '', 'serving', {}], ["Lion's mane", 'mushroom', 'capsule', {}], ['Cordyceps', 'mushroom', 'capsule', {}],
+];
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const rows = COMMON.map(([name, also, l, n]) => {
+  // "5 g" is a weighed dose: it can be changed by the gram
+  const g = /^([\d.]+) g$/.exec(l), base = g ? 100 : 1;
+  return F.searchRow({ ref: 'sup:' + slug(name), name, brand: '', base, n: { ...F.zero(), ...n }, sv: g ? [{ l: 'serving', g: Number(g[1]) }] : [{ l, g: 1 }] }, also + ' supplement');
+});
+export const searchCommon = (q, limit = 12) => F.rank(rows, q, limit);
