@@ -101,12 +101,13 @@ function plOut(st, e) {
   if (!(t > 0)) return `<p class="muted center small plnone">Enter a weight.</p>`;
   if (STACK_KINDS.has(lo.kind)) {
     const k = stackOf(lo, u);
-    const per = lo.kind === 'stack2' && lo.log === 'total' ? t / 2 : t;
+    const both = lo.kind === 'stack2' && lo.log === 'total'; // independent stacks: the logged weight is split between them
+    const per = both ? t / 2 : t;
     const r = onRack(per, k);
-    const f = (v) => C.num(lo.kind === 'stack2' && lo.log === 'total' ? v * 2 : v, 2);
-    const msg = lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
+    const f = (v) => C.num(both ? v * 2 : v, 2);
+    const msg = both ? (r.ok ? `Set <b>each pin</b> to ${r.v} ${u} · ${f(r.v)} together` : `${C.num(per, 2)} ${u} each falls between plates: ${r.lo} or ${r.hi}`) : lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
     const pos = Math.round((r.v - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
-    return `${stackViz(r.v, k, `<div class="stkl"><b>${r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''} · plate ${pos} of ${of}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+    return `${stackViz(r.v, k, `<div class="stkl"><b>${both ? C.num(per, 2) : r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''}${both && !r.ok ? '' : ` · plate ${pos} of ${of}`}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const per = lo.kind === 'db2' && lo.log === 'total' ? t / 2 : t;
@@ -157,7 +158,7 @@ function setupFor(st) {
     const k = stackOf(lo, u);
     return `<section class="card seplates"><h4>${lo.kind === 'stack2' ? 'Each stack' : 'The stack'} <span class="muted small">for this machine</span></h4>
       <div class="plsetrows">${num('stack.min', k.min, 'Top plate')}${num('stack.step', k.step, 'Each plate')}${num('stack.max', k.max, 'Whole stack')}
-      ${lo.kind === 'stack2' ? `<div class="plrow"><span>You log</span>${seg('log', [['each', 'One stack'], ['total', 'Both stacks']])}</div>` : ''}</div></section>`;
+</div></section>`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const rack = rackOf(lo);
@@ -229,6 +230,7 @@ export function sheetPlates(st) {
         <div class="sefield reps"><label class="lab" for="pl-r">Reps</label><div class="pltarget"><button class="icon" data-act="serep" data-v="-1" aria-label="Fewer reps">−</button><input id="pl-r" data-bind="pl" data-f="reps" inputmode="numeric" value="${esc(st.reps)}" placeholder="0"><button class="icon" data-act="serep" data-v="1" aria-label="More reps">+</button></div></div>
       </div>
       <div id="pl-out">${plOut(st, e)}</div>
+      ${st.lo.kind === 'stack2' ? `<div class="plrow stklog"><span>Weight is</span><div class="plseg">${[['each', 'On each stack'], ['total', 'Both added up']].map(([v, l]) => `<button class="${(st.lo.log || 'each') === v ? 'on' : ''}" data-act="plset" data-f="log" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
       <section class="card sekind"><h4>How it's loaded <span class="muted small">${e ? 'for this exercise' : 'default'}</span></h4>
         ${st.kinds ? `<div class="kinds">${KINDS.map(([k, l, d]) => `<button class="lkind ${k === st.lo.kind ? 'on' : ''}" data-act="lokind" data-v="${k}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>`
           : `<button class="kindnow" data-act="lokinds"><b>${kind[1]}</b><span class="muted small">${kind[2]}</span><em>Change</em></button>`}
