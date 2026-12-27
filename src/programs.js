@@ -109,7 +109,20 @@ export async function endRun(p, date) {
 }
 
 export async function skip(p, wk, dy) {
-  await S.put('programs', { ...p, run: { ...p.run, skipped: [...(p.run.skipped || []), key(wk, dy)] } });
+  // on the calendar, the next workout takes the skipped one's day and the rest close up behind it
+  const list = settled(p);
+  const i = list.findIndex((e) => e.wk === wk && e.dy === dy);
+  if (i >= 0) {
+    const by = 1 + list[i].r;
+    let joined = true;
+    for (let j = i + 1; j < list.length && joined; j++) {
+      joined = !!list[j + 1] && list[j + 1].d === C.addDays(list[j].d, 1 + list[j].r);
+      if (j === i + 1 && list[j].d !== C.addDays(list[i].d, by)) break;
+      list[j].d = C.addDays(list[j].d, -by);
+    }
+    list.splice(i, 1);
+  }
+  await S.put('programs', { ...p, run: { ...p.run, ...(p.run.sched ? { sched: list } : {}), skipped: [...(p.run.skipped || []), key(wk, dy)] } });
 }
 
 // Warm-ups climb to the working set: the heaviest target of the first group of sets you do (a top set,
@@ -649,14 +662,15 @@ export function movedOut(date) {
 }
 
 // ---------- rest days ----------
-// A rest day has nothing logged on it and is one you marked, or a past day that ended with nothing
-// logged (unless you said it wasn't one). The day arrows step over rest days.
+// A rest day has nothing logged on it and is one you marked, one the plan rests on after a workout, or a past
+// day that ended with nothing logged (unless you said it wasn't one). The day arrows step over rest days.
 export function isRestDay(date) {
   if (S.data.sets.some((s) => s.date === date && C.isDone(s))) return false;
   const v = S.settings.restDays?.[date];
   if (v === 1) return true;
   if (v === 0) return false;
-  return date < C.isoDate(new Date()) && date > firstLogged(); // not the days before you started logging
+  if (date >= C.isoDate(new Date())) return planRests().has(date);
+  return date > firstLogged(); // not the days before you started logging
 }
 let firstMemo = { n: -1, d: '' };
 function firstLogged() {
@@ -671,7 +685,7 @@ export const autoRest = (date) => S.settings.restDays?.[date] !== 1 && isRestDay
 export async function setRestDay(date, on) {
   const r = { ...(S.settings.restDays || {}) };
   if (on) r[date] = 1;
-  else if (date < C.isoDate(new Date())) r[date] = 0; // a past day: keep it from counting as rest again
+  else if (date < C.isoDate(new Date()) || planRests().has(date)) r[date] = 0; // keep it from counting as rest again
   else delete r[date];
   await S.saveSettings({ restDays: r });
 }
@@ -687,93 +701,138 @@ export function stepDay(from, dir, todayIso) {
 }
 
 // ---------- the coming days ----------
-// Where the running program's next days land, from today on. Days are only filled as far as you've built the
-// plan out (run.until, see buildPlan); past that they stay empty. A day you've already set up keeps its
-// session, a rest day stays a rest day, a day with other planned or logged sets is left alone, and every
-// other day takes the next program day in order. Map date → { wk, dy, setUp }.
-// opts.all: ignore how far it's built out. opts.rest: rest days to use instead of the saved ones.
-export const builtUntil = () => active()?.run.until || '';
-export function forecast(until, opts = {}) {
-  const out = new Map();
-  const p = active();
-  const st = p && status(p);
-  if (!st?.next) return out;
+// The plan is built out by hand (buildPlan) and kept on the run: sched = [{ wk, dy, d, r }], a program day, the
+// date it was given and how many days you rest after it. Rest belongs to the workout, not the weekday: do a
+// workout late or early and its rest days and everything joined on behind it move along.
+// Works out where each one really lands from today on. A day you've set up keeps its session; days with other
+// sets or a rest day you marked are stepped over; days left empty between two builds take up a delay.
+function plotted(p, sched = p?.run?.sched || []) {
+  if (!sched.length) return [];
   const t = C.isoDate(new Date());
-  const rest = opts.rest || S.settings.restDays || {};
-  const open = opts.all ? until : p.run.until || '';
   const m = sessions(p);
   const skipped = new Set(p.run.skipped || []);
-  const pinned = new Map(), pinnedKeys = new Set();
-  for (const g of m.values()) if (!sessionDone(g) && g.date >= t) { pinned.set(g.date, { wk: g.wk, dy: g.dy, setUp: true }); pinnedKeys.add(key(g.wk, g.dy)); }
-  const busy = new Set(S.data.sets.filter((s) => s.date >= t && (C.isDone(s) || s.run !== p.run.id)).map((s) => s.date));
-  const nd = p.days.length, maxW = p.weeks > 0 ? p.weeks : 5000;
-  let w = st.next.wk, dy = st.next.dy;
-  const take = () => {
-    for (; w <= maxW; w++, dy = 0) {
-      for (; dy < nd; dy++) {
-        const k = key(w, dy);
-        if (skipped.has(k) || pinnedKeys.has(k) || sessionDone(m.get(k))) continue;
-        const r = { wk: w, dy };
-        dy++;
-        return r;
-      }
+  const blocked = new Set(S.data.sets.filter((s) => s.date >= t && (C.isDone(s) || s.run !== p.run.id)).map((s) => s.date));
+  for (const [d, v] of Object.entries(S.settings.restDays || {})) if (v === 1) blocked.add(d);
+  for (const g of pinnedOf(m, t)) blocked.add(g.date);
+  const out = [];
+  let prev = null, prevD = '', latest = '';
+  for (const e of sched) {
+    const k = key(e.wk, e.dy);
+    if (skipped.has(k)) continue;
+    const g = m.get(k);
+    const done = sessionDone(g);
+    let d;
+    if (done || (g && g.date >= t)) d = g.date;
+    else {
+      const chain = prev ? C.addDays(prevD, 1 + prev.r) : '';
+      const joined = prev && e.d === C.addDays(prev.d, 1 + prev.r);
+      d = joined ? chain : e.d > chain ? e.d : chain;
+      if (d <= latest) d = C.addDays(latest, 1);
+      if (d < t) d = t;
+      while (blocked.has(d)) d = C.addDays(d, 1);
+      latest = d;
     }
-    return null;
-  };
-  for (let d = t, i = 0; d <= until && i < 400; d = C.addDays(d, 1), i++) {
-    if (pinned.has(d)) { out.set(d, pinned.get(d)); continue; }
-    if (d > open || busy.has(d) || rest[d] === 1) continue;
-    const r = take();
-    if (!r) continue; // the program is done; a day set up further on still counts
-    out.set(d, { ...r, setUp: false });
+    out.push({ ...e, d, done });
+    prev = e; prevD = d;
   }
   return out;
 }
+const pinnedOf = (m, t) => [...m.values()].filter((g) => !sessionDone(g) && g.date >= t);
+const settled = (p) => plotted(p).map(({ wk, dy, d, r }) => ({ wk, dy, d, r }));
+const endOf = (list) => list.reduce((a, e) => (C.addDays(e.d, e.r) > a ? C.addDays(e.d, e.r) : a), '');
 
-// Build the plan out for a number of weeks, resting on the same weekdays every 7 days (restDow: 0 = Sunday).
-// Starts today, or tomorrow once today has logged sets. Replaces the rest days marked in that stretch (and in
-// the last one built); days with sets on them keep them. planOut works it out without saving anything.
-export function planOut(weeks, restDow) {
-  const t = C.isoDate(new Date());
-  const from = S.data.sets.some((s) => s.date === t && C.isDone(s)) ? C.addDays(t, 1) : t;
-  const until = C.addDays(from, weeks * 7 - 1);
-  const clearTo = builtUntil() > until ? builtUntil() : until;
-  const base = Object.fromEntries(Object.entries(S.settings.restDays || {}).filter(([d]) => d < from || d > clearTo));
-  const rest = { ...base };
-  const taken = new Set(S.data.sets.filter((s) => s.date >= from).map((s) => s.date));
-  for (let d = from; d <= until; d = C.addDays(d, 1)) if (restDow.includes(C.parseIso(d).getDay()) && !taken.has(d)) rest[d] = 1;
-  const days = new Map([...forecast(until, { all: true, rest })].filter(([d]) => d >= from));
-  // a program that ends inside the stretch leaves the days after it empty, not resting
-  const p = active();
-  const last = [...days.keys()].pop() || from;
-  const all = days.size && p?.weeks > 0 ? days.get(last) : null;
-  const ends = !!all && forecast(C.addDays(until, 60), { all: true, rest }).size === forecast(until, { all: true, rest }).size;
-  if (ends) for (const d of Object.keys(rest)) if (d > last && d <= until) delete rest[d];
-  const nRest = Object.keys(rest).filter((d) => d >= from && d <= until).length;
-  return { from, until, rest, days, nRest, last, ends };
+// The days the plan rests on: after each workout, as many as it was given.
+function planRests() {
+  const out = new Set();
+  const list = plotted(active());
+  for (const e of list) for (let i = 1; i <= e.r; i++) out.add(C.addDays(e.d, i));
+  for (const e of list) out.delete(e.d);
+  return out;
 }
-async function setUntil(runId, until) {
+// Program days that land on the coming dates, in date order: Map date → { wk, dy, setUp }.
+export function forecast(until) {
+  const p = active();
+  if (!p) return new Map();
+  const t = C.isoDate(new Date());
+  const m = sessions(p);
+  const rows = plotted(p).filter((e) => !e.done && !sessionDone(m.get(key(e.wk, e.dy)))).map((e) => [e.d, { wk: e.wk, dy: e.dy, setUp: false }]);
+  for (const g of pinnedOf(m, t)) rows.push([g.date, { wk: g.wk, dy: g.dy, setUp: true }]);
+  return new Map(rows.filter(([d]) => d <= until).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+}
+// The next n program days that aren't done, skipped, set up or on the plan yet.
+function unplanned(p, n) {
+  const m = sessions(p);
+  const taken = new Set([...(p.run.skipped || []), ...(p.run.sched || []).map((e) => key(e.wk, e.dy))]);
+  for (const g of pinnedOf(m, C.isoDate(new Date()))) taken.add(key(g.wk, g.dy));
+  const out = [];
+  const maxW = p.weeks > 0 ? p.weeks : 5000;
+  for (let wk = 1; wk <= maxW && out.length < n; wk++) {
+    for (let dy = 0; dy < p.days.length && out.length < n; dy++) {
+      const k = key(wk, dy);
+      if (!taken.has(k) && !sessionDone(m.get(k))) out.push({ wk, dy });
+    }
+  }
+  return out;
+}
+export const nextUnplanned = () => { const p = active(); return p ? unplanned(p, 1)[0] || null : null; };
+export const planEnd = () => endOf(plotted(active()).filter((e) => !e.done));
+
+// Rest days after each program day: what you set last time, else what you've been doing in this run (the usual
+// gap after each day), else rest spread so once through the program takes 7 days.
+export function restPattern(p) {
+  const nd = p.days.length;
+  if (p.restAfter?.length === nd) return [...p.restAfter];
+  const done = [...sessions(p).values()].filter(sessionDone).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const gaps = p.days.map(() => []);
+  done.forEach((g, i) => {
+    const n = done[i + 1];
+    if (n && gaps[g.dy]) gaps[g.dy].push(Math.max(0, Math.round((C.parseIso(n.date) - C.parseIso(g.date)) / 864e5) - 1));
+  });
+  if (gaps.every((x) => x.length)) return gaps.map((x) => Math.min(3, x.sort((a, b) => a - b)[(x.length - 1) >> 1]));
+  const spare = Math.max(0, 7 - nd);
+  return p.days.map((_, i) => Math.floor(((i + 1) * spare) / nd) - Math.floor((i * spare) / nd));
+}
+// Adds the next workouts to the plan: `weeks` times through the program, each followed by its rest days.
+// Starts the day after `after`, or after what's already planned (with its rest days) if that's later. The last
+// workout you did, or one you've set up, still gets its rest first. planOut works it out without saving.
+export function planOut(weeks, restAfter, after) {
+  const p = active();
+  const t = C.isoDate(new Date());
+  const list = settled(p);
+  const have = new Set(list.map((e) => key(e.wk, e.dy)));
+  const loose = [...sessions(p).values()].filter((g) => !have.has(key(g.wk, g.dy)) && (sessionDone(g) || g.date >= t)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const lastDone = loose.filter(sessionDone).pop();
+  for (const g of loose) if (!sessionDone(g) || (g === lastDone && !list.some((e) => e.d > g.date))) list.push({ wk: g.wk, dy: g.dy, d: g.date, r: restAfter[g.dy] || 0 });
+  list.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  const end = endOf(list);
+  let d = [t, after ? C.addDays(after, 1) : '', end ? C.addDays(end, 1) : ''].sort().pop();
+  const n = weeks * p.days.length;
+  const more = unplanned(p, n + 1);
+  const added = more.slice(0, n).map((x) => { const e = { ...x, d, r: restAfter[x.dy] || 0 }; d = C.addDays(d, 1 + e.r); return e; });
+  const sched = plotted(p, [...list, ...added]).map(({ wk, dy, d: at, r }) => ({ wk, dy, d: at, r }));
+  const fresh = added.length ? sched.slice(-added.length) : [];
+  return { sched, workouts: fresh.length, from: fresh[0]?.d || '', last: fresh[fresh.length - 1]?.d || '', nRest: fresh.reduce((a, e) => a + e.r, 0), ends: more.length <= n };
+}
+async function setSched(runId, sched) {
   const p = S.data.programs.find((x) => x.run?.id === runId);
-  if (p) await S.put('programs', { ...p, run: { ...p.run, until } });
+  if (p) await S.put('programs', { ...p, run: { ...p.run, sched } });
 }
 // Both return an undo function.
-export async function buildPlan(weeks, restDow) {
+export async function buildPlan(weeks, restAfter, after) {
   const p = active();
-  const plan = planOut(weeks, restDow);
-  return savePlan(p.run, plan.rest, plan.until);
+  const before = p.run.sched || [];
+  const { sched } = planOut(weeks, restAfter, after);
+  await S.put('programs', { ...p, restAfter, run: { ...p.run, sched } });
+  return () => setSched(p.run.id, before);
 }
-// Empties the coming days again; workouts already set up stay.
+// Empties the coming days again, marked rest days too; workouts already set up stay.
 export async function clearPlan() {
   const { run } = active();
   const t = C.isoDate(new Date());
-  const rest = Object.fromEntries(Object.entries(S.settings.restDays || {}).filter(([d]) => d < t || d > (run.until || '')));
-  return savePlan(run, rest, '');
-}
-async function savePlan(run, rest, until) {
-  const before = { rest: { ...(S.settings.restDays || {}) }, until: run.until || '' };
-  await S.saveSettings({ restDays: rest });
-  await setUntil(run.id, until);
-  return async () => { await S.saveSettings({ restDays: before.rest }); await setUntil(run.id, before.until); };
+  const rest = { ...(S.settings.restDays || {}) };
+  await S.saveSettings({ restDays: Object.fromEntries(Object.entries(rest).filter(([d]) => d < t)) });
+  await setSched(run.id, []);
+  return async () => { await S.saveSettings({ restDays: rest }); await setSched(run.id, run.sched || []); };
 }
 
 // Push the plan back n days from a date (those days become rest days, everything from there moves n days
@@ -789,7 +848,9 @@ const dateKeyed = (id) => {
 // How many rest days in a row start on this date: as far as the plan can be pulled in.
 export function restRun(from) {
   let n = 0;
-  while (n < 60 && S.settings.restDays?.[C.addDays(from, n)] === 1 && !S.data.sets.some((s) => s.date === C.addDays(from, n))) n++;
+  const plan = planRests();
+  const rest = (d) => { const v = S.settings.restDays?.[d]; return v === 1 || (v !== 0 && plan.has(d)); };
+  while (n < 60 && rest(C.addDays(from, n)) && !S.data.sets.some((s) => s.date === C.addDays(from, n))) n++;
   return n;
 }
 export function shiftCheck(from, n) {
@@ -810,14 +871,24 @@ export async function shiftPlan(from, n) {
   const sets = S.data.sets.filter((s) => moves(s.date));
   const notes = S.data.notes.map((x) => [x, dateKeyed(x.id)]).filter(([, k]) => k && moves(k[0]));
   const restBefore = { ...(S.settings.restDays || {}) };
-  const run = active()?.run;
-  const untilBefore = run?.until || '';
+  const p = active();
+  const schedBefore = p?.run.sched || [];
+  const list = p ? settled(p) : [];
   const rest = {};
   for (const [d, v] of Object.entries(restBefore)) {
     if (!moves(d)) rest[d] = v;
     else if (v === 1) rest[C.addDays(d, n)] = 1;
   }
-  for (let i = 0; i < Math.abs(n); i++) { if (n > 0) rest[C.addDays(from, i)] = 1; else delete rest[C.addDays(from, i)]; }
+  // the days in between belong to the workout before them when they follow on from it, else they're marked
+  const before = list.filter((e) => e.d < from).pop();
+  const lead = before ? C.addDays(before.d, before.r) : '';
+  if (n > 0) {
+    if (before && from <= C.addDays(lead, 1)) before.r += n;
+    else for (let i = 0; i < n; i++) rest[C.addDays(from, i)] = 1;
+  } else {
+    for (let d = from; d < first; d = C.addDays(d, 1)) { delete rest[d]; if (before && d <= lead) before.r--; }
+  }
+  for (const e of list) if (moves(e.d)) e.d = C.addDays(e.d, n);
   // notes: delete every old key first, then write the new ones (keys move into each other's places). A note
   // already on a filled rest day is kept with the one that lands on it.
   await S.delMany('notes', notes.map(([x]) => x.id));
@@ -826,13 +897,13 @@ export async function shiftPlan(from, n) {
   await S.putMany('notes', moved.map((x) => { const u = S.get('notes', x.id); return u?.text && x.text ? { ...x, text: `${u.text}\n${x.text}` } : x; }));
   await S.putMany('sets', sets.map((s) => ({ ...s, date: C.addDays(s.date, n) })));
   await S.saveSettings({ restDays: rest });
-  if (untilBefore >= first) await setUntil(run.id, C.addDays(untilBefore, n));
+  if (list.length) await setSched(p.run.id, list);
   return async () => {
     await S.delMany('notes', moved.map((x) => x.id));
     await S.putMany('notes', [...notes.map(([x]) => x), ...under]);
     const now = new Map(S.data.sets.map((s) => [s.id, s]));
     await S.putMany('sets', sets.filter((s) => now.has(s.id)).map((s) => ({ ...now.get(s.id), date: s.date })));
     await S.saveSettings({ restDays: restBefore });
-    if (untilBefore >= first) await setUntil(run.id, untilBefore);
+    if (list.length) await setSched(p.run.id, schedBefore);
   };
 }

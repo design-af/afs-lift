@@ -1557,9 +1557,11 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .planbar button[aria-disabled=true] { color: var(--mute); opacity: .55; }
 .planbox h3 { margin: 0 0 12px; }
 .planbox .lab { margin: 14px 0 6px; }
-.dowpick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.dowpick button { min-height: 44px; padding: 0; border-radius: 10px; font-weight: 700; }
-.dowpick button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); }
+.rprow { display: grid; grid-template-columns: 1fr 44px 28px 44px; align-items: center; min-height: 46px; }
+.rprow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rprow b { text-align: center; font-variant-numeric: tabular-nums; font-size: 17px; }
+.rprow button { height: 40px; padding: 0; border-radius: 10px; font-size: 20px; }
+.modal-box:has(.planbox) { max-height: calc(100dvh - 40px); overflow-y: auto; }
 .planbox .pbsay { margin: 14px 0 0; }
 .planbox .pbclear { background: none; color: var(--mute); width: 100%; margin-top: 6px; min-height: 40px; padding: 0; font-weight: 500; }
 .shiftlist { margin: 6px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

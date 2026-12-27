@@ -1,4 +1,4 @@
-// Calendar plan: nothing shows until it's built out; weekly rest days; push back / pull in by several days.
+// Calendar plan: nothing shows until it's built out; rest days follow program days; push back / pull in.
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import * as S from '../src/store.js';
@@ -7,74 +7,119 @@ import * as P from '../src/programs.js';
 
 await S.openStore();
 await S.put('exercises', { id: 'bp', name: 'Bench Press', type: 'weight_reps' });
-const items = [{ id: 'it1', exerciseId: 'bp', sets: 1, reps: 8, mode: 'progress', rule: 'linear', startKg: 60 }];
-const start = (weeks) => S.put('programs', { id: 'p1', name: 'Test', weeks, deloadWeeks: [], run: { id: 'r1', start: '2026-01-01' }, days: ['A', 'B', 'C'].map((name, i) => ({ name, items: items.map((x) => ({ ...x, id: x.id + i })) })) });
-const t = C.isoDate(new Date()), at = (n) => C.addDays(t, n), far = at(120);
-const snap = () => JSON.stringify([S.settings.restDays || {}, P.builtUntil(), [...P.forecast(far)], S.data.notes, S.data.sets]);
+const start = async (weeks, names = ['A', 'B', 'C', 'D']) => {
+  await S.delMany('sets', S.data.sets.map((s) => s.id));
+  await S.saveSettings({ restDays: {} });
+  await S.put('programs', { id: 'p1', name: 'Test', weeks, deloadWeeks: [], run: { id: 'r1', start: '2026-01-01' }, days: names.map((name, i) => ({ name, items: [{ id: 'it' + i, exerciseId: 'bp', sets: 1, reps: 8, mode: 'progress', rule: 'linear', startKg: 60 }] })) });
+};
+const t = C.isoDate(new Date()), at = (n) => C.addDays(t, n), far = at(400);
+const did = (n, wk, dy) => S.put('sets', { id: `d${wk}${dy}`, date: at(n), exerciseId: 'bp', kg: 60, reps: 8, done: true, prog: 'p1', run: 'r1', wk, dy, item: 'it' + dy });
+// the coming days as text from today: a letter per workout, r for rest, . for empty
+const line = (n) => { const f = P.forecast(far); return Array.from({ length: n }, (_, i) => (f.has(at(i)) ? 'ABCD'[f.get(at(i)).dy] : P.isRestDay(at(i)) ? 'r' : '.')).join(''); };
+const snap = () => JSON.stringify([S.settings.restDays || {}, line(60), S.data.notes, S.data.sets]);
+const rest = [0, 1, 0, 2]; // A B rest C D rest rest
 
 await start(0);
-assert.equal(P.forecast(far).size, 0, 'empty until built out');
-assert.ok(P.forecast(far, { all: true }).size > 100, 'the order is still known');
+assert.equal(line(9), '.........', 'empty until built out');
+assert.deepEqual(P.nextUnplanned(), { wk: 1, dy: 0 });
 
-// 4 weeks resting on tomorrow's weekday
-const dow = C.parseIso(at(1)).getDay();
+// starts the day after the selected one, and the next build carries on after the first with its rest days
 const empty = snap();
-const undoBuild = await P.buildPlan(4, [dow]);
-let fc = P.forecast(far);
-assert.equal(fc.size, 24);
-assert.deepEqual([1, 8, 15, 22].map((n) => [P.isRestDay(at(n)), fc.has(at(n))]), Array(4).fill([true, false]));
-assert.equal([...fc.keys()].pop(), at(27), 'stops at the end of the stretch');
+const undoBuild = await P.buildPlan(1, rest, t);
+assert.equal(line(10), '.ABrCDrr..');
+assert.equal(P.planEnd(), at(7));
+await P.buildPlan(1, rest, at(2));
+assert.equal(line(17), '.ABrCDrrABrCDrr..', 'after what is planned, whatever day is selected before it');
+await P.buildPlan(1, rest, at(16));
+assert.equal(line(25), '.ABrCDrrABrCDrr..ABrCDrr.', 'a later selected day leaves the days between empty');
 await undoBuild();
 assert.equal(snap(), empty, 'undo empties it again');
+await P.buildPlan(1, rest, at(-5));
+assert.equal(line(8), 'ABrCDrr.', 'never before today');
 
-// building again replaces the old rest days, also past a shorter stretch
-await P.buildPlan(4, [dow]);
-await P.buildPlan(2, [(dow + 1) % 7]);
-assert.deepEqual(Object.keys(S.settings.restDays).sort(), [at(2), at(9)]);
-assert.equal(P.forecast(far).size, 12);
-
-// push back 3 days: 3 rest days, everything later moves by 3, nothing falls off the end
-await S.put('notes', { id: at(5), text: 'mine' });
-const before = snap(), days = [...P.forecast(far)];
-const undoPush = await P.shiftPlan(at(3), 3);
-assert.deepEqual([3, 4, 5].map((n) => P.isRestDay(at(n))), [true, true, true]);
-assert.deepEqual([...P.forecast(far)], days.map(([d, f]) => [d >= at(3) ? C.addDays(d, 3) : d, f]));
-assert.equal(S.get('notes', at(8)).text, 'mine');
-// pull in 3 is the exact opposite; more rest days than there are is refused
-assert.equal(P.restRun(at(3)), 3);
-assert.match(P.shiftCheck(at(3), -4), /rest day/);
-const pushed = snap();
-await S.put('notes', { id: at(4), text: 'on a rest day' });
-await S.put('notes', { id: at(7), text: 'lands on it' });
-const undoPull = await P.shiftPlan(at(3), -3);
-assert.deepEqual([...P.forecast(far)], days);
-assert.equal(S.get('notes', at(4)).text, 'on a rest day\nlands on it', 'both notes are kept');
-await undoPull();
-assert.equal(S.get('notes', at(4)).text, 'on a rest day');
-await S.delMany('notes', [at(4), at(7)]);
-assert.equal(snap(), pushed);
+// push back 3 from B, pull in, undo
+const before = snap();
+const undoPush = await P.shiftPlan(at(1), 3);
+assert.equal(line(11), 'ArrrBrCDrr.');
+assert.equal(P.restRun(at(1)), 3);
+assert.match(P.shiftCheck(at(1), -4), /rest day/);
+await P.shiftPlan(at(1), -2);
+assert.equal(line(9), 'ArBrCDrr.');
+await P.shiftPlan(at(1), -1);
+assert.equal(line(8), 'ABrCDrr.');
 await undoPush();
-assert.equal(snap(), before, 'undo puts it all back');
-await S.del('notes', at(5));
+assert.equal(snap(), before);
+// from the first planned day, and from inside a rest
+await P.shiftPlan(at(0), 2);
+assert.equal(line(10), 'rrABrCDrr.');
+await P.shiftPlan(at(0), -2);
+await P.shiftPlan(at(2), 1);
+assert.equal(line(9), 'ABrrCDrr.');
+await P.shiftPlan(at(3), -1);
+// notes move, and one already on the filled rest day is kept
+await S.put('notes', { id: at(2), text: 'on a rest day' });
+await S.put('notes', { id: at(3), text: 'lands on it' });
+const undoPull = await P.shiftPlan(at(2), -1);
+assert.equal(line(7), 'ABCDrr.');
+assert.equal(S.get('notes', at(2)).text, 'on a rest day\nlands on it');
+await undoPull();
+assert.equal(line(8), 'ABrCDrr.');
+assert.equal(S.get('notes', at(2)).text, 'on a rest day');
+await S.delMany('notes', [at(2), at(3)]);
 
-// a workout already set up keeps its day, even on the weekly rest day and past the built stretch
+// a rest day you mark or unmark yourself
+await P.setRestDay(at(1), true);
+assert.equal(line(9), 'ArBrCDrr.', 'the plan steps over it, rest days still follow B');
+await P.setRestDay(at(1), false);
+await P.setRestDay(at(2), false);
+assert.equal(line(8), 'AB.CDrr.');
 await P.clearPlan();
-assert.equal(P.forecast(far).size, 0);
-await P.startSession(S.get('programs', 'p1'), 1, 0, at(1));
-assert.deepEqual([...P.forecast(far)], [[at(1), { wk: 1, dy: 0, setUp: true }]]);
-await P.buildPlan(1, [dow]);
-assert.equal(P.isRestDay(at(1)), false);
-assert.equal(P.forecast(far).size, 7);
-await P.clearPlan();
-await S.delMany('sets', S.data.sets.map((s) => s.id));
+assert.equal(line(8), '........');
+assert.deepEqual(S.settings.restDays, {});
 
-// a program that ends inside the stretch: no rest days after its last workout
-await start(2);
-const o = P.planOut(4, [dow]);
-assert.deepEqual([o.days.size, o.nRest, o.ends, o.last], [6, 1, true, at(6)]);
-assert.equal(P.planOut(1, [0, 1, 2, 3, 4, 5, 6]).days.size, 0);
-assert.equal(P.planOut(1, []).ends, true);
-// once today is logged, the stretch starts tomorrow
-await S.put('sets', { id: 'x', date: t, exerciseId: 'bp', kg: 60, reps: 8, done: true });
-assert.equal(P.planOut(1, []).from, at(1));
+// skipping a workout: the next one takes its day
+await P.buildPlan(2, rest, at(-1));
+await P.skip(S.get('programs', 'p1'), 1, 1);
+assert.equal(line(13), 'ACDrrABrCDrr.');
+
+// a missed day: everything waits, rest stays after its workout
+await start(0);
+const setPlan = (off) => S.put('programs', { ...S.get('programs', 'p1'), run: { id: 'r1', start: '2026-01-01', sched: [[0, 0], [1, 1], [3, 0], [4, 2], [7, 0], [8, 1]].map(([n, r], i) => ({ wk: 1 + (i >> 2), dy: i % 4, d: at(off + n), r })) } });
+await setPlan(-2); // A was due two days ago, not done
+assert.equal(line(10), 'ABrCDrrABr');
+await did(-1, 1, 0); // A done a day late: B lands today, then rest
+assert.equal(line(9), 'BrCDrrABr');
+await did(0, 1, 1); // B done today: rest tomorrow
+assert.equal(line(9), '.rCDrrABr');
+// done early: the rest comes forward too
+await start(0);
+await setPlan(1); // A tomorrow
+await did(0, 1, 0);
+assert.equal(line(9), '.BrCDrrAB');
+
+// the last workout you did rests first; a set-up workout keeps its day and counts as planned
+await start(0);
+await did(-1, 1, 0); await did(0, 1, 1);
+await P.buildPlan(1, rest, t);
+assert.equal(line(10), '.rCDrrABr.');
+await start(0);
+await P.startSession(S.get('programs', 'p1'), 1, 0, at(2));
+await P.buildPlan(1, rest, t);
+assert.equal(line(11), '..ABrCDrrA.');
+await P.clearPlan();
+assert.equal(line(5), '..A..', 'set-up workouts stay');
+
+// the program's end, and what the rest picker starts from
+await start(2, ['A', 'B', 'C']);
+let o = P.planOut(4, [0, 0, 1], t);
+assert.deepEqual([o.workouts, o.nRest, o.ends], [6, 2, true]);
+assert.equal(P.planOut(1, [0, 0, 1], t).ends, false);
+await P.buildPlan(4, [0, 0, 1], t);
+assert.equal(P.planOut(1, [0, 0, 1], t).workouts, 0);
+assert.deepEqual(P.restPattern(S.get('programs', 'p1')), [0, 0, 1], 'remembers your choice');
+await start(0);
+await S.put('programs', { ...S.get('programs', 'p1'), restAfter: undefined });
+assert.equal(P.restPattern(P.active()).reduce((a, b) => a + b), 3, 'a 7-day week to begin with');
+for (const [n, wk, dy] of [[-14, 1, 0], [-13, 1, 1], [-11, 1, 2], [-10, 1, 3], [-7, 2, 0]]) await did(n, wk, dy);
+assert.deepEqual(P.restPattern(P.active()), [0, 1, 0, 2], 'then what you have been doing');
 console.log('plan checks passed');

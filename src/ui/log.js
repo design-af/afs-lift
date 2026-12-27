@@ -646,7 +646,8 @@ function planCard(p, st) {
   if (!p || !st) return '';
   if (st.finished) return upNextCard();
   // a coming day shows the program day the calendar puts there
-  const fc = ui.date > today() && !st.next.pending ? P.forecast(ui.date).get(ui.date) : null;
+  // (past the end of the plan, the first one not on it yet)
+  const fc = ui.date > today() && !st.next.pending ? P.forecast(ui.date).get(ui.date) || (ui.date > P.planEnd() ? P.nextUnplanned() : null) : null;
   const ahead = fc && (fc.wk !== st.next.wk || fc.dy !== st.next.dy);
   const n = ahead ? { wk: fc.wk, dy: fc.dy, pending: null } : st.next;
   const day = p.days[n.dy];

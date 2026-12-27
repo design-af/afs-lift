@@ -26,7 +26,7 @@ export function planBar(sel) {
 }
 
 // A box with a − n + stepper whose text follows what you pick. say(n) returns the preview; done gets n.
-function stepBox({ title, label, n, max, extra = '', say, ok, wire }) {
+function stepBox({ title, label, n, max, extra = '', say, ok, wire, empty = '' }) {
   const done = modal(`<div class="planbox"><h3>${title}</h3><label class="lab" for="pb-n">${label}</label>
     <div class="stepper"><button data-pb="-1" aria-label="Less">−</button><input id="pb-n" type="text" inputmode="numeric" value="${n}"><button data-pb="1" aria-label="More">+</button></div>
     ${extra}<div class="pbsay"></div><div class="btns"><button data-m="no">Cancel</button><button class="primary" data-m="ok">${ok}</button></div></div>`);
@@ -36,7 +36,7 @@ function stepBox({ title, label, n, max, extra = '', say, ok, wire }) {
   const clamp = (v) => Math.max(1, Math.min(max, parseInt(v, 10) || 1));
   const update = () => {
     const html = say(clamp(inp.value));
-    box.querySelector('.pbsay').innerHTML = html || '';
+    box.querySelector('.pbsay').innerHTML = html || `<span class="muted">${empty}</span>`;
     box.querySelector('[data-m=ok]').disabled = !html;
   };
   box.querySelectorAll('[data-pb]').forEach((b) => b.addEventListener('click', () => { inp.value = clamp(clamp(inp.value) + Number(b.dataset.pb)); update(); }));
@@ -51,36 +51,36 @@ const undoable = (msg, undo) => { render(); toastAction(msg, 'Undo', async () =>
 A.calbuild = async () => {
   const p = P.active();
   if (!p) return toast('Start a program first, then build it out here.');
-  const st = P.status(p);
-  if (!st.next) return toast('This program is complete.');
-  // rest days: what you chose last time, else the weekday of your next marked rest day, else none
-  const next = Object.keys(S.settings.restDays || {}).filter((d) => d > today() && S.settings.restDays[d] === 1).sort()[0];
-  const rest = new Set(S.settings.planRest || (next ? [C.parseIso(next).getDay()] : []));
-  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const order = Array.from({ length: 7 }, (_, i) => (i + S.settings.weekStart) % 7);
+  if (!P.status(p).next) return toast('This program is complete.');
+  const rest = P.restPattern(p);
+  const sel = ui.calSel;
+  const anyPlan = P.planEnd() >= today() || Object.entries(S.settings.restDays || {}).some(([d, v]) => v === 1 && d >= today());
+  const cycle = () => p.days.length + rest.reduce((a, r) => a + r, 0);
+  const day = (iso) => C.parseIso(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const n = await stepBox({
     title: 'Build out the plan', label: 'Weeks', n: S.settings.planWeeks || 4, max: MAX_WEEKS, ok: 'Build out',
-    extra: `<label class="lab">Rest every</label><div class="dowpick">${order.map((d) => `<button data-dow="${d}" aria-label="${names[d]}" aria-pressed="${rest.has(d)}">${names[d][0]}</button>`).join('')}</div>`,
+    extra: `<div class="rpick"><label class="lab">Rest days after</label>${p.days.map((d, i) => `<div class="rprow"><span>${esc(d.name)}</span><button data-rp="${i}" data-by="-1" aria-label="Less rest after ${esc(d.name)}">−</button><b>${rest[i]}</b><button data-rp="${i}" data-by="1" aria-label="More rest after ${esc(d.name)}">+</button></div>`).join('')}</div>`,
     say: (w) => {
-      const o = P.planOut(w, [...rest]);
-      if (!o.days.size) return '';
-      const where = o.ends ? `${esc(p.name)} finishes ${esc(shortDate(o.last))}.` : `${esc(shortDate(o.from))} to ${esc(shortDate(o.until))}.`;
-      return `<b>${plural(o.days.size, 'workout')}, ${o.nRest ? plural(o.nRest, 'rest day') : 'no rest days'}</b><br><span class="muted small">${where} Replaces rest days already marked in these weeks.</span>`;
+      const o = P.planOut(w, rest, sel);
+      if (!o.workouts) return '';
+      const c = cycle();
+      return `<b>${plural(o.workouts, 'workout')}, ${o.nRest ? plural(o.nRest, 'rest day') : 'no rest days'}</b><br><span class="muted small">${esc(day(o.from))} to ${esc(day(o.last))}${o.ends ? ', the end of the program' : ''}. Each week of the program takes ${plural(c, 'day')}.</span>`;
     },
+    empty: 'Every workout in this program is already planned.',
     wire: (box, update) => {
-      box.querySelectorAll('[data-dow]').forEach((b) => b.addEventListener('click', () => {
-        const d = Number(b.dataset.dow);
-        if (!rest.delete(d)) rest.add(d);
-        b.setAttribute('aria-pressed', rest.has(d));
+      box.querySelectorAll('[data-rp]').forEach((b) => b.addEventListener('click', () => {
+        const i = Number(b.dataset.rp);
+        rest[i] = Math.max(0, Math.min(7, rest[i] + Number(b.dataset.by)));
+        b.parentElement.querySelector('b').textContent = rest[i];
         update();
       }));
-      if (P.builtUntil() >= today()) box.insertAdjacentHTML('beforeend', '<button class="pbclear" data-m="clear">Clear the planned days</button>');
+      if (anyPlan) box.insertAdjacentHTML('beforeend', '<button class="pbclear" data-m="clear">Clear the planned days</button>');
     },
   });
   if (n === null) return;
   if (n === 'clear') return undoable('Planned days cleared', await P.clearPlan());
-  const undo = await P.buildPlan(n, [...rest]);
-  await S.saveSettings({ planWeeks: n, planRest: [...rest] });
+  const undo = await P.buildPlan(n, rest, sel);
+  await S.saveSettings({ planWeeks: n });
   undoable(`${plural(n, 'week')} built out`, undo);
 };
 
@@ -93,7 +93,7 @@ async function shift(from, dir, max) {
       const lines = fc.filter(([d]) => d >= (dir > 0 ? from : C.addDays(from, k))).slice(0, 3)
         .map(([d, f]) => `<li><b>${esc(p.days[f.dy].name)}</b> · ${esc(shortDate(d))} → ${esc(shortDate(C.addDays(d, dir * k)))}</li>`).join('');
       const span = `${esc(shortDate(from))}${k > 1 ? ` to ${esc(shortDate(C.addDays(from, k - 1)))}` : ''}`;
-      return `<b>${span}</b> ${dir > 0 ? `become${k > 1 ? '' : 's'} rest` : `${k > 1 ? 'are' : 'is'} filled`}, and everything after moves ${plural(k, 'day')} ${dir > 0 ? 'later' : 'earlier'}, rest days included.${lines ? `<ul class="shiftlist">${lines}</ul>` : ''}`;
+      return `<b>${span}</b> ${dir > 0 ? `become${k > 1 ? '' : 's'} rest` : `${k > 1 ? 'are' : 'is'} filled`}, and everything after moves ${plural(k, 'day')} ${dir > 0 ? 'later' : 'earlier'}.${lines ? `<ul class="shiftlist">${lines}</ul>` : ''}`;
     },
   });
   if (n === null) return;
