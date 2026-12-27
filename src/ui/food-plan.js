@@ -136,40 +136,43 @@ A.suppoff = async () => { const d = top().d; if (!d.name.trim()) return toast('G
 A.suppdel = async () => { if (await confirmBox('Delete this supplement? Days you ticked it stay as they are.', 'Delete', true)) { await S.del('supps', top().d.id); pop(); } };
 
 // ---------------------------------------------------------------- caffeine
-const CAFSAY = { ok: 'okay', near: 'borderline', over: 'too much' };
+const CAFSAY = { ok: 'okay', near: 'borderline', over: 'too much' }, CAFDAY = { ...CAFSAY, near: 'upper limit' };
 // the chip on the Macros tab: a verdict, not a count to fill up. Okay covers the day and bedtime; the amount shows
 // only when it isn't
 export function cafChip(date) {
-  const list = date > today() ? X.planCaf(date) : X.caffeineOn(date), c = X.cafCheck(date, { list }), bad = c.day === 'over' ? 'over' : c.night;
-  const say = !list.length ? 'none' : c.day === 'over' ? `${CAFSAY.over}, ${r0(c.mg)} mg today` : c.night === 'ok' ? CAFSAY.ok : `${CAFSAY[c.night]}, ${r0(c.left)} mg at bed`;
+  const list = date > today() ? X.planCaf(date) : X.caffeineOn(date), c = X.cafCheck(date, { list }), bad = [c.day, c.night].includes('over') ? 'over' : c.day === 'near' ? 'near' : c.night;
+  const say = !list.length ? 'none' : c.day === 'over' ? `${CAFSAY.over}, ${r0(c.mg)} mg today` : c.day === 'near' && c.night !== 'over' ? `${CAFDAY.near}, ${r0(c.mg)} mg today` : c.night === 'ok' ? CAFSAY.ok : `${CAFSAY[c.night]}, ${r0(c.left)} mg at bed`;
   return `<button class="cafchip ${bad}" data-act="caffeine">Caffeine <b>${say}</b></button>`;
 }
 // where you are on a line that turns into too much
-function cafLine(label, v, state, okTo, badFrom) {
+function cafLine(label, v, state, okTo, badFrom, words = CAFSAY) {
   const max = Math.max(badFrom * 1.5, v * 1.08), x = (n) => `${((n / max) * 100).toFixed(1)}%`;
-  return `<div class="cafl ${state}"><span>${label}</span><b>${r0(v)}<small> mg</small></b><em>${CAFSAY[state]}</em>
+  return `<div class="cafl ${state}"><span>${label}</span><b>${r0(v)}<small> mg</small></b><em>${words[state]}</em>
     <i><s style="left:${x(okTo)};right:${(100 - (badFrom / max) * 100).toFixed(1)}%"></s><s class="bad" style="left:${x(badFrom)}"></s><u style="left:${x(v)}"></u></i>
     <p><span style="left:${x(okTo)}">${r0(okTo)}</span>${badFrom > okTo ? `<span style="left:${x(badFrom)}">${r0(badFrom)}</span>` : ''}</p></div>`;
 }
 function cafSay(st, c, list) {
   const bed = clockName(c.bed % 1440), l = X.cafLines(), out = [], five = (v) => Math.floor(v / 5) * 5;
-  if (c.room != null) out.push(c.room >= 5 ? `You could have ${five(c.room)} mg now and still be okay at ${bed}.` : c.day === 'over' || l.day - c.mg < 5 ? 'You\'re at your limit for the day.' : `Any more now and you won't be okay at ${bed}.`);
+  const toDay = l.day - c.mg, near = st.date === today() && c.day === 'near' && toDay >= 5, both = near && c.room >= toDay;
+  if (near) out.push(`${r0(toDay)} mg more takes you to ${r0(l.day)}${both ? `, and you'd still be okay at ${bed}` : ''}. Past that is too much.`);
+  if (c.room != null && !both) out.push(c.room >= 5 ? `You could have ${five(c.room)} mg now and still be okay at ${bed}.` : c.day === 'over' || l.day - c.mg < 5 ? 'You\'re at your limit for the day.' : `Any more now and you won't be okay at ${bed}.`);
   if (c.clear) out.push(`You're down to ${r0(l.bed)} mg around ${clockName(Math.round(c.clear / 5) * 5 % 1440)}.`);
   const now = F.nowMin(), pl = st.date === today() ? X.planCaf(st.date).map((x) => ({ ...x, min: Math.max(x.min, now) })) : [];
-  if (pl.length) { const p = X.cafCheck(st.date, { list: [...list, ...pl] }), mg = pl.reduce((a, x) => a + x.mg, 0); out.push(`With the ${r0(mg)} mg you've planned: ${r0(p.mg)} mg today, ${CAFSAY[p.day]}, and ${r0(p.left)} mg at bedtime, ${CAFSAY[p.night]}.`); }
+  if (pl.length) { const p = X.cafCheck(st.date, { list: [...list, ...pl] }), mg = pl.reduce((a, x) => a + x.mg, 0); out.push(`With the ${r0(mg)} mg you've planned: ${r0(p.mg)} mg today, ${CAFDAY[p.day]}, and ${r0(p.left)} mg at bedtime, ${CAFSAY[p.night]}.`); }
   return out.map((t) => `<p class="cafsay">${t}</p>`).join('');
 }
 export function sheetCaffeine(st) {
   const s = S.settings, l = X.cafLines(), list = st.date > today() ? X.planCaf(st.date).map((x) => ({ ...x, name: 'Planned' })) : X.caffeineOn(st.date);
   const c = X.cafCheck(st.date, { list, now: st.date === today() ? F.nowMin() : null });
   st.drinks = X.drinks();
+  const past = (f) => c.mg + F.nutrition({ food: f, ...F.usualAmount(f) }).caf > l.day;
   const by = s.cafBy ? Number(s.cafBy.slice(0, 2)) * 60 + Number(s.cafBy.slice(3, 5)) : null;
   const days = Array.from({ length: 7 }, (_, i) => C.addDays(st.date, i - 6)), tot = days.map((d) => X.caffeineOn(d).reduce((a, x) => a + x.mg, 0)), max = Math.max(...tot, l.day);
   const num = (id, act, label, v, ph) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" data-chg="${act}" inputmode="numeric" value="${v || ''}" placeholder="${ph}"></div>`;
   const time = (id, act, label, v) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" type="time" data-chg="${act}" value="${v}"></div>`;
   return `${sheetHead('Caffeine')}<div class="scroll form">
-    <div class="card cafcard">${cafLine(esc(dateLabel(st.date)), c.mg, c.day, l.day, l.day)}${cafLine(`Still in you at ${clockName(c.bed % 1440)}`, c.left, c.night, l.bed, l.bedMax)}${cafSay(st, c, list)}</div>
-    <h2>Log one</h2><div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button data-act="cafadd" data-i="${i}"><span>${esc(F.nameOf(f))}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
+    <div class="card cafcard">${cafLine(esc(dateLabel(st.date)), c.mg, c.day, l.dayNear, l.day, CAFDAY)}${cafLine(`Still in you at ${clockName(c.bed % 1440)}`, c.left, c.night, l.bed, l.bedMax)}${cafSay(st, c, list)}</div>
+    <h2>Log one</h2>${st.date === today() && st.drinks.some(past) ? `<p class="muted small">Red ones would take you over ${r0(l.day)} mg today.</p>` : ''}<div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button class="${st.date === today() && past(f) ? 'past' : ''}" data-act="cafadd" data-i="${i}"><span>${esc(F.nameOf(f))}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
     <div class="fcaf"><input id="cf-name" placeholder="Something else" aria-label="Name"><input id="cf-mg" inputmode="numeric" placeholder="mg" aria-label="Caffeine in mg"><button data-act="cafown">Log</button></div>
     ${list.length ? `<h2>${st.date > today() ? 'Planned' : 'Logged'}</h2>${list.map((x) => `<${x.id ? `button data-act="foodedit1" data-id="${x.id}"` : 'div'} class="fcrow"><span>${clockName(x.min)}</span><b>${esc(x.name)}</b><em class="${by != null && x.min > by ? 'late' : ''}">${r0(x.mg)} mg${by != null && x.min > by ? ', late' : ''}</em></${x.id ? 'button' : 'div'}>`).join('')}` : ''}
     <h2>Last seven days</h2><div class="fweek tall">${days.map((d, i) => `<div class="${d === st.date ? 'on' : ''} ${tot[i] > l.day ? 'over' : ''}"><small>${tot[i] ? r0(tot[i]) : '–'}</small><i>${tot[i] ? `<b style="height:${(tot[i] / max) * 100}%"></b>` : ''}<em style="bottom:${(l.day / max) * 100}%"></em></i><span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span></div>`).join('')}</div>

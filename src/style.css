@@ -1694,6 +1694,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fdrinks span, .fdrinks > button > small { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fdrinks > button > small { color: var(--mute); font-weight: 500; }
 .fdrinks b { font: 800 24px/1.05 var(--display); }
+.fdrinks .past b { color: var(--bad); }
 .fdrinks b small { font: 600 11px/1 var(--body); color: var(--mute); }
 .fcaf { display: grid; grid-template-columns: 1fr 76px auto; gap: 6px; margin-top: 6px; }
 .fcrow { display: grid; grid-template-columns: 76px 1fr auto; gap: 8px; width: 100%; text-align: left; background: none; padding: 7px 0; border-bottom: 1px solid var(--line); border-radius: 0; font-weight: 500; }

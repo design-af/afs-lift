@@ -101,10 +101,11 @@ export function caffeineLeft(date, at, list = caffeineOn(date)) {
   const all = [...caffeineOn(C.addDays(date, -1)).map((x) => ({ ...x, min: x.min - 1440 })), ...list];
   return all.filter((x) => x.min <= at).reduce((a, x) => a + x.mg * 0.5 ** ((at - x.min) / 60 / HALF_LIFE_H), 0);
 }
-// Where okay ends. A day: 400 mg, the amount the FDA and EFSA don't tie to harm in healthy adults. Bedtime: in a
+// Where okay ends. A day: 400 mg, the amount the FDA and EFSA don't tie to harm in healthy adults, with the last
+// quarter (300 to 400) as the upper limit: still fine, but close. Bedtime: in a
 // crossover trial (Gardiner 2025, Sleep 48:4) 100 mg four hours before bed didn't change sleep and 400 mg twelve
 // hours before did. At a five hour half-life those leave 57 and 76 mg, so up to 50 is okay and past 75 is too much.
-export const cafLines = () => { const bed = S.settings.cafBed || 50; return { day: S.settings.cafLimit || 400, bed, bedMax: bed * 1.5 }; };
+export const cafLines = () => { const bed = S.settings.cafBed || 50; const day = S.settings.cafLimit || 400; return { day, dayNear: day * 0.75, bed, bedMax: bed * 1.5 }; };
 // bedtime in minutes since midnight of the day it ends; one past midnight runs over 1440
 export const bedMin = () => { const m = /^(\d+):(\d+)/.exec(S.settings.bedtime || '23:00'), b = Number(m[1]) * 60 + Number(m[2]); return b < 720 ? b + 1440 : b; };
 export const planCaf = (date) => F.planOn(date).map((e) => ({ min: e.min, mg: F.nutrition(e).caf })).filter((x) => x.mg >= 1);
@@ -113,7 +114,7 @@ export const planCaf = (date) => F.planOn(date).map((e) => ({ min: e.min, mg: F.
 export function cafCheck(date, { now = null, list = caffeineOn(date) } = {}) {
   const l = cafLines(), bed = bedMin(), mg = list.reduce((a, x) => a + x.mg, 0), left = caffeineLeft(date, bed, list);
   const room = now == null || now >= bed ? null : Math.max(0, Math.min(l.day - mg, (l.bed - left) / 0.5 ** ((bed - now) / 60 / HALF_LIFE_H)));
-  return { mg, left, bed, day: mg > l.day ? 'over' : 'ok', night: left > l.bedMax ? 'over' : left > l.bed ? 'near' : 'ok', room, clear: left > l.bed ? bed + Math.log2(left / l.bed) * HALF_LIFE_H * 60 : null };
+  return { mg, left, bed, day: mg > l.day ? 'over' : mg >= l.dayNear ? 'near' : 'ok', night: left > l.bedMax ? 'over' : left > l.bed ? 'near' : 'ok', room, clear: left > l.bed ? bed + Math.log2(left / l.bed) * HALF_LIFE_H * 60 : null };
 }
 // Typical amounts; your own can differ a lot, so what you logged before comes first.
 const DRINKS = [['Coffee', 'cup (8 oz)', 95], ['Cold brew', 'glass (16 oz)', 200], ['Espresso', 'shot', 63], ['Energy drink', 'can', 160], ['Black tea', 'cup', 47], ['Cola', 'can', 34]];
