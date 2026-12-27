@@ -15,7 +15,8 @@ import { resyncLive, refreshPlates } from './log.js';
 import { widgetPick } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
-import { assignMuscles } from '../muscles.js';
+import { restoreFrom } from '../backup.js';
+import { restored } from './actions.js';
 import { expandCompact } from '../programImport.js';
 
 // ---------------------------------------------------------------- events
@@ -223,7 +224,7 @@ document.addEventListener('change', async (ev) => {
         // an AFS Lift backup restores everything
         if (!(await confirmBox('This is an AFS Lift backup. Replace everything here with it?', 'Replace', true))) { $('#imp-out').innerHTML = ''; return; }
         const r = await importFile(file, 'replace');
-        await assignMuscles();
+        applyAccent();
         st.result = `<div class="card ok"><b>Restored</b><p>${r.sets} sets, ${r.exercises} exercises.</p></div>`;
       } else { st.file = file; st.preview = pv; st.result = ''; }
     } catch (e) {
@@ -236,11 +237,8 @@ document.addEventListener('change', async (ev) => {
     el.value = '';
     if (!(await confirmBox('Replace everything on this phone with this backup?', 'Restore', true))) return;
     try {
-      await S.restore(JSON.parse(await file.text()));
-      await assignMuscles();
-      toast('Backup restored');
-      ui.stack = [];
-      render();
+      await restoreFrom(JSON.parse(await file.text()));
+      restored();
     } catch (e) {
       toast(e.message || 'That file could not be read.');
     }

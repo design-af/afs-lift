@@ -196,7 +196,6 @@ export function render() {
   ui.anchor = null;
   render.last = ui.tab + ui.date;
   renderLayer();
-  scheduleWidgetUpdate();
 }
 
 // ---------------------------------------------------------------- hubs: related pages as tabs of one page
@@ -257,6 +256,7 @@ export function renderLayer() {
   layerBusy = true;
   try { renderLayerNow(); } finally { layerBusy = false; }
   if (layerAgain) { layerAgain = false; queueMicrotask(renderLayer); }
+  scheduleWidgetUpdate(); // ticks, weigh-ins and settings change on pages too
 }
 function renderLayerNow() {
   const layer = $('#layer');

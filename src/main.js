@@ -8,9 +8,10 @@ import './style.css';
 import { applyAccent } from './ui/theme.js';
 import { backupIfDue, backupNow } from './backup.js';
 import { assignMuscles } from './muscles.js';
-import { applyStartPage, listenToWidgets, openFromWidget, scheduleWidgetUpdate, applyTaps, widgetData } from './ui/widget.js';
+import { applyStartPage, listenToWidgets, openFromWidget, scheduleWidgetUpdate, applyTaps, drainTaps, widgetData } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
-import { sheetWorkoutTime } from './ui/sheets-workout.js';
+import { isRunning, sheetWorkoutTime, workoutRec } from './ui/sheets-workout.js';
+import { nowMin } from './food.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
@@ -26,7 +27,7 @@ import { seedIfEmpty } from './seed.js';
 import { isNative, onNotificationLog } from './native.js';
 import { quickAction, quickLog } from './ui/actions-workout.js';
 import { A, SHEETS, ui } from './ui/state.js';
-import { $, esc, icon, modal, pop, render, toast, today } from './ui/core.js';
+import { $, esc, icon, modal, pop, render, renderLayer, toast, today } from './ui/core.js';
 import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js';
 import { sheetPDay, sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
@@ -157,14 +158,26 @@ App.addListener('backButton', () => {
 }).catch(() => {});
 
 App.addListener('appStateChange', ({ isActive }) => {
-  if (isActive) backupIfDue();
-  else scheduleWidgetUpdate();
-  if (isActive && ui.date !== today() && !ui.stack.length && ui.tab === 'log' && sessionStorage.getItem('lastToday') !== today()) {
-    ui.date = today();
-    render();
-  }
-  sessionStorage.setItem('lastToday', today());
+  if (!isActive) return scheduleWidgetUpdate();
+  backupIfDue();
+  newDay();
+  drainTaps();
 }).catch(() => {});
+
+// A page left open overnight still shows yesterday as today, and what you log or start would land there.
+let dayWas = today();
+function newDay() {
+  const was = dayWas, now = today();
+  if (now === was) return;
+  dayWas = now;
+  // a workout that runs past midnight stays on the day it started
+  if (!isRunning(workoutRec(was)) && (ui.date === was || (ui.tab === 'log' && !ui.stack.length))) ui.date = now;
+  const open = ui.stack.find((s) => s.type === 'foodadd');
+  if (open && !open.plan && !open.into && open.date === was) { open.date = now; open.min = nowMin(); }
+  if (document.querySelector('.modal')) return;
+  if (!ui.stack.length) render(); else if (open && ui.stack.at(-1) === open) renderLayer();
+}
+setInterval(() => { if (!document.hidden) newDay(); }, 20000);
 
 // ---------------------------------------------------------------- boot
 (async function boot() {

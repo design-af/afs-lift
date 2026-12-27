@@ -11,6 +11,7 @@
 // Collection `foods`: { id: ref, kind: 'custom' | 'recipe' | 'saved', fav, … } ('saved' = a favourite from a database).
 import * as S from './store.js';
 import * as C from './calc.js';
+import * as P from './programs.js';
 
 // vitamins and minerals (and caffeine), with the FDA's Daily Value for adults
 export const MICROS = [['caf', 'Caffeine', 'mg', 0], ['k', 'Potassium', 'mg', 4700], ['ca', 'Calcium', 'mg', 1300], ['fe', 'Iron', 'mg', 18], ['mg', 'Magnesium', 'mg', 420], ['zn', 'Zinc', 'mg', 11], ['va', 'Vitamin A', 'mcg', 900], ['vc', 'Vitamin C', 'mg', 90], ['vd', 'Vitamin D', 'mcg', 20], ['ve', 'Vitamin E', 'mg', 15], ['vk', 'Vitamin K', 'mcg', 120], ['b6', 'Vitamin B6', 'mg', 1.7], ['fo', 'Folate', 'mcg', 400], ['b12', 'Vitamin B12', 'mcg', 2.4]];
@@ -145,12 +146,19 @@ export function baseTarget(date) {
   const list = [...(S.settings.foodTargets || [])].sort((a, b) => (a.from < b.from ? -1 : 1));
   return list.filter((t) => t.from <= date).pop() || list[0] || null;
 }
-// A training day: a workout is on it (logged, or set up for today or later), unless you said otherwise.
+// the coming days the calendar has a workout planned on, worked out once per change to the data
+let coming = { v: -1, t: '', on: new Map() };
+function workoutPlanned(date, now) {
+  if (coming.v !== S.changed() || coming.t !== now) coming = { v: S.changed(), t: now, on: P.forecast('9999') };
+  return coming.on.has(date);
+}
+// A training day: a workout is on it (logged, or set up or on the calendar's plan for today or later), unless
+// you said otherwise.
 export function trainingDay(date) {
   const v = S.settings.foodTrain?.[date];
   if (v != null) return !!v;
   const now = C.isoDate(new Date());
-  return S.data.sets.some((s) => s.date === date && (C.isDone(s) || date >= now));
+  return S.data.sets.some((s) => s.date === date && (C.isDone(s) || date >= now)) || (date >= now && workoutPlanned(date, now));
 }
 // The day's target. With more on training days, rest days give it back, so the week adds up the same.
 export function targetOn(date) {

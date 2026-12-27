@@ -31,7 +31,7 @@ export function viewHome() {
     </div>`;
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home">
-      ${live ? hcard('livecard', 'WORKOUT IN PROGRESS', `${done} of ${todaySets.length} sets`, '', `<button class="primary" data-act="tab" data-tab="log">Continue</button>`, 'data-act="tab" data-tab="log"') : nextCard()}
+      ${live ? hcard('livecard', 'WORKOUT IN PROGRESS', `${done} of ${todaySets.length} sets`, '', `<button class="primary" data-act="today">Continue</button>`, 'data-act="today"') : nextCard()}
       ${stats}
       ${recoveryCard({ compact: true })}
     </div>`;
@@ -45,7 +45,7 @@ function hcard(cls, label, title, sub, btns, open = '') {
 }
 function nextCard() {
   const p = P.active();
-  if (!p) return hcard('upnext', 'NO PROGRAM RUNNING', 'Free training', '', `<button class="primary" data-act="tab" data-tab="log">Start</button>`);
+  if (!p) return hcard('upnext', 'NO PROGRAM RUNNING', 'Free training', '', `<button class="primary" data-act="today">Start</button>`);
   const st = P.status(p);
   if (st.finished) return hcard('upnext', 'PROGRAM COMPLETE', esc(p.name), `${st.done} workouts`, `<button class="primary" data-act="openprog" data-id="${p.id}">Results</button>`, `data-act="openprog" data-id="${p.id}"`);
   const n = st.next, day = p.days[n.dy];

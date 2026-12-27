@@ -10,7 +10,7 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { accentHex, onAccent } from './theme.js';
 import { A, ui } from './state.js';
-import { modal, render, today, unit } from './core.js';
+import { modal, render, renderLayer, today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
 import { recoveryData } from './sore.js';
 import * as K from '../calories.js';
@@ -173,13 +173,15 @@ export async function applyTaps(taps) {
   for (const [date, t] of days) await suppsAll(date, !!t.on, t.min);
   return days.length;
 }
-async function drainTaps() {
+export async function drainTaps() {
+  if (!isNative) return;
   try {
     const { taps } = await WidgetData.taps();
     if (!(await applyTaps(JSON.parse(taps || '{}')))) return;
     await send();
     await WidgetData.clearTaps({ taps });
-    if (ui.tab === 'food' && !ui.stack.length) render();
+    scheduleWidgetUpdate(); // a shake can end a fast: its reminders follow, whatever page is open
+    if (ui.stack.length) { if (['supps', 'caffeine', 'nutrients', 'fasting', 'settings'].includes(ui.stack.at(-1).type)) renderLayer(); } else render();
   } catch (e) { console.warn('widget taps', e); }
 }
 // The page a widget button asks for.

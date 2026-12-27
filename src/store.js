@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   foodBuffer: true, // show the workout's calories as spare room
   foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
   suppsMended: false, // supplement doses saved wrong by early builds have been put right (src/supps.js)
+  suppsSorted: false, // supplements saved before daily and sometimes were told apart have been sorted (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
   fast: null, // the rolling fast: { on, hours, min, aim, notifyOpen, notifyClose } (src/fasting.js)
   fastMarks: [], // times you ate without logging it
@@ -204,5 +205,9 @@ export async function restore(snap) {
   if (!snap || snap.app !== 'afs-lift') throw new Error('Not an AFS Lift backup file.');
   await clear(COLLECTIONS);
   for (const c of COLLECTIONS) if (Array.isArray(snap[c])) await putMany(c, snap[c]);
-  if (snap.settings) await saveSettings(snap.settings);
+  // settings the backup doesn't know go back to their defaults, or one feature's choices would be left pointing at
+  // data that's gone. Your keys stay when the backup has none: they can't be got back from it.
+  const { apiKey, usdaKey } = settings;
+  settings = structuredClone(DEFAULT_SETTINGS);
+  await saveSettings({ apiKey, usdaKey, ...Object.fromEntries(Object.entries(snap.settings || {}).filter(([k, v]) => v || !['apiKey', 'usdaKey'].includes(k))) });
 }

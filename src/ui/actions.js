@@ -800,6 +800,12 @@ A.startday = async (d) => {
   const p = S.get('programs', d.id);
   const st = P.status(p);
   if (!st.next) return;
+  // the workout page starts it on the day it shows; from anywhere else it's for today, not the day last looked at
+  if (ui.tab !== 'log') {
+    ui.date = today();
+    // set up on an earlier day and never begun: it comes along
+    if (st.next.pending && st.next.pending.date < today()) return A.pendhere(d);
+  }
   // ask once a day for maxes this day's lifts still lack (skipped → not asked again today)
   let asked = d.asked; try { asked ||= sessionStorage.getItem(`needmax|${p.id}|${today()}`) === '1'; } catch {}
   if (!asked) {
@@ -1097,14 +1103,13 @@ A.bknow = async () => {
   try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }
   renderLayer();
 };
+// a restored backup brings its own colours, and nothing open belongs to it
+export function restored() { applyAccent(); ui.stack = []; ui.food.sel.clear(); render(); toast('Backup restored'); }
 A.bkrestore = async (d) => {
   if (!(await confirmBox(`Restore the backup from <b>${esc(d.name.replace(/^afs-lift-backup-|\.json$/g, '').replace('_', ' '))}</b>? Everything on this phone is replaced by it. A backup of what's here now is made first.`, 'Restore', true))) return;
   try {
-    await B.backupNow('before-restore');
     await B.restoreBackup(d.name);
-    await assignMuscles();
-    toast('Backup restored');
-    ui.stack = []; render();
+    restored();
   } catch (e) { toast(e.message || 'That backup could not be read.'); }
 };
 A.expjson = async () => {

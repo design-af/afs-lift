@@ -11,6 +11,7 @@
     "test:widgets": "python3 scripts/test-widgets-ui.py",
     "test:fasting": "python3 scripts/test-fasting-ui.py",
     "test:loads": "python3 scripts/test-loads-ui.py",
+    "test:links": "python3 scripts/test-links-ui.py",
     "test:calendar": "python3 scripts/test-calendar-ui.py",
     "build": "vite build",
     "dev": "vite",

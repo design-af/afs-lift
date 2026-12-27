@@ -4,6 +4,8 @@
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { isNative } from './native.js';
 import * as S from './store.js';
+import { mendSaved, sortSaved } from './supps.js';
+import { assignMuscles } from './muscles.js';
 
 export const FOLDER = 'AFS Lift backups';
 const PREFIX = 'afs-lift-backup-';
@@ -80,11 +82,18 @@ export async function backupIfDue() {
   const every = EVERY_MS[s.backupEvery || 'daily'] || EVERY_MS.daily;
   const last = s.lastBackup ? Date.parse(s.lastBackup) : 0;
   if (Date.now() - last < every) return null;
-  if (!S.data.sets.length && !S.data.programs.length) return null; // nothing worth saving yet
+  if (!['sets', 'programs', 'foodlog', 'foods', 'supps', 'records', 'scans'].some((c) => S.data[c].length)) return null; // nothing worth saving yet
   try { return await backupNow('auto'); } catch (e) { await S.saveSettings({ lastBackupError: String(e.message || e) }); return null; }
 }
 
-export async function restoreBackup(name) {
-  const snap = JSON.parse(await readBackup(name));
+// Puts a backup in place of everything here, brought up to date the way opening the app would. What's here now is
+// backed up first, once the one to restore has been read: a new backup can push the oldest one out.
+export async function restoreFrom(snap) {
+  if (snap?.app !== 'afs-lift') throw new Error('Not an AFS Lift backup file.');
+  await backupNow('before-restore');
   await S.restore(snap);
+  await mendSaved();
+  await sortSaved();
+  await assignMuscles().catch((e) => console.warn('muscles', e));
 }
+export const restoreBackup = async (name) => restoreFrom(JSON.parse(await readBackup(name)));

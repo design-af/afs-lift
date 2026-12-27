@@ -3,6 +3,7 @@ import * as S from './store.js';
 import { readWorkoutCSV, inferType, hashStr, argbToHex, normaliseDate, isDone as C_isDone } from './calc.js';
 import { ensureCategory } from './seed.js';
 import { norm } from './exlib.js';
+import { restoreFrom } from './backup.js';
 
 // Same lift under a slightly different name ("DB" vs "Dumbbell", plurals) counts as one exercise.
 const findByName = (name) => { const l = String(name).toLowerCase(), n = norm(name); return S.data.exercises.find((e) => e.name.toLowerCase() === l || (e.aliases || []).some((a) => a.toLowerCase() === l)) || S.data.exercises.find((e) => norm(e.name) === n); };
@@ -85,7 +86,7 @@ export async function importFile(file, mode, opts = {}) {
   const trimmed = text.trimStart();
   if (trimmed.startsWith('{')) {
     if (mode !== 'replace') throw new Error('AFS Lift backups restore everything, so choose "Replace" for them.');
-    await S.restore(JSON.parse(text));
+    await restoreFrom(JSON.parse(text));
     return { kind: 'AFS Lift backup', sets: S.data.sets.length, exercises: S.data.exercises.length };
   }
   return importWorkoutCSV(text, mode, opts);
@@ -141,7 +142,13 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
   const { rows, close } = await openDb(buffer);
   const db = { close };
 
-  if (mode === 'replace') await S.clear(['sets', 'notes', 'programs', 'records']);
+  // replacing is about workouts: only what an earlier FitNotes import brought in goes from the rest, so your
+  // programs, scans and weigh-ins from elsewhere stay
+  if (mode === 'replace') {
+    await S.clear(LOG_COLLS);
+    if (opts.body !== false) await S.delMany('records', S.data.records.filter((r) => /^fn/.test(r.id)).map((r) => r.id));
+    if (opts.routines !== false) await S.delMany('programs', S.data.programs.filter((p) => /^fnr/.test(p.id) && !p.run).map((p) => p.id));
+  }
 
   // Categories and exercises, matched to existing ones by name.
   // categories are made only when an imported exercise needs one
@@ -288,7 +295,9 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
       await S.put('measures', { id, name: id === 'bodyweight' ? 'Body weight' : 'Body fat', unit: id === 'bodyweight' ? 'weight' : '%', order: 0 });
     }
   }
-  const newRecords = records.filter((r) => !S.get('records', r.id));
+  // a day that already has a weigh-in (typed, from a scan, Cronometer or Health Connect) keeps that one
+  const haveRec = new Set(S.data.records.map((r) => `${r.measureId}|${r.date}`));
+  const newRecords = records.filter((r) => !S.get('records', r.id) && !haveRec.has(`${r.measureId}|${r.date}`));
   await S.putMany('records', newRecords);
 
   // Workout start and end times (FitNotes' workout timer), for days that have sets. Times you logged in

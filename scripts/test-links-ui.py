@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Headless checks that the app's parts agree with each other (npm run test:links): calendar plan, workout, food targets,
+fasting, supplements, body weight, backups and the widgets. The phone's side is a stand-in that records what the app
+hands over. Sample data only."""
+import asyncio, json, os, signal, sqlite3, subprocess, sys, tempfile, time
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+PORT = 4203
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+results = []
+
+def check(name, ok, detail=''):
+    results.append(bool(ok))
+    print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail != '' and not ok else ''))
+
+D = '2027-01-06'  # a Wednesday
+day = lambda n: f'2027-01-{6 + n:02d}'
+SETS = lambda date, wk, dy, done: [{'id': f's{date}{i}', 'date': date, 'exerciseId': 'bp', 'kg': 60, 'reps': 8, 'tkg': 60, 'treps': 8, 't': i, 'done': done, 'prog': 'p1', 'run': 'r1', 'wk': wk, 'dy': dy, 'item': f'it{dy}'} for i in range(3)]
+PROGRAM = {'id': 'p1', 'name': 'Test block', 'weeks': 6, 'deloadWeeks': [], 'history': [], 'restAfter': [1, 1], 'run': {'id': 'r1', 'start': '2027-01-01', 'skipped': [], 'ended': None},
+           'days': [{'id': f'd{i}', 'name': n, 'notes': '', 'items': [{'id': f'it{i}', 'exerciseId': 'bp', 'sets': 3, 'reps': 8, 'mode': 'weight', 'rule': 'linear', 'startKg': 60}]} for i, n in enumerate(('Upper', 'Lower'))]}
+BASE = {'exercises': [{'id': 'bp', 'name': 'Bench Press', 'type': 'weight_reps', 'max1rm': 90, 'maxDate': '2026-12-30', 'categoryId': 'c1', 'muscles': {'primary': ['chest'], 'secondary': []}}], 'categories': [{'id': 'c1', 'name': 'Chest', 'color': '#ff7a33'}], 'measures': [{'id': 'bodyweight', 'name': 'Body weight', 'unit': 'weight', 'order': 0}], 'programs': [PROGRAM]}
+SETTINGS = {'homeTab': True, 'muscleModel': 4, 'suppsMended': True, 'suppsSorted': True, 'unit': 'lb', 'fbSurvey': False, 'foodTargets': [{'from': '2026-01-01', 'kcal': 2200, 'p': 160, 'c': 220, 'f': 70, 'shift': 300, 'days': 3}]}
+WHEY = {'id': 'whey', 'name': 'Whey', 'brand': '', 'dose': '1 scoop', 'n': {'kcal': 120, 'p': 24, 'c': 3, 'f': 1.5}, 'days': [], 'at': None, 'order': 1}
+PRE = {'id': 'pre', 'name': 'Pre-workout', 'brand': '', 'dose': '1 scoop', 'n': {'kcal': 10, 'c': 2, 'caf': 200}, 'days': [], 'at': None, 'order': 2}
+FOOD = lambda id, date, minute, kcal=600, **x: {'id': id, 'date': date, 'min': minute, 'i': minute, 'food': {'ref': 'my:x', 'name': 'Rice bowl', 'brand': '', 'base': 1, 'n': {'kcal': kcal, 'p': 40, 'c': 60, 'f': 20}, 'sv': []}, 'qty': 1, 'u': 'serving', **x}
+
+SEED = """async ({ data, settings }) => {
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const names = [...db.objectStoreNames], tx = db.transaction(names, 'readwrite');
+  for (const c of names) tx.objectStore(c).clear();
+  for (const [c, l] of Object.entries(data)) for (const o of l) tx.objectStore(c).put(o);
+  tx.objectStore('kv').put(settings, 'settings');
+  await new Promise((r) => { tx.oncomplete = r; }); db.close();
+}"""
+DUMP = """async () => {
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const out = {}, all = (s) => new Promise((r) => { const q = s.getAll(); q.onsuccess = () => r(q.result); });
+  for (const c of [...db.objectStoreNames].filter((c) => c !== 'kv')) out[c] = await all(db.transaction(c).objectStore(c));
+  out.settings = await new Promise((r) => { const q = db.transaction('kv').objectStore('kv').get('settings'); q.onsuccess = () => r(q.result); });
+  db.close(); return out;
+}"""
+# the phone: keeps what the app sends its widgets and reminders, and hands back taps
+PHONE = """(() => {
+  const p = (window.phone = { widget: null, taps: '{}', go: '', notes: {}, on: {} });
+  const none = async () => ({}), plugins = {
+    WidgetData: { update: async ({ json }) => { p.widget = JSON.parse(json); }, taps: async () => ({ taps: p.taps }), clearTaps: async ({ taps }) => { if (taps === p.taps) p.taps = '{}'; }, takeGo: async () => { const go = p.go; p.go = ''; return { go }; } },
+    App: { minimizeApp: none, getInfo: async () => ({ build: '1', version: '1' }) },
+    LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: none, cancel: async ({ notifications }) => { for (const n of notifications) delete p.notes[n.id]; }, schedule: async ({ notifications }) => { for (const n of notifications) p.notes[n.id] = { ...n, at: +n.schedule.at }; } },
+    WorkoutTimers: { showWorkout: none, clearWorkout: none, showRest: none, clearRest: none, takePending: async () => ({ ids: [] }), keepScreenOn: none },
+    WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: none, saveWorkout: none }, Barcode: { scan: none }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
+    Filesystem: { readdir: async () => ({ files: [] }), writeFile: async () => ({ uri: '' }), readFile: async () => { throw new Error('none'); }, stat: async () => { throw new Error('none'); }, deleteFile: none, mkdir: none, getUri: async () => ({ uri: '' }) },
+  };
+  // what Capacitor puts in the page on Android
+  window.androidBridge = {};
+  window.Capacitor = {
+    PluginHeaders: Object.entries(plugins).map(([name, o]) => ({ name, methods: [...Object.keys(o).map((m) => ({ name: m, rtype: 'promise' })), { name: 'addListener', rtype: 'callback' }, { name: 'removeListener' }] })),
+    nativePromise: (name, m, o) => plugins[name][m](o || {}),
+    nativeCallback: async (name, m, { eventName }, fn) => { p.on[eventName] = fn; return eventName; },
+  };
+})()"""
+
+async def page(b, errs, data, settings=None, phone=False, at=f'{D}T10:00:00'):
+    ctx = await b.new_context(viewport={'width': 412, 'height': 780}, timezone_id='America/New_York')
+    pg = await ctx.new_page(); pg.set_default_timeout(5000); pg.on('pageerror', lambda e: errs.append(str(e)))
+    await pg.clock.install(time=f'{at}-05:00')
+    await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector('#nav button')
+    await pg.evaluate(SEED, {'data': {**BASE, **data}, 'settings': {**SETTINGS, **(settings or {})}})
+    if phone: await pg.add_init_script(PHONE)
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.wait_for_timeout(300)
+    return pg
+
+async def back(pg):
+    while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await pg.wait_for_timeout(120)
+async def tab(pg, t): await back(pg); await pg.click(f'#nav [data-tab={t}]'); await pg.wait_for_timeout(200)
+widget = lambda pg: pg.evaluate('() => window.__afsQuick.widgetData()')
+
+async def planning(b, errs):
+    pg = await page(b, errs, {}); T = pg.wait_for_timeout
+    f = (await widget(pg))['food']; check('nothing planned: every day ahead is a rest day for food', len({f[day(n)]['t']['kcal'] for n in range(1, 7)}) == 1, {k: v['t']['kcal'] for k, v in f.items()})
+    low = f[day(1)]['t']['kcal']
+    await tab(pg, 'cal'); await pg.click(f'[data-date="{day(-1)}"]'); await T(150); await pg.click('[data-act=calbuild]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(300)
+    w = await widget(pg); plan = [d for d, v in w['bar']['dots'].items() if v == 'plan' and D <= d <= day(6)]
+    check('building the calendar plans every other day', plan == [day(0), day(2), day(4), day(6)], plan)
+    check('planned workouts count as training days for food', {d for d, v in w['food'].items() if v['t']['kcal'] == 2500} == set(plan) and w['food'][day(1)]['t']['kcal'] == low, {k: v['t']['kcal'] for k, v in w['food'].items()})
+    check('the bar says what today is', w['bar']['days'][D]['k'] == 'TODAY' and 'Upper' in w['bar']['days'][D]['t'], w['bar']['days'][D])
+    await tab(pg, 'food'); check('the Macros day says so too', 'training day' in (await pg.inner_text('.daybar')).lower())
+    await tab(pg, 'cal'); await pg.click(f'[data-date="{D}"]'); await T(150); await pg.click('[data-act=calrest]'); await T(300)
+    w = await widget(pg); check('a rest day moves the workout, the food target and the widget together', w['food'][D]['t']['kcal'] == low and w['food'][day(1)]['t']['kcal'] == 2500 and w['bar']['days'][D]['k'] == 'REST DAY', w['bar']['days'][D])
+    await pg.click('#toast .tact'); await T(300); check('and undo puts all three back', (await widget(pg))['food'][D]['t']['kcal'] == 2500)
+
+    # looking at another day must not decide where today's workout goes
+    await pg.click(f'[data-date="{day(-3)}"]'); await T(150); await pg.click('[data-act=gotodate]'); await T(200)
+    await tab(pg, 'home'); await pg.click('#main [data-act=startday]'); await T(400)
+    sets = (await pg.evaluate(DUMP))['sets']; check('Start on Home starts today, whatever day was on screen', {s['date'] for s in sets} == {D}, {s['date'] for s in sets})
+    await pg.click('[data-act=day][data-d="1"]'); await T(150); await tab(pg, 'home'); await pg.locator('#main .hcard button.primary').click(); await T(200)
+    check('and Continue goes back to it', 'today' in (await pg.inner_text('.wbar')).lower(), await pg.inner_text('.top'))
+    for i in range(2): await pg.locator('[data-act=wcheck]').nth(i).click(); await T(200)
+    w = await widget(pg); check('logging shows on the bar', w['bar']['dots'][D] == 'done' and w['bar']['days'][D]['k'] == 'IN PROGRESS', w['bar']['days'][D])
+    # finishing the workout, with a body weight, gives the food day its buffer
+    await pg.clock.fast_forward(40 * 60 * 1000); await pg.locator('[data-act=wcheck]').nth(2).click(); await T(400)
+    w = await widget(pg); check('finishing shows as done, no buffer without a body weight', w['bar']['days'][D]['k'] == 'DONE TODAY' and w['food'][D]['t']['spare'] == 0, w['bar']['days'][D])
+    await back(pg); await pg.click('#nav [data-tab=more]'); await T(200); await pg.click('[data-sheet=body]'); await T(300)
+    if not await pg.locator('#b-val').count(): await pg.locator('[data-act=bodyview]').first.click(); await T(200)
+    await pg.fill('#b-val', '180'); await pg.click('[data-act=savebody]'); await T(300)
+    w = await widget(pg); check('a weigh-in turns the workout into a food buffer and kcal on the bar', w['food'][D]['t']['spare'] == 0 and 'kcal' in w['bar']['days'][D]['s'], (w['food'][D]['t'], w['bar']['days'][D]))
+    await pg.evaluate(SEED, {'data': {**{k: v for k, v in (await pg.evaluate(DUMP)).items() if k != 'settings'}}, 'settings': {**SETTINGS, 'foodTargets': [{'from': '2026-01-01', 'kcal': 2200, 'p': 160, 'c': 220, 'f': 70}]}})
+    await pg.reload(); await pg.wait_for_selector('#nav button'); w = await widget(pg); check('which is only spare room when the target has no training extra', w['food'][D]['t']['kcal'] == 2200 and w['food'][D]['t']['spare'] > 0, w['food'][D]['t'])
+
+async def stale(b, errs):
+    # set up yesterday, never begun
+    pg = await page(b, errs, {'sets': SETS(day(-1), 1, 0, False)}); T = pg.wait_for_timeout
+    await tab(pg, 'home'); await pg.click('#main [data-act=startday]'); await T(400)
+    check('a workout set up earlier and never begun comes along to today', {s['date'] for s in (await pg.evaluate(DUMP))['sets']} == {D} and 'today' in (await pg.inner_text('.wbar')).lower())
+
+async def midnight(b, errs):
+    pg = await page(b, errs, {'foodlog': [FOOD('a', D, 1200)]}, at=f'{D}T23:50:00'); T = pg.wait_for_timeout
+    await tab(pg, 'food'); await pg.click('[data-act=foodadd].primary'); await T(200); await pg.clock.fast_forward(9 * 3600 * 1000); await T(400)
+    check('a logger left open overnight logs to the new day', 'Today' in await pg.inner_text('#food-ban') and '8:5' in await pg.inner_text('#food-ban'), await pg.inner_text('#food-ban'))
+    await back(pg); check('and the Macros page has moved on', 'today' in (await pg.inner_text('.daybar')).lower() and await pg.locator('.fline').count() == 0, await pg.inner_text('.daybar'))
+    pg = await page(b, errs, {'sets': SETS(D, 1, 0, True)[:1] + SETS(D, 1, 0, False)[1:], 'notes': [{'id': f'w|{D}', 'start': 1799297400000 - 0}]}, at=f'{D}T23:50:00')
+    await pg.evaluate(SEED, {'data': {**BASE, 'sets': SETS(D, 1, 0, True)[:1] + SETS(D, 1, 0, False)[1:], 'notes': [{'id': f'w|{D}', 'start': await pg.evaluate('() => Date.now() - 600000')}]}, 'settings': SETTINGS}); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await tab(pg, 'log'); await pg.clock.fast_forward(20 * 60 * 1000); await pg.wait_for_timeout(300)
+    check('a workout that runs past midnight stays on its day', 'yesterday' in (await pg.inner_text('.wbar')).lower(), await pg.inner_text('.top'))
+
+async def phone(b, errs):
+    fast = {'on': True, 'hours': 16, 'min': 25, 'aim': 0, 'notifyOpen': True, 'notifyClose': True}
+    pg = await page(b, errs, {'foodlog': [FOOD('a', day(-1), 1200), FOOD('b', D, 780, plan=True)], 'supps': [WHEY, {**PRE, 'some': True}]}, {'fast': fast, 'widgetItems': ['streak', 'body']}, phone=True); T = pg.wait_for_timeout
+    st = lambda: pg.evaluate('() => window.phone')
+    await pg.clock.run_for(2500); await T(200); p = await st(); opens = await pg.evaluate(f"() => +new Date('{D}T12:00:00')")
+    check('the phone gets both widgets and the fasting reminder', p['widget'] and p['widget']['bar'] and p['widget']['food'] and p['notes'].get('4401', {}).get('at') == opens, p['notes'])
+    check('a planned food is not in the widget yet', p['widget']['food'][D]['now']['n']['kcal'] == 0)
+    check('only the daily supplement is due on the widget', p['widget']['food'][D]['s']['due'] == 1, p['widget']['food'][D]['s'])
+    # the supplement button on the Home Screen, with the app open on another page
+    await pg.click('#nav [data-tab=home]'); await T(100)
+    await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: true, min: 595 }} }}); phone.on.supps(); }}"); await T(300); await pg.clock.run_for(2500); await T(200); p = await st()
+    check('a supplement tap is logged, cleared and back on the widget', p['taps'] == '{}' and p['widget']['food'][D]['now'] == {'n': {'kcal': 120, 'p': 24, 'c': 3, 'f': 2, 'fi': 0}, 'k': 1}, p['widget']['food'][D]['now'])
+    check('a shake ends the fast, so the reminder moves', p['notes']['4401']['at'] == await pg.evaluate(f"() => +new Date('{day(1)}T01:55:00')"), p['notes'])
+    # one taken now and then: logged by hand only, and then it counts everywhere
+    await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fsupps .more'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
+    check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5 and w['off']['n']['kcal'] == 10, w)
+    check('and its caffeine is in the day', '200' in (await pg.inner_text('#main')).split('Caffeine')[-1][:40], await pg.inner_text('#main'))
+    # changes made on a page reach the widget without going back
+    await pg.click('#nav [data-tab=more]'); await T(100); await pg.click('[data-sheet=body]'); await T(200); await pg.evaluate("() => { phone.widget = null; }")
+    if not await pg.locator('#b-val').count(): await pg.locator('[data-act=bodyview]').first.click(); await T(200)
+    await pg.fill('#b-val', '180'); await pg.click('[data-act=savebody]'); await T(200); await pg.clock.run_for(2500); await T(200)
+    p = await st(); check('a weigh-in saved on a page reaches the widget from there', p['widget'] and '180 lb' in p['widget']['bar']['days'][day(1)]['s'], p['widget'] and p['widget']['bar']['days'][day(1)])
+    # a widget button
+    await pg.evaluate("() => { phone.go = 'log'; phone.on.go(); }"); await T(300); check('a widget button opens its page over whatever was open', await pg.locator('#food-q').count() == 1)
+    # a tap made while the app was closed, seen on opening it again
+    await back(pg); await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: false, min: 600 }} }}); phone.on.appStateChange({{ isActive: true }}); }}"); await T(300); await pg.clock.run_for(2500); await T(200)
+    p = await st(); check('coming back to the app takes in what was tapped meanwhile', p['taps'] == '{}' and p['widget']['food'][D]['now']['k'] == 0 and p['notes']['4401']['at'] == opens, p['notes'])
+    check('and unticking from the Home Screen leaves the sometimes one logged', p['widget']['food'][D]['now']['n']['kcal'] == 10, p['widget']['food'][D]['now'])
+    await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
+    p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
+
+def fitnotes():
+    f = tempfile.NamedTemporaryFile(suffix='.fitnotes', delete=False); f.close(); db = sqlite3.connect(f.name)
+    db.executescript("""create table Category(_id integer, name text, colour integer); create table exercise(_id integer, name text, category_id integer);
+      create table training_log(_id integer, exercise_id integer, date text, metric_weight real, reps integer); create table BodyWeight(_id integer, date text, body_weight_metric real, body_fat real, comments text);
+      create table WorkoutComment(_id integer, date text, comment text); create table Routine(_id integer, name text, notes text);
+      insert into Category values(1,'Chest',0); insert into exercise values(1,'Bench Press',1); insert into training_log values(1,1,'2026-12-01',80,5);
+      insert into BodyWeight values(1,'2026-12-01',81,0,''),(2,'2026-12-20',80,0,'');""")
+    db.commit(); db.close(); return f.name
+
+async def keeping(b, errs):
+    data = {'sets': SETS(day(-2), 1, 0, True), 'records': [{'id': 'cm-w-2026-12-01', 'measureId': 'bodyweight', 'date': '2026-12-01', 'value': 82, 'note': 'Cronometer'}],
+            'notes': [{'id': f'w|{day(-2)}', 'start': 1, 'end': 3600001}], 'photos': [{'id': 'ph', 'date': D, 'data': 'x'}], 'foods': [{'id': 'my:x', 'kind': 'custom', 'name': 'Bowl', 'base': 1, 'n': {'kcal': 9}, 'sv': []}], 'foodlog': [FOOD('a', D, 500)],
+            'supps': [WHEY], 'supplog': [{'id': f'{D}|whey', 'date': D, 'min': 500, 'supp': 'whey', 'name': 'Whey', 'dose': '', 'n': WHEY['n']}], 'foodprogs': [{'id': 'fp', 'name': 'Cut', 'start': day(-5), 'phases': [{'rate': -0.5, 'weeks': 8}], 'burn': 2500, 'kg': 80, 'protein': 2, 'fat': 0.3, 'checkins': []}],
+            'foodsched': [{'id': 'sc', 'items': [], 'min': 500, 'days': [], 'from': D, 'made': {}}], 'scans': [{'id': 'sn', 'date': '2026-12-02', 'kg': 80, 'fat': 16, 'pct': 20, 'bone': None, 'visc': None, 'src': ''}]}
+    extra = {'accent': 'violet', 'fast': {'on': True, 'hours': 18, 'min': 25, 'aim': 0}, 'fastMarks': [1], 'foodDays': {D: 'full'}, 'foodNames': {'my:x': {'s': 'B', 'food': data['foods'][0]}}, 'usdaKey': 'k1', 'restDays': {day(1): 1}, 'backupKeep': 7}
+    pg = await page(b, errs, data, extra); T = pg.wait_for_timeout
+    async def openbk(): await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=export]').click()"); await T(400)
+    await openbk(); await pg.click('[data-act=bknow]'); await T(400); before = await pg.evaluate(DUMP); empty = [k for k, v in before.items() if not v]
+    check('the backup check covers every kind of data', not empty, empty)
+    name = await pg.locator('[data-act=bkrestore]').first.get_attribute('data-name')
+    # six newer ones, so restoring (which backs up first) pushes this one out
+    for i in range(6): await pg.clock.fast_forward(3600 * 1000); await pg.click('[data-act=bknow]'); await T(250)
+    await pg.evaluate(SEED, {'data': BASE, 'settings': {**SETTINGS, 'backupKeep': 7, 'cafLimit': 400, 'foodTrain': {D: 1}}}); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await openbk(); await pg.click('[data-act=bkall]'); await T(300); await pg.click(f'[data-name="{name}"]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(900)
+    after = await pg.evaluate(DUMP); diff = [k for k in before if k != 'settings' and before[k] != after[k]]
+    check('restoring the oldest backup brings back all of it', not diff, diff)
+    a, z = before['settings'], after['settings']; bad = [k for k in {**a, **z} if a.get(k) != z.get(k) and k not in ('lastBackup', 'lastBackupError')]
+    check('and its settings, with nothing left over from now', not bad, bad)
+    check('its colour shows at once', (await pg.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--accent')")).strip() == '#9b87ff')
+    # a backup from build 15 or older, with a supplement dose saved wrong
+    old = {'app': 'afs-lift', 'format': 1, 'exercises': BASE['exercises'], 'categories': BASE['categories'], 'sets': data['sets'], 'supps': [{**WHEY, 'id': 'o', 'name': 'Fish oil', 'dose': '100 g', 'n': {'kcal': 900, 'f': 100}}, PRE], 'settings': {'unit': 'lb'}}
+    await openbk(); await pg.set_input_files('#restore-file', {'name': 'old.json', 'mimeType': 'application/json', 'buffer': json.dumps(old).encode()}); await T(300); await pg.click('.modal [data-m=ok]'); await T(900)
+    after = await pg.evaluate(DUMP); check('an old backup gets the same repairs an update makes', after['supps'][0].get('per100') and after['settings']['foodTargets'] == [] and after['settings']['usdaKey'] == 'k1', after['supps'])
+    check('and its pre-workout goes under Sometimes', [s['id'] for s in after['supps'] if s.get('some')] == ['pre'], after['supps'])
+    # replacing workouts from FitNotes
+    await pg.evaluate(SEED, {'data': {**BASE, **data}, 'settings': {**SETTINGS, **extra}}); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=imports]').click()"); await T(200); await pg.click('[data-sheet=import]'); await T(200)
+    await pg.set_input_files('#imp-file', fitnotes()); await T(1500); await pg.check('[value=replace]'); await pg.click('[data-act=impgo]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(1200)
+    after = await pg.evaluate(DUMP); w = {r['date']: r['value'] for r in after['records']}
+    check('FitNotes replaces workouts and leaves programs, scans and other weigh-ins', {s['id'] for s in after['sets']} == {'fn1'} and any(p['id'] == 'p1' for p in after['programs']) and w == {'2026-12-01': 82, '2026-12-20': 80} and len(after['records']) == 2, (w, [s['id'] for s in after['sets']]))
+
+async def run():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
+        async def one(fn):
+            errs = []
+            try: await fn(b, errs)
+            except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
+            check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
+        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, keeping)])
+        await b.close()
+
+subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen(['npx', 'vite', 'preview', '--port', str(PORT), '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, start_new_session=True)
+try:
+    time.sleep(2); asyncio.run(run())
+finally:
+    os.killpg(srv.pid, signal.SIGTERM)
+print(f'{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)
