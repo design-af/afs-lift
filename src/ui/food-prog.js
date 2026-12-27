@@ -5,6 +5,7 @@ import * as C from '../calc.js';
 import * as F from '../food.js';
 import * as L from '../foodplan.js';
 import * as N from '../foodprog.js';
+import { closeDay } from '../fasting.js';
 import * as B from '../scans.js';
 import { lineChart } from '../chart.js';
 import { A, top, ui } from './state.js';
@@ -38,9 +39,9 @@ export function dayClose(date) {
   if (!F.logged(date)) return '';
   const said = S.settings.foodDays?.[date];
   if (said) return `<div class="npday"><span>${said === 'full' ? `${icon('check')} Full day, counted in your TDEE` : 'Partly logged, left out of your TDEE'}</span><button data-act="npday" data-date="${date}" data-v="">Change</button></div>${said === 'full' && date === today() && !F.planOn(C.addDays(date, 1)).length ? '<button class="fplanbtn" data-act="foodtomorrow">Plan tomorrow</button>' : ''}`;
-  return `<div class="npday ${s === 'check' && date < today() ? 'ask' : ''}"><span>${date === today() ? 'Done eating for today?' : s === 'check' ? 'This looks light. Is it everything?' : 'Is this everything you had?'}</span><button data-act="npday" data-date="${date}" data-v="full">That's all</button><button data-act="npday" data-date="${date}" data-v="part">Missed some</button></div>`;
+  return `<div class="npday ${s === 'check' && date < today() ? 'ask' : ''}"><span>${date === today() ? 'Done eating for today?' : s === 'check' ? 'This looks light. Is it everything?' : 'Is this everything you had?'}</span><button data-act="npday" data-date="${date}" data-v="full">${date === today() ? 'Close the day' : 'That\'s all'}</button><button data-act="npday" data-date="${date}" data-v="part">Missed some</button></div>`;
 }
-A.npday = async (d) => { await F.markDay(d.date, d.v); if (ui.stack.length) renderLayer(); else render(); };
+A.npday = async (d) => { await F.markDay(d.date, d.v); await closeDay(d.date, d.v); if (ui.stack.length) renderLayer(); else render(); };
 // for the Programs tab
 export function nutritionCard() {
   const p = N.active(), st = p && N.status(p);

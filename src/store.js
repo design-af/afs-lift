@@ -43,8 +43,8 @@ export const DEFAULT_SETTINGS = {
   suppsMended: false, // supplement doses saved wrong by early builds have been put right (src/supps.js)
   suppsSorted: false, // supplements saved before daily and sometimes were told apart have been sorted (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
-  fast: null, // the rolling fast: { on, hours, min, aim, notifyOpen, notifyClose } (src/fasting.js)
-  fastMarks: [], // times you ate without logging it
+  fast: null, // fasting: { on, hours, min, down, ask, notifyOpen, notifyClose } (src/fasting.js)
+  fastDays: {}, // { date: { open, close, start } }: windows opened, closed or put right by hand
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',

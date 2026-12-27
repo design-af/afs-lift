@@ -30,7 +30,7 @@ Obtainium tracks this repo's releases and installs updates.
 - **Strength score**: AFS Lift's own bodyweight-relative model (level, maxes, balance).
 - **Health Connect**: body weight both ways (@capgo/capacitor-health); finished workouts written as strength-training sessions (`WorkoutHealthPlugin.kt`).
 - **Generate a program** with Claude using your own API key (Settings), reviewed before saving.
-- **Fasting**: a rolling timer that counts from the last food logged, with the eating windows ahead, when to stop eating for the start time you pick, and planned food that falls outside them (`src/fasting.js`).
+- **Fasting** (on or off): the day's first food opens the eating window; closing the day, or the window running out, starts the fast. Timer, times you can correct, the week ahead with planned food, and an optional question before logging food in a fast (`src/fasting.js`).
 
 ## Importing programs
 

@@ -1968,7 +1968,8 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fday.axis { min-height: 16px; }
 .fday.axis i { position: relative; height: 14px; font-style: normal; }
 .fday.axis em { position: absolute; transform: translateX(-50%); font: 500 11px/14px var(--body); color: var(--mute); white-space: nowrap; }
-.faim { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; margin-top: 8px; }
-.faim label { font-weight: 600; }
-.faim input { width: auto; background: var(--bg3); }
-.faim p { margin: 0; }
+.fedit { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.fedit label { color: var(--mute); }
+.fedit input { width: auto; background: var(--bg3); }
+.card.fswitch { padding: 4px 14px; font-weight: 700; }
+#fastlive .flab strong { color: var(--fg); }

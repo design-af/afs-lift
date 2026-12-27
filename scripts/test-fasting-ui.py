@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless checks for the rolling fast (npm run test:fasting). Sample data only. SHOTS=<folder> saves screenshots."""
+"""Headless checks for fasting (npm run test:fasting). Sample data only. SHOTS=<folder> saves screenshots."""
 import asyncio, datetime, os, signal, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -14,7 +14,7 @@ def check(name, ok, detail=''):
     results.append(bool(ok))
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail != '' and not ok else ''))
 
-# a week of eating noon to about 8 PM, one day with nothing logged, and two foods planned: one before tomorrow's window
+# a week of eating about 12:10 to 7:48 PM, one day with nothing logged, and two foods planned: one of them before tomorrow's window
 SEED = """async () => {
   const iso = (o) => { const d = new Date(); d.setDate(d.getDate() + o); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
   const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
@@ -47,36 +47,42 @@ async def steps(b, w, h):
     await at(10); await pg.evaluate(SEED); await pg.reload(); await pg.wait_for_selector('#nav button'); await at(10)
     await pg.click('[data-tab=food]'); await T()
     check('off until you start it', await pg.locator('.faststrip').count() == 0)
-    await pg.click('[data-act=foodmenu]'); await T(); await shot('00-menu'); await pg.click('.modal [data-m=fasting]'); await T(); await shot('01-start')
-    await pg.click('[data-act=faststart]'); await T()
-    live = await txt('#fastlive'); check('it counts from the last food, 7:48 PM yesterday', '14:12' in live and '11:48' in live, live)
-    await T(1300); check('the seconds run', await txt('#fastlive') != live)
-    check('past fasts are averaged', 'averaged' in await txt('#layer .sheet') and 'Not logged' in await txt('#layer .sheet'), (await txt('#layer .sheet'))[-700:])
-    await shot('02-page')
-    check('food planned in a fast is pointed out', '1 planned food falls in a fast' in await txt('#layer .sheet')); await pg.locator('.faim').scroll_into_view_if_needed(); await shot('03-planner')
-    await pg.fill('#fast-aim', '10:00'); await pg.press('#fast-aim', 'Tab'); await T(400); check('picking a start says when to stop', '6:00' in await txt('.faim') and 'Back to rolling' in await txt('.faim'), await txt('.faim'))
-    await pg.fill('#fast-aim', '03:00'); await pg.press('#fast-aim', 'Tab'); await T(400); check('one too soon is refused', 'earliest' in await txt('#toast') and '6:00' in await txt('.faim'), await txt('#toast'))
-    await pg.click('[data-act=fastaimoff]'); await T(400); check('and can be cleared', '7:48' in await txt('.faim'), await txt('.faim'))
-    await pg.click('[data-act=fastfit]'); await T(400); check('and moved into the window', 'planned food falls' not in await txt('#layer .sheet'))
-    await pg.click('#toast .tact'); await T(400); check('with undo', 'planned food falls' in await txt('#layer .sheet'))
-    await pg.click('[data-act=fastset][data-k=hours][data-v="14"]'); await T(400); check('14:10 is already long enough', 'window is open' in await txt('#fastlive'), await txt('#fastlive')); await pg.click('[data-act=fastset][data-k=hours][data-v="16"]'); await T(400)
-    await pg.evaluate("() => document.querySelector('#layer .sheet .scroll').scrollTo(0, 9999)"); await shot('04-setup')
-    await pg.click('#layer [data-act=back]'); await T()
-    s = await txt('.faststrip'); check('the Macros tab shows it', '14h 12m fasted' in s and 'opens 11:48' in s, s); await shot('05-strip')
-    await at(10, 30); await T(1300); check('it moves on by itself', '14h 42m' in await txt('.faststrip'), await txt('.faststrip'))
-    # eating ends it, black coffee doesn't
+    sheet = lambda: txt('#layer .sheet')
+    strip = lambda: txt('.faststrip')
+    back = lambda: pg.click('#layer [data-act=back]')
+    await pg.click('[data-act=foodmenu]'); await T(); await pg.click('.modal [data-m=fasting]'); await T(); await shot('01-off')
+    await pg.check('[data-chg=fastopt][data-k=on]'); await T()
+    # yesterday opened at 12:10 PM, so its window ran out at 8:10 PM
+    live = await txt('#fastlive'); check('on: the fast runs from when the window ran out', 'Fasting' in live and '2:09' in live.replace('\n', '') and '12:10' in live, live)
+    await T(2200); check('the seconds run', await txt('#fastlive') != live)
+    s = await sheet(); check('past fasts are averaged', 'averaged' in s and 'Not logged' in s, s[-700:]); await shot('02-fast')
+    check('food planned in a fast is pointed out', '1 planned food falls in a fast' in s)
+    await pg.click('[data-act=fastfit]'); await T(400); check('and moved into the window', 'planned food falls' not in await sheet()); await pg.click('#toast .tact'); await T(400); check('with undo', 'planned food falls' in await sheet())
+    await pg.click('[data-act=fastset][data-k=down][data-v="0"]'); await T(400); check('the timer can count up', '13:50' in (await txt('#fastlive')).replace('\n', ''), await txt('#fastlive')); await shot('03-setup'); await pg.click('[data-act=fastset][data-k=down][data-v="1"]'); await T(300)
+    await pg.fill('#fstart', '20:00'); await pg.press('#fstart', 'Tab'); await T(400); check('the start can be corrected', 'up 12:00' in await txt('#fastlive'), await txt('#fastlive'))
+    await pg.fill('#fstart', '11:00'); await pg.press('#fstart', 'Tab'); await T(400); check('but not to before eating', 'opened' in await txt('#toast') and 'up 12:00' in await txt('#fastlive'), await txt('#toast'))
+    await pg.fill('#fstart', '19:00'); await pg.press('#fstart', 'Tab'); await T(400); check('nor to before the last food', 'logged food at 7:48' in await txt('#toast') and 'up 12:00' in await txt('#fastlive'), await txt('#toast'))
+    await back(); await T(); s = await strip(); check('the Macros tab says you are fasting', 'Fasting' in s and 'left, to 12:00' in s, s); check('with nothing to close', await pg.locator('.faststrip .go').count() == 0); await shot('04-strip')
+    # logging in a fast asks first
+    await pg.click('.ffoot [data-act=foodadd]:not([data-plan])'); await T(400); check('logging in a fast asks first', 'into your fast' in await txt('.modal')); await shot('05-ask'); await pg.click('.modal [data-m=no]'); await T(); check('and can be left', await pg.locator('#food-q').count() == 0)
     async def quick(k):
-        await pg.click('.ffoot [data-act=foodadd]:not([data-plan])'); await T(400); await pg.click('[data-t=quick]'); await T(); await pg.fill('#fq-kcal', str(k)); await pg.click('[data-act=foodquick]'); await T(); await pg.click('.ffoot [data-act=foodplate]'); await T(); await pg.click('.ffoot [data-act=foodlogplate]'); await T(400)
-    await quick(5); check('a black coffee leaves it running', '14h 42m' in await txt('.faststrip'), await txt('.faststrip'))
-    await quick(600); s = await txt('.faststrip'); check('a meal opens the window', 'Eating window' in s and 'closes 6:30' in s, s); await shot('06-open')
-    await pg.click('[data-act=fasting]'); await T(); await shot('07-open-page')
-    await at(13); await pg.click('[data-act=fastmark]'); await T(); await pg.fill('#fmk', '12:30'); await pg.click('.modal [data-m=ok]'); await T(400)
-    s = await txt('#layer .sheet'); check('food you did not log can be added', 'not logged' in s and '4:30' in s, s[:300]); await pg.click('[data-act=fastunmark]'); await T(400); check('and taken back', ', not logged' not in await txt('#layer .sheet'))
-    await pg.click('#layer [data-act=back]'); await T()
-    await pg.click('[data-act=foodday][data-d="1"]'); await T(); s = await txt('.faststrip'); check('tomorrow shows its window', '10:30' in s and '6:30' in s, s); check('and which plan is outside it', 'before your window' in await txt('.scroll.food')); await shot('08-tomorrow')
+        await pg.click('.ffoot [data-act=foodadd]:not([data-plan])'); await T(400)
+        if await pg.locator('.modal').count(): await pg.click('.modal [data-m=ok]'); await T(400)
+        await pg.click('[data-t=quick]'); await T(); await pg.fill('#fq-kcal', str(k)); await pg.click('[data-act=foodquick]'); await T(); await pg.click('.ffoot [data-act=foodplate]'); await T(); await pg.click('.ffoot [data-act=foodlogplate]'); await T(400)
+    await quick(5); check('a black coffee leaves it running', 'Fasting' in await strip(), await strip())
+    await quick(600); s = await strip(); check('the first food opens 8 hours', 'Eating' in s and 'left, to 6:0' in s and 'Close the day' in s, s); await shot('06-eating')
+    await pg.click('.ffoot [data-act=foodadd]:not([data-plan])'); await T(400); check('no question while eating', await pg.locator('.modal').count() == 0); await back(); await T()
+    await pg.click('[data-act=fasting]'); await T(); await shot('07-eating-page'); await pg.fill('#fopen', '09:00'); await pg.press('#fopen', 'Tab'); await T(400); check('the first bite can be corrected', '5:00' in await txt('#fastlive'), await txt('#fastlive')); await back(); await T()
+    await at(13); await T(1300); s = await strip(); check('it moves on by itself', '3h 59m left' in s or '4h left' in s, s)
+    await pg.click('.faststrip .go'); await T(400); s = await strip(); check('closing the day starts the fast', 'Fasting' in s and 'left, to 5:0' in s and await pg.locator('.faststrip .go').count() == 0, s); check('and completes the day', 'Full day' in await txt('.npday')); await shot('08-closed')
+    await pg.click('[data-act=fasting]'); await T(); await pg.click('[data-act=npday]:has-text("Open the day again")'); await T(400); check('it can be opened again', 'Eating' in await txt('#fastlive'), await txt('#fastlive')); await back(); await T()
+    check('the button under the log closes it too', 'Close the day' in await txt('.npday')); await at(17, 1); await T(2500); s = await strip(); check('the window running out starts the fast too', 'Fasting' in s and 'to 9:00' in s, s)
+    await pg.click('[data-act=foodday][data-d="1"]'); await T(); s = await strip(); check('tomorrow opens with its first planned food in reach', '3:00' in s and '11:00' in s, s); check('and which plan is outside it', 'before your window' in await txt('.scroll.food')); await shot('09-tomorrow')
     for _ in range(2): await pg.click('[data-act=foodday][data-d="-1"]'); await T()
-    s = await txt('.faststrip'); check('yesterday shows what happened', 'Ate 12:10' in s and 'fasted' in s, s); await shot('09-yesterday')
-    await pg.click('[data-act=fasting]'); await T(); await pg.click('[data-act=fastoff]'); await T(); check('it can be turned off', await pg.locator('[data-act=faststart]').count() == 1); await pg.click('#toast .tact'); await T(300); check('and back on', await pg.locator('#fastlive').count() == 1)
+    s = await strip(); check('yesterday shows what happened', 'Ate 12:10' in s and 'fasted' in s, s); await shot('10-yesterday')
+    # off everywhere, from Settings
+    await pg.click('[data-tab=more]'); await T(); await pg.click('button.listbtn:has-text("Settings")'); await T(300); await pg.evaluate("() => document.querySelectorAll('#layer details').forEach((d) => d.open = true)")
+    await pg.uncheck('[data-chg=fastopt][data-k=on]'); await T(400); await pg.locator('#layer.open [data-act=back]').first.click(); await T(); await pg.click('[data-tab=food]'); await T(); check('it can be switched off in Settings', await pg.locator('.faststrip').count() == 0)
     check(f'{w}x{h}: no page errors', not errs, '; '.join(errs)); await ctx.close()
 
 async def flow(b, w, h):

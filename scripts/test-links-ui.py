@@ -125,10 +125,10 @@ async def midnight(b, errs):
     check('a workout that runs past midnight stays on its day', 'yesterday' in (await pg.inner_text('.wbar')).lower(), await pg.inner_text('.top'))
 
 async def phone(b, errs):
-    fast = {'on': True, 'hours': 16, 'min': 25, 'aim': 0, 'notifyOpen': True, 'notifyClose': True}
+    fast = {'on': True, 'hours': 16, 'min': 25, 'notifyOpen': True, 'notifyClose': True}
     pg = await page(b, errs, {'foodlog': [FOOD('a', day(-1), 1200), FOOD('b', D, 780, plan=True)], 'supps': [WHEY, {**PRE, 'some': True}]}, {'fast': fast, 'widgetItems': ['streak', 'body']}, phone=True); T = pg.wait_for_timeout
     st = lambda: pg.evaluate('() => window.phone')
-    await pg.clock.run_for(2500); await T(200); p = await st(); opens = await pg.evaluate(f"() => +new Date('{D}T12:00:00')")
+    await pg.clock.run_for(2500); await T(200); p = await st(); opens = await pg.evaluate(f"() => +new Date('{D}T20:00:00')")
     check('the phone gets both widgets and the fasting reminder', p['widget'] and p['widget']['bar'] and p['widget']['food'] and p['notes'].get('4401', {}).get('at') == opens, p['notes'])
     check('a planned food is not in the widget yet', p['widget']['food'][D]['now']['n']['kcal'] == 0)
     check('only the daily supplement is due on the widget', p['widget']['food'][D]['s']['due'] == 1, p['widget']['food'][D]['s'])
@@ -136,7 +136,7 @@ async def phone(b, errs):
     await pg.click('#nav [data-tab=home]'); await T(100)
     await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: true, min: 595 }} }}); phone.on.supps(); }}"); await T(300); await pg.clock.run_for(2500); await T(200); p = await st()
     check('a supplement tap is logged, cleared and back on the widget', p['taps'] == '{}' and p['widget']['food'][D]['now'] == {'n': {'kcal': 120, 'p': 24, 'c': 3, 'f': 2, 'fi': 0}, 'k': 1}, p['widget']['food'][D]['now'])
-    check('a shake ends the fast, so the reminder moves', p['notes']['4401']['at'] == await pg.evaluate(f"() => +new Date('{day(1)}T01:55:00')"), p['notes'])
+    check('a shake opens the window, so the reminder moves', p['notes']['4401']['at'] == await pg.evaluate(f"() => +new Date('{day(1)}T09:55:00')"), p['notes'])
     # one taken now and then: logged by hand only, and then it counts everywhere
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fsupps .more'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
     check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5 and w['off']['n']['kcal'] == 10, w)
@@ -169,7 +169,7 @@ async def keeping(b, errs):
             'notes': [{'id': f'w|{day(-2)}', 'start': 1, 'end': 3600001}], 'photos': [{'id': 'ph', 'date': D, 'data': 'x'}], 'foods': [{'id': 'my:x', 'kind': 'custom', 'name': 'Bowl', 'base': 1, 'n': {'kcal': 9}, 'sv': []}], 'foodlog': [FOOD('a', D, 500)],
             'supps': [WHEY], 'supplog': [{'id': f'{D}|whey', 'date': D, 'min': 500, 'supp': 'whey', 'name': 'Whey', 'dose': '', 'n': WHEY['n']}], 'foodprogs': [{'id': 'fp', 'name': 'Cut', 'start': day(-5), 'phases': [{'rate': -0.5, 'weeks': 8}], 'burn': 2500, 'kg': 80, 'protein': 2, 'fat': 0.3, 'checkins': []}],
             'foodsched': [{'id': 'sc', 'items': [], 'min': 500, 'days': [], 'from': D, 'made': {}}], 'scans': [{'id': 'sn', 'date': '2026-12-02', 'kg': 80, 'fat': 16, 'pct': 20, 'bone': None, 'visc': None, 'src': ''}]}
-    extra = {'accent': 'violet', 'fast': {'on': True, 'hours': 18, 'min': 25, 'aim': 0}, 'fastMarks': [1], 'foodDays': {D: 'full'}, 'foodNames': {'my:x': {'s': 'B', 'food': data['foods'][0]}}, 'usdaKey': 'k1', 'restDays': {day(1): 1}, 'backupKeep': 7}
+    extra = {'accent': 'violet', 'fast': {'on': True, 'hours': 18, 'min': 25, 'down': True, 'ask': True, 'notifyOpen': False, 'notifyClose': False}, 'fastDays': {D: {'close': 1}}, 'foodDays': {D: 'full'}, 'foodNames': {'my:x': {'s': 'B', 'food': data['foods'][0]}}, 'usdaKey': 'k1', 'restDays': {day(1): 1}, 'backupKeep': 7}
     pg = await page(b, errs, data, extra); T = pg.wait_for_timeout
     async def openbk(): await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=transfer]').click()"); await T(300); await pg.evaluate("() => { document.querySelector('#layer details.acc').open = true; }"); await T(100)
     await openbk(); await pg.click('[data-act=bknow]'); await T(400); before = await pg.evaluate(DUMP); empty = [k for k, v in before.items() if not v]

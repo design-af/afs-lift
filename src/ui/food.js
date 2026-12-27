@@ -13,7 +13,7 @@ import { suppChips } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
-import { fastStrip, openMin, outside } from './fasting.js';
+import { askFast, fastStrip, mayLog, openMin, outside } from './fasting.js';
 import { $, confirmBox, dateLabel, esc, icon, modal, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
 
 // targets as the form keeps them
@@ -158,7 +158,7 @@ A.foodmenu = async () => {
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
     ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
     ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
-    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', 'Timer and eating windows')}</div>`);
+    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', S.settings.fast?.on ? 'On' : 'Off')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
@@ -233,6 +233,7 @@ const listOf = (st) => (st.into ? st.into.draft.items : plate);
 const nextTime = (date) => { const l = F.allOn(date).at(-1)?.min; return date === today() ? Math.min(1380, (Math.floor(F.nowMin() / 60) + 1) * 60) : l != null ? Math.min(1380, l + 240) : openMin(date) ?? 480; };
 A.foodadd = (d) => {
   const plan = !!d.plan || st0.date > today();
+  if (!plan && !d.asked && st0.date === today() && !mayLog()) return askFast().then((go) => { if (go) A.foodadd({ ...d, asked: 1 }); });
   usePlate(plan ? 'plan' : 'log');
   const min = d.min != null ? Number(d.min) : plan ? nextTime(st0.date) : F.nowMin();
   push({ type: 'foodadd', plan, repeat: null, tab: d.tab || 'search', q: '', date: st0.date, min, lib: 'fav', quick: {}, text: '' });
