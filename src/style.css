@@ -1845,8 +1845,11 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fhour .fh { min-width: 0; font-size: 19px; white-space: nowrap; }
 .fcols, .fhour > header .fcols { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); overflow: visible; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
 .fcols > *, .fhour > header .fcols > * { font-size: inherit; font-weight: 500; color: inherit; overflow: visible; }
+/* number right aligned, unit left aligned, so both line up down the page */
+.fcols > *, .fhour > header .fcols > * { display: grid; grid-template-columns: 27px auto; justify-content: start; justify-items: end; align-items: baseline; column-gap: 3px; }
+.fcols > b, .fhour > header .fcols > b { grid-template-columns: 38px auto; }
 .fcols > b { font-weight: 700; }
-.fcols i { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--mute); margin-left: 2px; }
+.fcols i { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--mute); justify-self: start; }
 .fhour > header .fcols { font-size: 15px; }
 .fhour > header .fcols > * { font-weight: 700; }
 .fhour > header .fcols.plan { color: var(--mute); }
