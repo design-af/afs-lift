@@ -155,36 +155,44 @@ class MacroWidget : AppWidgetProvider() {
         // see-through, so white text reads on any accent colour
         private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
 
-        /** Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a check. */
+        /**
+         * Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a
+         * check. Done and the check are black, outlined in the see-through white of what's still to go.
+         */
         private fun ring(ctx: Context, closed: JSONObject): Bitmap {
             val u = ctx.resources.displayMetrics.density
-            val bmp = Bitmap.createBitmap((108 * u).roundToInt(), (108 * u).roundToInt(), Bitmap.Config.ARGB_8888)
+            val bmp = Bitmap.createBitmap((112 * u).roundToInt(), (112 * u).roundToInt(), Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp)
             cv.scale(u, u)
+            cv.translate(2f, 2f)
+            val white = Color.argb(72, 255, 255, 255)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
-            p.strokeWidth = 8f
-            p.color = Color.BLACK
             val from = closed.optLong("from")
             val r = 49f
-            if (from <= 0) cv.drawCircle(54f, 54f, r, p)
-            else {
-                val part = ((System.currentTimeMillis() - from).toFloat() / (closed.optLong("to") - from)).coerceIn(0f, 1f)
-                val pad = Math.toDegrees(((8f + 5f) / 2 / r).toDouble()).toFloat() // half a gap: the round ends and 5 dp clear
-                val room = 360 - 4 * pad
-                val box = RectF(54 - r, 54 - r, 54 + r, 54 + r)
-                cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
-                p.color = Color.argb(72, 255, 255, 255)
-                cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
-                p.color = Color.BLACK
-            }
+            val box = RectF(54 - r, 54 - r, 54 + r, 54 + r)
+            val part = if (from <= 0) 1f else ((System.currentTimeMillis() - from).toFloat() / (closed.optLong("to") - from)).coerceIn(0f, 1f)
+            val pad = Math.toDegrees(((8f + 5f) / 2 / r).toDouble()).toFloat() // half a gap: the round ends and 5 dp clear
+            val room = 360 - 4 * pad
             val check = Path()
             check.moveTo(36f, 56f)
             check.lineTo(48.5f, 68.5f)
             check.lineTo(73f, 41.5f)
-            cv.drawPath(check, p)
+            fun black(width: Float, color: Int) {
+                p.strokeWidth = width
+                p.color = color
+                if (from <= 0) cv.drawCircle(54f, 54f, r, p) else cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
+                cv.drawPath(check, p)
+            }
+            if (from > 0) {
+                p.strokeWidth = 8f
+                p.color = white
+                cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
+            }
+            black(11f, white)
+            black(8f, Color.BLACK)
             return bmp
         }
 

@@ -1915,7 +1915,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wgrid .wfast b { position: relative; font-size: 12px; line-height: 1; }
 .wmac { position: relative; } .wmac > * { transition: opacity .6s; } .wmac.closed > :not(.wover) { opacity: .14; }
 .whome .wover { position: absolute; inset: 0; padding: 0; background: none; display: grid; place-items: center; }
-.wring { width: 108px; height: 108px; fill: none; stroke: #000; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; } .wring .to { stroke: rgba(255,255,255,.28); }
+.wring { width: 112px; height: 112px; fill: none; stroke: #000; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; } .wring .to, .wring .edge { stroke: rgba(255,255,255,.28); } .wring .edge { stroke-width: 11; }
 .whome .wbtns button { flex: 1; min-width: 0; padding: 0; border-radius: 16px; background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center; }
 .whome .wbtns button.log { background: var(--accent); color: var(--accent-fg); } .whome .wbtns button.took { background: #2fbf71; }
 .wbtns svg { width: 20px; height: 20px; flex: none; } .wbtns small { font-size: 10px; font-weight: 700; }

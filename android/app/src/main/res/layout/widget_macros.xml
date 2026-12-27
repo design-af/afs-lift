@@ -244,8 +244,8 @@
     <!-- the fast as a ring around a check; MacroWidget draws it -->
     <ImageView
         android:id="@+id/mac_ring"
-        android:layout_width="108dp"
-        android:layout_height="108dp"
+        android:layout_width="112dp"
+        android:layout_height="112dp"
         android:layout_gravity="center"
         android:contentDescription="Day closed"
         android:visibility="gone" />

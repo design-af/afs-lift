@@ -28,12 +28,12 @@ export function fastCell(fast, now = Date.now()) {
   return `<span class="wfast ${s?.k || ''}" role="img" aria-label="${label} ${s ? time : ''}"><i style="width:${part * 100}%"></i><b>${time}</b></span>`;
 }
 // Over a closed day: what's done of the fast and what's to go, as two arcs with round ends and a gap between them,
-// clockwise from the top, around a check.
+// clockwise from the top, around a check. The black ones are outlined in the see-through white of what's to go.
 export function ring(closed, now = Date.now()) {
   const r = 49, w = 8, pad = (w + 5) / 2 / r, room = 2 * Math.PI - 4 * pad, part = closed.from ? Math.min(1, Math.max(0, (now - closed.from) / (closed.to - closed.from))) : 1;
   const at = (a) => `${(54 + r * Math.sin(a)).toFixed(2)} ${(54 - r * Math.cos(a)).toFixed(2)}`;
   const arc = (from, len, c) => `<path class="${c}" d="M${at(from)}A${r} ${r} 0 ${len > Math.PI ? 1 : 0} 1 ${at(from + Math.max(len, .002))}"/>`;
-  return `<svg class="wring" viewBox="0 0 108 108" role="img" aria-label="Day closed">${closed.from ? arc(3 * pad + room * part, room * (1 - part), 'to') + arc(pad, room * part, 'done') : `<circle cx="54" cy="54" r="${r}"/>`}<path d="M36 56l12.5 12.5L73 41.5"/></svg>`;
+  return `<svg class="wring" viewBox="-2 -2 112 112" role="img" aria-label="Day closed">${closed.from ? arc(3 * pad + room * part, room * (1 - part), 'to') : ''}${['edge', 'done'].map((c) => (closed.from ? arc(pad, room * part, c) : `<circle class="${c}" cx="54" cy="54" r="${r}"/>`) + `<path class="${c}" d="M36 56l12.5 12.5L73 41.5"/>`).join('')}</svg>`;
 }
 export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed = closedNow()) {
   const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;

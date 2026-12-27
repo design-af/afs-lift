@@ -83,7 +83,7 @@ async def steps(b, w, h, errs):
     await go('food'); await T(); await pg.click('.npday [data-v=full]'); await T(); c = (await data())['closed']
     check('closing the day reaches the widget, whole until midnight without a fast', c and c['from'] == 0 and 0 < c['to'] - await pg.evaluate('() => Date.now()') <= 25 * 36e5, c)
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await T(600)
-    await T(300); check('everything fades under the ring', await pg.locator('.wmac.closed .wring circle').count() == 1 and max(await pg.evaluate("() => ['.wmain', '.wbtns'].map((s) => +getComputedStyle(document.querySelector(s)).opacity)")) < .2); await shot('w3-done')
+    await T(300); check('everything fades under the ring', await pg.locator('.wmac.closed .wring circle.done').count() == 1 and max(await pg.evaluate("() => ['.wmain', '.wbtns'].map((s) => +getComputedStyle(document.querySelector(s)).opacity)")) < .2); await shot('w3-done')
     await pg.click('.wbtns .log', force=True); await T(); check('and a tap on it only opens the Macros tab', await pg.locator('#food-q').count() == 0 and await pg.locator('[data-tab=food].on').count() == 1)
     await go('food'); await T(); await pg.click('.npday [data-v=part], .npday [data-v=""]'); await T()
     if await pg.locator('.npday [data-v=part]').count(): await pg.click('.npday [data-v=part]'); await T()
