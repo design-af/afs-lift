@@ -108,8 +108,10 @@ export function fill(rem, list, { limit = 3 } = {}) {
     let v = kinds * 0.35 + units * 0.08;
     if (has('kcal')) v += n.kcal > rem.kcal ? (n.kcal - rem.kcal) / 40 : (rem.kcal - n.kcal) / 100; else v += n.kcal / 250;
     if (has('p')) v += n.p < rem.p ? ((rem.p - n.p) / 10) * 1.5 : (n.p - rem.p) / 60;
-    if (has('c')) v += n.c > rem.c ? (n.c - rem.c) / 30 : (rem.c - n.c) / 80;
-    if (has('f')) v += n.f > rem.f ? (n.f - rem.f) / 10 : (rem.f - n.f) / 40;
+    // carbs and fat trade with each other up to their soft limits; the calories above already hold the total
+    const top = rem.max || rem;
+    if (has('c')) v += n.c > top.c ? (n.c - top.c) / 30 : Math.max(0, rem.c - n.c) / 80;
+    if (has('f')) v += n.f > top.f ? (n.f - top.f) / 10 : Math.max(0, rem.f - n.f) / 40;
     return v;
   };
   const best = new Map(); // which foods → the best amounts of them
@@ -139,7 +141,9 @@ export function remaining(date, plate = []) {
   const t = F.targetOn(date);
   if (!t) return null;
   const n = F.dayTotal(date), q = F.sum([...F.planOn(date), ...plate]);
-  return Object.fromEntries(['kcal', 'p', 'c', 'f'].filter((k) => t[k] > 0).map((k) => [k, Math.max(0, t[k] - n[k] - q[k])]));
+  for (const k of F.NUTS) n[k] += q[k];
+  const l = F.leftOf(t, n), up = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.max(0, v)]));
+  return { ...up(Object.fromEntries(['kcal', 'p', 'c', 'f'].filter((k) => t[k] > 0).map((k) => [k, l[k]]))), ...(l.max ? { max: up(l.max) } : {}) };
 }
 export function available(date, plate = []) {
   const eaten = [...F.allOn(date), ...plate];

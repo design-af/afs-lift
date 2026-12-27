@@ -53,11 +53,13 @@ function need(k, label, v, t, { spare = 0, plan = 0, floor = false, ahead = fals
 const ends = (d, u) => `${r0(Math.abs(d))} ${u} ${d >= 0 ? 'left' : 'over'}`;
 function summary(date) {
   const n = F.dayTotal(date), t = F.targetOn(date), now = date >= today(), b = L.buffer(date), pl = F.sum(F.planOn(date));
-  const ahead = date > today(), one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : t?.[k], { plan: pl[k], ahead, ...o });
+  const ahead = date > today(), seen = Object.fromEntries(F.NUTS.map((k) => [k, n[k] + (ahead ? pl[k] : 0)])), pool = F.poolOf(t, seen), m = F.moved(t, seen);
+  const one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : m?.[k], { plan: pl[k], ahead, ...o });
   return `<button class="card fsum" data-act="nutrients" aria-label="All nutrients">
     <span class="fsumh"><b>${!t ? (now ? 'So far' : 'Eaten') : ahead ? 'Left to plan' : now ? 'Left today' : 'Under target'}</b>${b ? `<span class="fbuf"><b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}</span>` : '<span>All nutrients</span>'}</span>
     <span class="fms">${one('kcal', 'Calories', { spare: b?.kcal })}${one('p', 'Protein', { floor: true })}${one('c', 'Carbs')}${one('f', 'Fat')}${one('fi', 'Fiber', { floor: true })}</span>
     ${pl.kcal && t && !ahead ? `<span class="fplanend">With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b></span>` : ''}
+    ${pool?.over ? `<span class="fplanend">${pool.over === 'f' ? `Fat is past its soft limit of ${r0(pool.fat[1])} g. The extra comes out of carbs.` : `Carbs are past their soft limit of ${r0(pool.carbs[1])} g, which leaves little room for fat.`}</span>` : ''}
   </button>`;
 }
 // the seven days up to the one on screen's week; days with nothing logged say so instead of showing 0
@@ -153,13 +155,14 @@ A.foodmenu = async () => {
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
     ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
     ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
-    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}</div>`);
+    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('mf', 'Import from MacroFactor')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
   if (v === 'all') { F.allOn(date).forEach((e) => st0.sel.add(e.id)); return render(); }
   if (v === 'train') { await S.saveSettings({ foodTrain: { ...(S.settings.foodTrain || {}), [date]: tg.train ? 0 : 1 } }); return render(); }
   if (v === 'hours') { await S.saveSettings({ foodAllHours: !S.settings.foodAllHours }); return render(); }
+  if (v === 'mf') return A.mfimport();
   A.foodtargets();
 };
 document.addEventListener('change', (ev) => { if (ev.target.id === 'fday' && ev.target.value) { modal.close?.(); goto(ev.target.value); } });
@@ -190,15 +193,19 @@ A.fmgo = async () => {
 };
 
 // ---- targets
+function targetNote(t) {
+  if (!(t.c && t.f && t.p)) return 'Leave out anything you don\'t track.';
+  const x = F.poolOf(t), sum = `Those macros add up to ${r0(F.kcalOf(t))} kcal.`;
+  return x ? `${sum} Carbs and fat share ${r0(x.all)} of them, so more of one leaves less of the other. Soft limits: fat ${r0(x.fat[0])} to ${r0(x.fat[1])} g, carbs ${r0(x.carbs[0])} to ${r0(x.carbs[1])} g. Protein past its target comes out of the same calories.` : sum;
+}
 export function sheetFoodTargets(st) {
   const t = st.t;
   const f = (k, l, u) => `<div><label class="lab" for="ft-${k}">${l}</label><input id="ft-${k}" data-fin="target" data-f="${k}" inputmode="decimal" value="${t[k] || ''}" placeholder="${u}"></div>`;
-  const m = F.kcalOf(t);
   return `${sheetHead('Targets')}<div class="scroll form">
     ${N.active() ? '<p class="muted small">Your nutrition program set these. Change them here and they hold until its next check-in.</p>' : '<button class="wide" data-act="npnew">Start a program instead</button>'}
     <div class="row2">${f('kcal', 'Calories', 'kcal')}${f('p', 'Protein', 'g')}</div>
     <div class="row2">${f('c', 'Carbs (optional)', 'g')}${f('f', 'Fat (optional)', 'g')}</div>
-    <p class="muted small" id="ft-out">${t.c && t.f && t.p ? `Those macros add up to ${r0(m)} kcal.` : 'Leave out anything you don\'t track.'}</p>
+    <p class="muted small" id="ft-out">${targetNote(t)}</p>
     <label class="lab" for="ft-from">Starting</label><input type="date" id="ft-from" data-chg="ftfrom" value="${st.from}">
     <p class="muted small">Days before this keep the target they had.</p>
     <label class="check"><input type="checkbox" data-chg="ftbuffer" ${S.settings.foodBuffer !== false ? 'checked' : ''}> Show exercise as a buffer</label>
@@ -327,7 +334,8 @@ function libraryTab(st) {
   const none = { fav: 'No favourites yet. Open a food and tap the star.', custom: 'Foods you create show up here.', recipe: 'Save meals you make often as recipes, then log them by the serving.' };
   return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip ${st.lib === k ? 'on' : ''}" data-act="foodlib" data-v="${k}">${l}</button>`).join('')}</div>
     ${list.map((f) => found(st, f)).join('') || `<p class="muted center fhint">${none[st.lib]}</p>`}
-    <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>`;
+    <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>
+    ${st.into || st.staple || st.supp ? '' : '<button class="wide" data-act="mfimport">Import from MacroFactor</button>'}`;
 }
 function scanTab(st) {
   const key = !!S.settings.apiKey, pics = !(st.supp || st.staple), off = st.reading || !key ? 'disabled' : '';
@@ -535,7 +543,7 @@ export function sheetFoodItem(st) {
   const f = st.food, us = F.unitsOf(f);
   if (!us.some((x) => x.u === st.u)) st.u = us[0].u;
   const own = f.ref && S.get('foods', f.ref);
-  const src = f.est ? 'Estimated by Claude' : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
+  const src = f.est ? 'Estimated by Claude' : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
   const star = f.ref ? `<button class="icon ${F.isFav(f) ? 'fav' : ''}" data-act="foodfav" aria-pressed="${F.isFav(f)}" aria-label="Favourite">${icon('star')}</button>` : '';
   const tools = st.from?.supp ? '' : [
     st.mode === 'entry' && S.get('foodsched', S.get('foodlog', st.id)?.sched) ? '<button data-act="fistoprepeat">Stop repeating</button>' : '',
@@ -701,7 +709,7 @@ document.addEventListener('input', (ev) => {
   if (k === 'text') st.text = v;
   if (k === 'qty') { st.qty = v; const o = $('#fi-out'); if (o) o.innerHTML = itemOut(st); }
   if (k === 'quick') { st.quick[el.dataset.f] = el.dataset.f === 'name' ? v : dec(v) ? v : ''; const c = $('#fq-kcal'); if (c && el !== c) c.placeholder = r0(F.kcalOf(Object.fromEntries(['p', 'c', 'f', 'al'].map((x) => [x, dec(st.quick[x])])))); }
-  if (k === 'target') { st.t[el.dataset.f] = dec(v); const o = $('#ft-out'), t = st.t; if (o) o.textContent = t.c && t.f && t.p ? `Those macros add up to ${r0(F.kcalOf(t))} kcal.` : 'Leave out anything you don\'t track.'; }
+  if (k === 'target') { st.t[el.dataset.f] = dec(v); const o = $('#ft-out'), t = st.t; if (o) o.textContent = targetNote(t); }
   if (k === 'draft') st.draft[el.dataset.f] = v;
   if (k === 'recipe') { st.draft[el.dataset.f] = v; if (el.dataset.f === 'serves') { const t = F.sum(st.draft.items), s = dec(v) || 1; $('#rc-out').innerHTML = nutTable(Object.fromEntries(F.NUTS.map((x) => [x, t[x] / s]))); } }
 });

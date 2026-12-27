@@ -67,7 +67,8 @@ class MacroWidget : AppWidgetProvider() {
             bar(views, R.id.mac_kcal_bar, kcal, if (buffered) goal + spare else goal, if (left < 0 && !buffered) OVER else accent)
             for (c in CELLS) {
                 val v = eaten.optDouble(c.key, 0.0).roundToInt()
-                val t = target.optDouble(c.key, 0.0).roundToInt()
+                // carbs and fat share a pool, so ticking supplements can move what's left of them
+                val t = (now?.optJSONObject("t")?.optDouble(c.key) ?: Double.NaN).let { if (it.isNaN()) target.optDouble(c.key, 0.0) else it }.roundToInt()
                 val floor = c.key == "p" || c.key == "fi"
                 val over = t in 1 until v && !floor
                 views.setTextViewText(c.value, if (t <= 0) "$v g" else if (over) "+${v - t} g" else if (v >= t) "✓" else "${t - v} g")

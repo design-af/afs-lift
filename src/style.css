@@ -1807,6 +1807,8 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wrange { margin: 12px 0 8px; }
 .wodd { align-items: flex-start; }
 .wodd small { display: block; color: var(--mute); font-size: 13px; }
+.brow .mfname { color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+.mfname small { display: block; color: var(--mute); font-size: 13px; }
 
 /* the day at a glance: five equal macros, one slim line for the program */
 .food { gap: 8px; }

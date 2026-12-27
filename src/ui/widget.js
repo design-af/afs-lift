@@ -131,13 +131,13 @@ const slim = (n) => Object.fromEntries(KEYS.map((k) => [k, Math.round(n[k] || 0)
 // unticking takes back what the widget ticked, or everything when the ticks were made in the app
 const untick = (date) => { const l = F.suppsOn(date), w = l.filter((x) => x.widget); return w.length ? w : l; };
 export function macroDay(date) {
-  const t = F.targetOn(date), n = F.dayTotal(date), due = X.dueOn(date), k = due.filter((s) => X.taken(date, s.id)).length;
-  const moved = (list, by) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += by * (x.n?.[key] || 0); return slim(o); };
+  const n = F.dayTotal(date), set = F.targetOn(date), t = F.moved(set, n), due = X.dueOn(date), k = due.filter((s) => X.taken(date, s.id)).length;
+  const moved = (list, by) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += by * (x.n?.[key] || 0); const m = F.moved(set, o); return { n: slim(o), ...(m && m !== set ? { t: { c: m.c, f: m.f } } : {}) }; }; // carbs and fat move with the supplements too
   const off = untick(date);
   return {
     t: { ...(t ? { kcal: t.kcal || 0, p: t.p || 0, c: t.c || 0, f: t.f || 0 } : {}), fi: t ? F.fiberGoal(t.kcal) : 0, spare: L.buffer(date)?.kcal || 0 },
     s: { due: due.length },
-    now: { n: slim(n), k }, on: { n: moved(due.filter((s) => !X.taken(date, s.id)), 1), k: due.length }, off: { n: moved(off, -1), k: k - off.length },
+    now: { n: slim(n), k }, on: { ...moved(due.filter((s) => !X.taken(date, s.id)), 1), k: due.length }, off: { ...moved(off, -1), k: k - off.length },
   };
 }
 const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => [d, macroDay(d)]));

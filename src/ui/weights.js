@@ -45,8 +45,8 @@ export function sheetWeightImport(st) {
     ${pick(false)}</div>
     <div class="ffoot"><button class="primary" data-act="wbring" ${n ? '' : 'disabled'}>${n ? `Import ${count(n, 'entry').replace('entrys', 'entries')}` : 'Nothing new to import'}</button></div>`;
 }
-A.wodd = (d, el) => { const s = top().skip; if (el.checked) s.delete(d.d); else s.add(d.d); renderLayer(); };
-A.wfat = (d, el) => { top().fat = el.checked; renderLayer(); };
+A.wodd = (d) => { const s = top().skip; if (d.checked) s.delete(d.d); else s.add(d.d); renderLayer(); };
+A.wfat = (d) => { top().fat = d.checked; renderLayer(); };
 A.wbring = async () => {
   const st = top(), p = H.plan(st.data, st.skip), undo = await H.bringIn(p, st.fat);
   pop();

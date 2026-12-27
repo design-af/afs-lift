@@ -53,16 +53,20 @@ async def steps(b, w, h, errs):
     days = await pg.evaluate(SEED)
     await pg.reload(); await pg.wait_for_selector('#nav button'); await set_targets()
 
+    # 4 g over on fat comes out of carbs: 9 g fewer
+    t = await txt('.fms'); check('fat past its target takes from carbs', '127' in t and '+4' not in t, t); await shot('w0-pool')
+    await pg.click('[data-act=foodmenu]'); await T(); await pg.click('.modal [data-m=targets]'); await T(); t = await txt('#ft-out'); check('the targets page gives the soft limits', 'share 980' in t and 'fat 20 to 85 g' in t and '55 to 200 g' in t, t); await shot('w0-targets'); await pg.locator('#layer.open [data-act=back]').first.click(); await T()
+
     # what the phone gets
     f = (await data())['food']; d, nx = f[days[0]], f[days[1]]
     check('a week of days is handed over', len(f) == 7)
     check('today has targets and what was eaten', d['t']['kcal'] == 2000 and d['now'] == {'n': {'kcal': 800, 'p': 80, 'c': 64, 'f': 24, 'fi': 8}, 'k': 0} and d['t']['fi'] == 28, d)
-    check('ticking every supplement counts what is in them', d['on'] == {'n': {'kcal': 920, 'p': 104, 'c': 67, 'f': 26, 'fi': 8}, 'k': 3} and d['s']['due'] == 3, d['on'])
+    check('ticking every supplement counts what is in them', d['on'] == {'n': {'kcal': 920, 'p': 104, 'c': 67, 'f': 26, 'fi': 8}, 'k': 3, 't': {'c': 188, 'f': 26}} and d['s']['due'] == 3, d['on'])
     check('tomorrow starts empty with its own targets', nx['now']['n']['kcal'] == 0 and nx['now']['k'] == 0 and nx['t']['kcal'] == 2000, nx)
 
     # the previews in Settings, and the supplement button
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-settings')
-    m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24 g', '136 g', '+4 g', '20 g')), m)
+    m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24 g', '127 g', '✓', '20 g')), m)
     check('the old four-row widget is gone', await pg.locator('.widgetprev').count() == 0)
     over = await pg.evaluate("() => [...document.querySelectorAll('.whome, .wmac *, .whbar *')].filter((e) => e.getBoundingClientRect().right > innerWidth || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis' && e.clientWidth)).map((e) => e.className || e.tagName)")
     check(f'{w}x{h}: widgets fit', not over, over)

@@ -10,6 +10,7 @@ import * as B from '../src/scans.js';
 import * as X from '../src/supps.js';
 import * as N from '../src/foodprog.js';
 import * as D from '../src/fooddb.js';
+import * as M from '../src/macrofactor.js';
 
 await S.openStore();
 let n = 0;
@@ -168,6 +169,22 @@ await t('fits what\'s left: usual portion within calories, carbs and fat; protei
   assert.deepEqual(names({ kcal: 400, p: 50, c: 60, f: 10 }), ['chicken', 'rice']);
   assert.deepEqual(names({ kcal: 150, p: 0, c: 60, f: 10 }), ['rice']);
   assert.deepEqual(names({ kcal: 0, p: 20, c: 60, f: 10 }), []);
+});
+await t('carbs and fat share a pool; protein and calories keep their own targets', async () => {
+  const tg = { kcal: 1800, p: 175, c: 153, f: 54.3 }, at = (o) => { const n = { ...F.zero(), ...o }; n.kcal = o.kcal ?? F.kcalOf(n); return F.poolOf(tg, n); };
+  assert.deepEqual([at({}).fat, at({}).carbs], [[40, 75], [105, 185]]); near(at({}).left.c, 153, 0.01);
+  const more = at({ p: 60, c: 80, f: 64.3 }); assert.equal(more.left.f, 0); near(more.left.c, 73 - 22.5, 0.01); assert.equal(more.over, ''); // 10 g over on fat
+  near(at({ p: 60, c: 173, f: 20 }).left.f, 34.3 - 80 / 9, 0.01); // 20 g over on carbs
+  near(at({ p: 185, c: 153 }).left.f, 54.3 - 40 / 9, 0.01); near(at({ p: 100 }).left.c, 153, 0.01); // only protein past its target counts
+  assert.equal(at({ f: 80 }).over, 'f'); assert.equal(at({ c: 190 }).over, 'c');
+  const quick = at({ kcal: 500 }); near(4 * quick.left.c + 9 * quick.left.f, quick.all - 500, 0.1); // a quick add with calories alone
+  const none = at({ p: 175, c: 200, f: 60 }); assert.equal(none.left.c + none.left.f, 0);
+  assert.equal(F.poolOf({ kcal: 1800, p: 175 }), null); assert.deepEqual(F.moved({ kcal: 1800, p: 175 }, F.zero()), { kcal: 1800, p: 175 });
+  const big = F.poolOf({ kcal: 3000, p: 175, c: 350, f: 100 }); assert.deepEqual(big.fat, [65, 125]); // the limits follow the target
+  // an avocado past the fat target still fits while carbs can make room, until the soft limit
+  const avo = [{ ...food('avocado', 160, 2, 9, 15), ref: 'fit:a' }], n = { ...F.zero(), p: 100, c: 60, f: 50, kcal: 1090 };
+  assert.equal(F.fitting(avo, F.leftOf(tg, n), 700).length, 1); assert.equal(F.fitting(avo, F.leftOf(tg, { ...n, f: 70, kcal: 1270 }), 700).length, 0);
+  assert.equal(F.fitting(avo, F.leftOf(tg, { ...n, c: 160, kcal: 1490 }), 700).length, 0);
 });
 await t('a corrected food stands in for the original', async () => {
   const o = { ...food('Fix me bar', 400, 20, 40, 15), ref: 'fdc:77' };
@@ -328,6 +345,68 @@ await t('Cronometer weigh-ins: one a day, units, odd ones flagged, nothing overw
   assert.deepEqual(B.base('2026-03-20'), base); assert.equal(L.window('2026-03-20').weights.length, burn); // old history leaves today's numbers alone
   await undo(); assert.equal(S.data.records.length, n); assert.equal(S.get('measures', H.FAT.id), undefined);
   assert.throws(() => H.readCronometer('Date,Exercise\n2025-01-01,Squat'), /biometrics/);
+});
+// a small .xlsx: stored or deflated files in a zip, the way spreadsheets are
+async function xlsx(sheets) {
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), strings = [];
+  const cell = (v, c, r) => { const at = String.fromCharCode(65 + c) + r; if (v === '') return `<c r="${at}" s="1"/>`; if (typeof v === 'number') return `<c r="${at}" s="1"><v>${v}</v></c>`; strings.push(v); return `<c r="${at}" t="s"><v>${strings.length - 1}</v></c>`; };
+  const names = Object.keys(sheets), files = { 'xl/workbook.xml': `<workbook><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`, 'xl/_rels/workbook.xml.rels': `<Relationships>${names.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>` };
+  names.forEach((n, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet><sheetData>${sheets[n].map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, c, r + 1)).join('')}</row>`).join('')}</sheetData></worksheet>`; });
+  files['xl/sharedStrings.xml'] = `<sst>${strings.map((s) => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join('')}</sst>`;
+  const parts = [], dir = []; let at = 0;
+  for (const [i, [name, text]] of Object.entries(files).entries()) {
+    const raw = Buffer.from(text), data = i % 2 ? raw : Buffer.from(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const h = Buffer.alloc(30), d = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(i % 2 ? 0 : 8, 8); h.writeUInt16LE(name.length, 26);
+    d.writeUInt32LE(0x02014b50, 0); d.writeUInt16LE(i % 2 ? 0 : 8, 10); d.writeUInt32LE(data.length, 20); d.writeUInt32LE(raw.length, 24); d.writeUInt16LE(name.length, 28); d.writeUInt32LE(at, 42);
+    parts.push(h, Buffer.from(name), data); dir.push(d, Buffer.from(name)); at += 30 + name.length + data.length;
+  }
+  const e = Buffer.alloc(22), len = dir.reduce((a, b) => a + b.length, 0);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(dir.length / 2, 8); e.writeUInt16LE(dir.length / 2, 10); e.writeUInt32LE(len, 12); e.writeUInt32LE(at, 16);
+  const b = Buffer.concat([...parts, ...dir, e]);
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+}
+await t('MacroFactor: food history, custom foods and recipes', async () => {
+  const head = 'Date,Time,Food Name,Serving Size,Serving Qty,Serving Weight (g),Calories (kcal),Fat (g),Carbs (g),Protein (g),Caffeine (mg),Sodium (mg)';
+  const csv = [head, '2025-05-01,09:00 AM,Test Oats,cup,1.5,80,456,8,81,16,,6', '2025-05-01,12:30 PM,"Pear, Fresh","medium - 3"" long",1,178,101,0,27,1,,2', '2025-05-01,12:30 PM,"Pear, Fresh",g,89,1,51,0,14,0,,1', '2025-05-01,08:15 PM,Fizzy Tea,ml,355,0.28,10,0,2,0,120,', '2025-05-01,08:20 PM,Fizzy Tea,ml,355,0.28,10,0,2,0,120,',
+    '2025-05-01,08:20 PM,Fizzy Tea,ml,355,0.28,10,0,2,0,120,', '2025-05-02,01:00 PM,House Curry,serving,2,100,1500,60,150,70,,', '2025-05-03,12:00 AM,Quick Add,serving,1,100,300,10,40,12,,', '2025-05-04,06:00 PM,Test Milk,fl oz,10,30.5,100,0,12,10,,', '2025-05-04,06:00 PM,Test Whey,scoop,1,32,1200,5,30,240,,', '2025-05-04,07:00 PM,Gym Bar Big Shake,shake,1,100,640,20,60,50,,'].join('\n');
+  const log = M.readLog(csv), on = (d) => log.filter((e) => e.date === d);
+  assert.equal(log.length, 11); assert.equal(new Set(log.map((e) => e.id)).size, 11);
+  near(F.nutrition(log[0]).kcal, 456, 0.01); assert.equal(F.amountText(log[0]), '1.5 cup (120 g)'); assert.equal(log[0].min, 540);
+  assert.equal(log[1].u, 'medium'); assert.ok(F.unitsOf(log[2].food).some((u) => u.u === 'medium' && u.g === 178)); // both ways to measure it
+  assert.equal(F.amountText(log[3]), '355 ml'); near(F.nutrition(log[3]).caf, 120, 0.01);
+  assert.equal(log[6].food.base, 1); assert.equal(F.amountText(log[6]), '2 serving'); near(F.nutrition(log[6]).p, 70, 0.01); // 100 g is a stand-in, not a weight
+  assert.equal(log[7].min, 0); assert.equal(log[7].food.ref, ''); assert.equal(log[9].food.base, 1); // 1,200 kcal can't be in 32 g
+  assert.throws(() => M.readLog('Date,Exercise\n2025-01-01,Squat'), /food log/);
+
+  const cols = ['Calories (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)'], blank = ['', '', '', '', '', '', ''];
+  const custom = await M.readCustom(await xlsx({
+    Recipes: [['Recipe Name', 'Total Weight (g)', 'Serving Qty', 'Ingredients', ...cols], ['Double Shake', '', 1, 'Plain Shake (Nested Recipe) | 1 serving |\nTest Whey By Some Brand | 1 scoop | 32 g', 2480, 488, 10, 69.6], ['Plain Shake', '', 2, 'Test Milk By A & B | 8 fl oz |\nTest Whey | 1 scoop | 32 g', 2560, 496, 10, 79.2], ['Lost Soup', '', 4, 'Nobody Logged This | 1 cup |', 800, 40, 20, 100]],
+    'Custom Foods': [['Food Name', 'Serving Size', 'Serving Qty', 'Serving Weight (g)', ...cols.slice(0, 1), 'Fat (g)', 'Carbs (g)', 'Protein (g)'], ['Plain Shake', 'serving', 1, 100, 1280, 5, 40, 248], ['House Curry', ...blank], ['Big Shake', ...blank], ['Never Eaten', ...blank], ['Label Bar', 'bar', 1, 60, 200, 7, 22, 20]],
+    Favorites: [['Food Name']],
+  }));
+  await S.saveSettings({ foodTargets: [], foodDays: {} });
+  const own = M.build(custom, log), by = Object.fromEntries([...own.recipes, ...own.foods].map((f) => [f.name, f]));
+  assert.deepEqual(own.blank, ['Never Eaten']); assert.equal(own.foods.length, 3); assert.equal(by['House Curry'].filled, true); assert.equal(by['Big Shake'].via, 'Gym Bar Big Shake');
+  near(F.recipeFood(by['Lost Soup']).n.kcal, 200, 0.01); assert.match(by['Lost Soup'].notes, /Nobody Logged This, 1 cup/); // its total, a quarter of it to a serving
+  assert.equal(by['Plain Shake'].items.length, 1); // the ingredients come to half its total, so the total is kept
+  near(F.nutrition({ food: F.asFood(by['Label Bar']), qty: 1, u: 'bar' }).kcal, 200, 0.01);
+  custom.recipes[1].n.kcal = 1280; // now they add up, and the one made from it does too
+  const fit = Object.fromEntries(M.build(custom, log).recipes.map((r) => [r.name, r]));
+  assert.equal(fit['Plain Shake'].items.length, 2); assert.equal(fit['Double Shake'].items.length, 1);
+  custom.recipes[0].n.kcal = 1840; assert.equal(M.build(custom, log).recipes.find((r) => r.name === 'Double Shake').items.length, 2);
+
+  await F.log([{ food: log[0].food, qty: 1, u: 'cup' }], '2025-05-02', 600);
+  const p = M.plan({ log, custom }), size = S.data.foodlog.length, foods = S.data.foods.length;
+  assert.deepEqual(p.clash.map((d) => d.date), ['2025-05-02']); assert.equal(p.entries.length, 10); assert.deepEqual(p.days.filter((d) => d.light).map((d) => d.date), ['2025-05-01', '2025-05-03']);
+  assert.equal(M.plan({ log, custom, also: new Set(['2025-05-02']) }).entries.length, 11);
+  const undo = await M.bringIn(p, { '2025-05-01': true, '2025-05-04': false });
+  assert.deepEqual(['2025-05-01', '2025-05-02', '2025-05-03', '2025-05-04', '2025-05-05'].map(F.dayState), ['full', 'full', 'part', 'part', 'none']);
+  assert.equal(on('2025-05-01').length, F.onDay('2025-05-01').length); assert.equal(S.data.foods.length, foods + 6);
+  assert.equal(F.searchMine('house curry').own.length, 1); assert.equal(F.searchMine('house curry').history.length, 0); // one row, not two
+  const again = M.plan({ log, custom }); assert.equal(again.entries.length + again.foods.length + again.recipes.length, 0); assert.equal(again.had, 6);
+  await undo(); assert.equal(S.data.foodlog.length, size); assert.equal(S.data.foods.length, foods); assert.deepEqual(S.settings.foodDays, {});
+  await F.remove(F.onDay('2025-05-02').map((e) => e.id));
 });
 await t('the weight trend smooths, and starts over after a long gap', () => {
   const tr = H.trend([{ date: '2025-01-01', y: 200 }, { date: '2025-01-02', y: 204 }, { date: '2025-06-01', y: 180 }]);

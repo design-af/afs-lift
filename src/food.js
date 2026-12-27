@@ -301,18 +301,47 @@ export function respell(q, vocab) {
   });
   return hit ? out.join(' ') : null;
 }
+// Carbs and fat share one pool: 4 kcal for each gram of carbs in the target, 9 for each gram of fat. Protein isn't
+// part of it, but protein past its target comes out of it, and so does alcohol. What's left is split the way the
+// target splits it, so 10 g more fat leaves about 22 g less for carbs. Fat has a soft range (20 to 37.5% of the
+// calories) and carbs get what that leaves; both follow the target. null unless calories and all three are set.
+export function poolOf(t, n = zero()) {
+  if (!(t?.kcal > 0 && t.p > 0 && t.c > 0 && t.f > 0)) return null;
+  const all = 4 * t.c + 9 * t.f, five = (x) => Math.round(x / 5) * 5;
+  const fat = [Math.min(t.f, five((t.kcal * 0.2) / 9)), Math.max(t.f, five((t.kcal * 0.375) / 9))];
+  const carbs = [five(Math.max(0, all - 9 * fat[1]) / 4), Math.max(t.c, five((all - 9 * fat[0]) / 4))];
+  // calories logged without their macros (a quick add) have to come from somewhere too
+  const bare = Math.max(0, n.kcal - kcalOf(n) * 1.05);
+  const kcal = all - 4 * n.c - 9 * n.f - 7 * (n.al || 0) - 4 * Math.max(0, n.p - t.p) - bare, room = Math.max(0, kcal);
+  const c0 = Math.max(0, t.c - n.c), f0 = Math.max(0, t.f - n.f), want = 4 * c0 + 9 * f0;
+  // both used up on paper with a little over: carbs take it
+  const left = want > 0 ? { c: (c0 * room) / want, f: (f0 * room) / want } : { c: room / 4, f: 0 };
+  return { all, kcal, left, fat, carbs, over: n.f > fat[1] + 0.5 ? 'f' : n.c > carbs[1] + 0.5 ? 'c' : '' };
+}
+// The day's target with carbs and fat where the pool has them now: what you've had plus what's left.
+export function moved(t, n) {
+  const x = poolOf(t, n);
+  return x ? { ...t, c: Math.round(n.c) + Math.round(x.left.c), f: Math.round(n.f) + Math.round(x.left.f) } : t;
+}
 // What's left of a day's target once `also` is counted; null without a target.
 export function leftOn(date, also = []) {
   const t = targetOn(date);
   if (!t?.kcal) return null;
-  const d = dayTotal(date), n = sum(also);
-  return Object.fromEntries(['kcal', 'p', 'c', 'f'].map((k) => [k, t[k] ? t[k] - d[k] - n[k] : null]));
+  const n = dayTotal(date), more = sum(also);
+  for (const k of NUTS) n[k] += more[k];
+  return leftOf(t, n);
+}
+// `max`: how far carbs and fat can go before they pass their soft limits; `pool`: the calories they share.
+export function leftOf(t, n) {
+  const x = poolOf(t, n), l = Object.fromEntries(['kcal', 'p', 'c', 'f'].map((k) => [k, t[k] ? t[k] - n[k] : null]));
+  return x ? { ...l, ...x.left, pool: x.kcal, max: { c: x.carbs[1] - n.c, f: x.fat[1] - n.f } } : l;
 }
 // Foods whose usual portion fits in what's left (a couple of grams over is fine). While protein is still short,
 // the ones that give the most of it for their calories come first.
 export function fitting(foods, left, min) {
   const l = foods.map((food) => ({ food, n: nutrition({ food, ...usualAmount(food, min) }) }))
-    .filter(({ n }) => n.kcal >= 5 && n.kcal <= left.kcal && ['c', 'f'].every((k) => left[k] == null || n[k] <= Math.max(0, left[k]) + 2));
+    .filter(({ n }) => n.kcal >= 5 && n.kcal <= left.kcal && ['c', 'f'].every((k) => left[k] == null || n[k] <= Math.max(0, left.max ? left.max[k] : left[k]) + 2)
+      && (left.pool == null || 4 * n.c + 9 * n.f + 4 * Math.max(0, n.p - Math.max(0, left.p)) <= Math.max(0, left.pool) + 18));
   if (left.p > 0) l.sort((a, b) => b.n.p / b.n.kcal - a.n.p / a.n.kcal);
   return l.map((x) => x.food);
 }
