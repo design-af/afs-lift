@@ -36,6 +36,8 @@ async def flow(b, w, h, full):
 
 async def steps(b, w, h, full, errs):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, timezone_id='America/New_York')
+    # always early afternoon, so a run near midnight doesn't straddle two days
+    await ctx.clock.install(time=datetime.datetime.combine(datetime.date.today(), datetime.time(18, 0), datetime.timezone.utc))
     pg = await ctx.new_page(); pg.set_default_timeout(5000)
     pg.on('pageerror', lambda e: errs.append(str(e)))
     T = lambda ms=200: pg.wait_for_timeout(ms)
@@ -44,7 +46,7 @@ async def steps(b, w, h, full, errs):
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/{n}_{w}x{h}.png')
         # nothing may stick out sideways
         wide = await pg.evaluate("() => [...document.querySelectorAll('.food *, .fsum *, #layer .sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.ftabs'); }).map((e) => e.className || e.tagName).slice(0, 4)")
-        cut = await pg.evaluate("() => [...document.querySelectorAll('.fbig > b, .fm > b, .fm > span, .fm > small, .fsumh, .npstrip.slim > button, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
+        cut = await pg.evaluate("() => [...document.querySelectorAll('.fcols > *, .fbig > b, .fm > b, .fm > span, .fm > small, .fsumh, .npstrip.slim > button, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
         check(f'{w}x{h} {n}: fits across', not wide and not cut, f'{wide} {cut}')
     async def back(n=1):
         for _ in range(n): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
@@ -160,6 +162,7 @@ async def steps(b, w, h, full, errs):
     check('filled food is planned, not eaten', plan >= 1 and await pg.locator('.fms .fbar .plan').count() >= 3 and 'with the plan' in (await txt('.fsum')).lower(), eaten); await shot('18-day')
     await pg.locator('.frow.plan').first.scroll_into_view_if_needed(); await shot('18b-planned')
     await pg.locator('[data-act=foodhad]').first.click(); await T(); check('ticking one logs it', await pg.locator('.frow.plan').count() == plan - 1 and await pg.locator('.fms').inner_text() != eaten)
+    grid = await pg.evaluate("() => { const x = (q) => [...document.querySelectorAll(q)].map((g) => [...g.children].map((c) => Math.round(c.getBoundingClientRect().left)).join()); return [...new Set([...x('.fhour header .fcols'), ...x('.frow .fcols')])]; }"); cols = list(zip(*[[int(v) for v in g.split(',')] for g in grid])); check(f'{w}x{h} totals line up with the foods', cols and all(max(c) - min(c) <= 1 for c in cols), grid)
     while await pg.locator('[data-act=foodhad]').count(): await pg.locator('[data-act=foodhad]').first.click(); await T(100)
     # plan ahead, repeating
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('a day ahead is only for planning', await pg.locator('.ffoot [data-act=foodadd].primary').inner_text() in ('PLAN FOOD', 'Plan food')); await shot('18c-tomorrow')

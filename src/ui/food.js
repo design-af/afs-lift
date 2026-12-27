@@ -73,7 +73,9 @@ function week(date) {
       <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${plan[i] ? `<b class="plan" style="height:${Math.max(6, (plan[i] / max) * 100)}%;bottom:${((tot[i] || 0) / max) * 100}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i></button>`;
   }).join('')}</div>`;
 }
-const rowMain = (e, n) => `<button class="fmain" data-act="foodedit1" data-id="${e.id}"><span><b>${esc(e.food.name)}</b><small>${e.plan ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span><span class="fnum">${n.kcal < 1 && n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small>`}</span></button>`;
+// calories, protein, carbs, fat in four columns, the same ones for a food and for its hour's totals
+const cells = (n, cls = '') => `<span class="fcols ${cls}"><b>${r0(n.kcal)}<i>kcal</i></b>${[['p', 'P'], ['c', 'C'], ['f', 'F']].map(([k, l]) => `<span>${r0(n[k])}<i>${l}</i></span>`).join('')}</span>`;
+const rowMain = (e, n) => `<button class="fline" data-act="foodedit1" data-id="${e.id}"><span class="fname1"><b>${esc(e.food.name)}</b> <small>${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
 // a planned food has a tick to say you had it; an eaten one has a circle to select it
 const row = (e) => {
   const n = F.nutrition(e), on = st0.sel.has(e.id);
@@ -89,7 +91,7 @@ function timeline(date) {
   return hours.map((h) => {
     const l = by.get(h) || [], had = l.filter((e) => !e.plan), pl = l.filter((e) => e.plan), n = F.sum(had);
     const min = h === now ? F.nowMin() : h * 60;
-    return `<section class="fhour ${h === now ? 'now' : ''} ${l.length ? '' : 'none'}"><header><button class="fh" data-act="foodhour" data-h="${h}" ${l.length ? '' : 'disabled'}>${hourName(h)}</button><span>${had.length ? `<b>${r0(n.kcal)}</b> kcal · ${macros(n)}` : pl.length ? `Planned: <b>${r0(F.sum(pl).kcal)}</b> kcal · ${macros(F.sum(pl))}` : ''}</span>${pl.length > 1 && date <= today() && !st0.sel.size ? `<button class="fhad" data-act="foodhadhour" data-h="${h}">Had all</button>` : ''}<button class="icon sm" data-act="foodadd" data-min="${min}" ${date > today() || (now >= 0 && h > now) ? 'data-plan="1"' : ''} aria-label="Add food at ${hourName(h)}">${icon('plus')}</button></header>${l.map(row).join('')}</section>`;
+    return `<section class="fhour ${h === now ? 'now' : ''} ${l.length ? '' : 'none'}"><header><button class="fh" data-act="foodhour" data-h="${h}" ${l.length ? '' : 'disabled'}>${hourName(h)}</button>${had.length ? cells(n) : pl.length ? cells(F.sum(pl), 'plan') : '<span></span>'}<button class="icon sm" data-act="foodadd" data-min="${min}" ${date > today() || (now >= 0 && h > now) ? 'data-plan="1"' : ''} aria-label="Add food at ${hourName(h)}">${icon('plus')}</button>${had.length && pl.length ? `<em>plan</em>${cells(F.sum(pl), 'plan')}` : ''}</header>${pl.length > 1 && date <= today() && !st0.sel.size ? `<button class="fhad" data-act="foodhadhour" data-h="${h}">Had all ${pl.length} planned</button>` : ''}${l.map(row).join('')}</section>`;
   }).join('');
 }
 export function viewFood() {
