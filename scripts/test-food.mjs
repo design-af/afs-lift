@@ -5,6 +5,7 @@ import * as S from '../src/store.js';
 import * as C from '../src/calc.js';
 import * as F from '../src/food.js';
 import * as L from '../src/foodplan.js';
+import * as B from '../src/scans.js';
 import * as X from '../src/supps.js';
 import * as N from '../src/foodprog.js';
 import * as D from '../src/fooddb.js';
@@ -221,5 +222,39 @@ await t('supplement labels: units, serving count and nested rows', () => {
   const n = F.nutrition({ food: x, ...F.usualAmount(x) });
   assert.equal(F.usualAmount(x).qty, 2); near(n.vd, 50, 0.01); near(n.mg, 200, 0.01); near(n.b12, 6, 0.01); near(n.c, 1, 0.01); near(n.caf, 100, 0.01); assert.match(x.about, /Blend 500/);
   assert.equal(D.fromDsld({}), null);
+});
+await t('body scans: two numbers are enough, and typos are caught', async () => {
+  const ok = B.clean({ unit: 'lb', date: '2026-06-01', weight: 200, fat: 50, lean: 143, bone: 7, pct: 25 }).scan;
+  near(ok.pct, 25, 0.01); near(ok.kg - ok.fat, 150 * B.LB, 0.01);
+  near(B.clean({ unit: 'kg', date: '2026-06-01', weight: 80, pct: 20 }).scan.fat, 16, 0.01);
+  for (const x of [{ weight: 200, pct: 25 }, { date: '2026-06-01', pct: 25 }, { date: '2026-06-01', weight: 200 }, { date: '2026-06-01', weight: 200, pct: 25, fat: 80 }, { date: '2026-06-01', weight: 200, fat: 50, lean: 110, bone: 7 }, { date: '2199-01-01', weight: 200, pct: 25 }]) assert.ok(B.clean({ unit: 'lb', ...x }).err, JSON.stringify(x));
+});
+await t('recomposition numbers slide with body fat', () => {
+  assert.equal(B.proteinPerLb(8, 'm'), 1.6); near(B.proteinPerLb(10, 'm'), 1.5, 0.051); assert.equal(B.proteinPerLb(25, 'm'), 1.2); assert.equal(B.proteinPerLb(18, 'f'), 1.6); assert.equal(B.proteinPerLb(30, 'f'), 1.2);
+  near(B.recomp(32, 'm').cal, -0.2, 1e-9); near(B.recomp(15, 'm').cal, -0.1, 1e-9); assert.ok(B.recomp(10, 'm').cal > 0); near(B.recomp(25, 'f').cal, -0.1, 1e-9);
+  assert.equal(B.fatShare(35, 'm'), 0.35); assert.equal(B.fatShare(10, 'm'), 0.25);
+});
+await t('a program works from lean mass, and follows your weight and scans', async () => {
+  for (const r of [...S.data.records]) await S.del('records', r.id);
+  await S.saveSettings({ sex: 'm' });
+  const id = await B.save(B.clean({ unit: 'lb', date: '2026-03-01', weight: 200, pct: 25 }).scan);
+  assert.equal(S.data.records.length, 2); // it is a weigh-in and a body fat entry too
+  const kg = 200 * B.LB, me = B.at(kg, B.base('2026-03-02')); near(me.lean, 150 * B.LB, 0.01);
+  near(B.at(190 * B.LB, B.base('2026-03-02')).lean, 147.5 * B.LB, 0.01); // a quarter of what's lost
+  const p = { id: 'px', start: '2026-03-02', how: 'guess', act: 1.375, burn: 2530, kg, per: 'lean', lean: 'auto', protein: 1.8, fat: 0.3, phases: [{ rate: -0.4, cal: -0.2, weeks: 8 }], checkins: [] };
+  const g = N.targetFor(p, 2500, kg, p.phases[0], '2026-03-02'); assert.equal(g.kcal, 2000); assert.equal(g.p, 180); // 1.2 g x 150 lb
+  assert.equal(N.targetFor(p, 2210, kg, p.phases[0], '2026-03-02').kcal, 1840); // not below resting
+  assert.equal(N.targetFor({ ...p, per: 'weight' }, 2500, kg, p.phases[0]).p, Math.round((1.8 * kg) / 5) * 5);
+  near(N.priorNow(p, '2026-03-02'), (370 + 21.6 * 150 * B.LB) * 1.375, 6);
+  await S.put('records', { id: 'later', measureId: 'bodyweight', date: '2026-03-20', value: 180 * B.LB });
+  assert.ok(N.priorNow(p, '2026-03-20') < N.priorNow(p, '2026-03-02'));
+  near(N.paced(p.phases[0], 2500, kg).rate, (-500 * 7) / 7700 / kg * 100, 0.01);
+  await B.remove(id); assert.equal(S.data.records.length, 1); assert.equal(B.base('2026-03-20'), null);
+  await S.put('records', { id: 'bf', measureId: 'bodyfat', date: '2026-03-18', value: 20 }); near(B.base('2026-03-20').lean, 144 * B.LB, 0.01); // no scan: a body fat entry will do
+});
+await t('a scan pasted from Claude', () => {
+  const r = B.parseScan('Here you go:\n```json\n{"format":"afs-lift-scan","version":1,"unit":"lb","date":"2026-06-01","weight":200,"fat":50,"lean":143,"bone":7,"pct":25,"plan":{"act":1.375,"phases":[{"cal":-0.6,"weeks":8}]}}\n```');
+  assert.equal(r.fields.weight, 200); assert.equal(r.plan.phases[0].cal, -0.25); assert.ok(B.clean(r.fields).scan); // never a crash diet, whatever it says
+  assert.ok(B.parseScan('hello').err); assert.ok(B.parseScan('{"format":"other"}').err);
 });
 console.log(`food checks passed (${n})`);

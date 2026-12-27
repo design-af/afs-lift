@@ -60,9 +60,10 @@ export function weightNow(today = C.isoDate(new Date())) {
 export const resting = ({ kg, cm, age, sex }) => 10 * kg + 6.25 * cm - 5 * age + (sex === 'f' ? -161 : 5);
 export const ACTIVITY = [[1.2, 'Mostly sitting'], [1.375, 'Some walking'], [1.55, 'On my feet a lot'], [1.725, 'Physical job']];
 // burn: kcal a day; rate: % of body weight a week (minus to lose); protein: g per kg; fat: share of calories
-export function generate({ burn, kg, rate = 0, protein = 1.8, fat = 0.3, sex = 'm', rest = 0 }) {
+export function generate({ burn, kg, rate = 0, protein = 1.8, fat = 0.3, sex = 'm', rest = 0, cal = null }) {
   const notes = [];
-  let kcal = burn + ((rate / 100) * kg * KCAL_PER_KG) / 7;
+  // cal: a share of what you burn (-0.2 is 20% under it), in place of a pace
+  let kcal = cal != null ? burn * (1 + cal) : burn + ((rate / 100) * kg * KCAL_PER_KG) / 7;
   const floor = Math.max(burn * 0.75, sex === 'f' ? 1200 : 1500, Math.min(rest, burn));
   if (rate < 0 && kcal < floor) { kcal = Math.min(floor, burn); notes.push('That pace needs a bigger cut than this will suggest, so expect to lose more slowly.'); }
   const m = macros(kcal, kg, protein, fat);

@@ -10,6 +10,7 @@ import { top, ui } from './state.js';
 import * as X from '../exlib.js';
 import { W, esc, ex, icon, push, renderLayer, setsFor, sheetHead, shortDate, unit, uOf } from './core.js';
 import { photoGrid } from './sheets-insights.js';
+import { scanTab } from './scans.js';
 
 // ---- body tracker
 export function sheetBody(st) {
@@ -22,12 +23,14 @@ export function sheetBody(st) {
   const u = isW ? unit() : m?.unit || '';
   const pts = [...recs].reverse().map((r) => ({ date: r.date, y: isW ? C.toUnit(r.value, unit()) : r.value }));
   st.view ||= 'measure';
+  const tabs = `<div class="tabs">${[['measure', 'Measurements'], ['scans', 'Scans'], ['photos', 'Photos']].map(([k, l]) => `<button class="${st.view === k ? 'on' : ''}" data-act="bodyview" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (st.view === 'scans') return `${sheetHead('Body tracker')}${tabs}${scanTab()}`;
   if (st.view === 'photos') return `${sheetHead('Body tracker')}
-    <div class="tabs"><button data-act="bodyview" data-v="measure">Measurements</button><button class="on">Photos</button></div>
+    ${tabs}
     <div class="scroll">${photoGrid(st)}</div>`;
   const avg = pts.length >= 4 ? C.movingAverage(pts, 7) : [];
   return `${sheetHead('Body tracker')}
-    <div class="tabs"><button class="on">Measurements</button><button data-act="bodyview" data-v="photos">Photos</button></div>
+    ${tabs}
     <div class="chips pad">${measures.map((x) => `<button class="chip ${x.id === st.mid ? 'on' : ''}" data-act="bodym" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="addmeasure">+ Measure</button></div>
     <div class="scroll">
       ${m ? `<div class="card entry">

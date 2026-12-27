@@ -42,6 +42,7 @@ import { sheetProgress, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.j
 import { sheetFoodAdd, sheetFoodEdit, sheetFoodItem, sheetFoodMove, sheetFoodPlate, sheetFoodTargets, sheetRecipe } from './ui/food.js';
 import { sheetCaffeine, sheetFoodFill, sheetNutrients, sheetStaple, sheetStaples, sheetSupp, sheetSupps } from './ui/food-plan.js';
 import { sheetCheckin, sheetFoodProg, sheetProgSetup } from './ui/food-prog.js';
+import { sheetScan, sheetScanPaste } from './ui/scans.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -62,6 +63,8 @@ Object.assign(SHEETS, {
   foodmove: sheetFoodMove,
   foodtargets: sheetFoodTargets,
   recipe: sheetRecipe,
+  scan: sheetScan,
+  scanpaste: sheetScanPaste,
   npsetup: sheetProgSetup,
   foodprog: sheetFoodProg,
   npcheck: sheetCheckin,

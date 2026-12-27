@@ -2,16 +2,21 @@
 // a length and a pace. Your food log and weigh-ins keep working out what you burn (TDEE), and once a week a
 // check-in compares the week with the plan and proposes the next week's calories and macros. Nothing changes
 // until you accept it.
-// Collection `foodprogs`: { id, name, start, phases: [{ rate, weeks }], burn (starting maintenance), how, protein
-// (g per kg), fat (share of calories), shift (extra kcal on training days), days (training days a week),
+// Collection `foodprogs`: { id, name, start, phases: [{ rate, weeks, cal }], burn (starting maintenance), how, act,
+// per ('lean' or 'weight'), lean (g per lb of lean mass, or 'auto'), protein (g per kg of weight), fat (share of calories), shift (extra kcal on training days), days (training days a week),
 // checkins: [{ week, date, burn, kg, change, plan, full, kcal, p, before, after, applied }], ended }
 import * as S from './store.js';
 import * as C from './calc.js';
 import * as F from './food.js';
 import * as L from './foodplan.js';
 import * as P from './programs.js';
+import * as B from './scans.js';
 
 export const PACES = [[-0.75, 'Lose faster'], [-0.5, 'Lose'], [-0.25, 'Lose slowly'], [0, 'Maintain'], [0.2, 'Gain slowly']];
+// recomposition phases go by calories: a share under or over what you burn
+export const CALS = [[-0.2, '20% under TDEE'], [-0.15, '15% under TDEE'], [-0.1, '10% under TDEE'], [0.05, '5% over TDEE'], [0.1, '10% over TDEE'], [0.15, '15% over TDEE']];
+// the weekly pace (% of body weight) a phase works out to
+export const paced = (x, burn, kg) => (x.cal != null && burn > 0 && kg > 0 ? { ...x, rate: Math.round((((x.cal * burn * 7) / L.KCAL_PER_KG / kg) * 100) * 100) / 100 } : x);
 export const paceName = (r) => PACES.find(([v]) => v === Number(r))?.[1] || (r < 0 ? 'Lose' : r > 0 ? 'Gain' : 'Maintain');
 export const TEMPLATES = [
   ['cut', 'Cut', [{ rate: -0.5, weeks: 8 }]],
@@ -19,6 +24,11 @@ export const TEMPLATES = [
   ['hold', 'Hold steady', [{ rate: 0, weeks: 8 }]],
   ['gain', 'Lean gain', [{ rate: 0.2, weeks: 12 }]],
 ];
+// body recomposition, set from how much fat there is to lose; ends in time for the next scan
+export function recompPhases(pct) {
+  const r = B.recomp(pct, S.settings.sex);
+  return [{ rate: Math.sign(r.cal) * 0.4, cal: r.cal, weeks: r.goal === 'lose' ? 8 : 12 }];
+}
 const iso = () => C.isoDate(new Date());
 const gap = (a, b) => Math.round((C.parseIso(b) - C.parseIso(a)) / 864e5);
 export const active = () => S.data.foodprogs.find((p) => !p.ended) || null;
@@ -45,18 +55,29 @@ export function burnFrom(prior, days, weights) {
   const share = Math.min(1, e.days / 21) * Math.min(1, e.weighs / 8) * Math.min(1, e.span / 20);
   return { ...e, own: e.kcal, share, kcal: Math.round((e.kcal * share + prior * (1 - share)) / 10) * 10 };
 }
-export const burnNow = (p, date = iso()) => { const { days, weights } = L.window(date); return burnFrom(p.burn, days, weights); };
+// a starting number worked out from lean mass keeps up with your weight and your scans until the logs take over
+export function priorNow(p, date = iso()) {
+  const me = p.how === 'guess' && p.act && B.at(L.weightNow(date)?.kg, B.base(date));
+  return me ? Math.round((B.resting(me.lean) * p.act) / 10) * 10 : p.burn;
+}
+export const burnNow = (p, date = iso()) => { const { days, weights } = L.window(date); return burnFrom(priorNow(p, date), days, weights); };
+// grams of protein for each kg you weigh, once it's worked out from lean mass
+export function proteinAt(p, kg, date = iso()) {
+  const me = p.per === 'lean' && B.at(kg, B.base(date));
+  return me ? ((p.lean === 'auto' ? B.proteinPerLb(me.pct, S.settings.sex) : Number(p.lean)) / B.LB) * (me.lean / kg) : p.protein;
+}
 
 // ---- a program's targets for the week starting `date`
-export function targetFor(p, burn, kg, rate, rest = 0) {
-  return L.generate({ burn, kg, rate, protein: p.protein, fat: p.fat, sex: S.settings.sex, rest });
+export function targetFor(p, burn, kg, x, date = iso()) {
+  const me = B.at(kg, B.base(date)); // never under what your lean mass burns at rest
+  return L.generate({ burn, kg, rate: x.rate, cal: x.cal, protein: proteinAt(p, kg, date), fat: p.fat, sex: S.settings.sex, rest: me ? Math.ceil(B.resting(me.lean) / 10) * 10 : 0 });
 }
 export const asTarget = (p, t) => ({ kcal: t.kcal, p: t.p, c: t.c, f: t.f, prog: p.id, ...(p.shift > 0 ? { shift: p.shift, days: p.days } : {}) });
 // weight and calories at the end of each phase if it goes to plan
 export function outlook(p, kg) {
   let w = kg;
   return p.phases.map((x) => {
-    const t = targetFor(p, p.burn, w, x.rate), start = w;
+    const t = targetFor(p, p.burn, w, x), start = w;
     w += (((t.kcal - p.burn) * 7) / L.KCAL_PER_KG) * x.weeks;
     return { ...x, target: t, from: start, to: w };
   });
@@ -99,10 +120,10 @@ export function checkin(p, wk) {
   const out = { week: wk, date: end, w, burn: b, kg, plan, before, last, turn, next, why: '' };
   // same phase and too little to go on: leave it
   if (!turn && before && (w.full < 4 || w.weighs < 2)) return { ...out, after: before, hold: true, why: w.full < 4 ? `Only ${w.full} full day${w.full === 1 ? '' : 's'} of food this week, so your targets stay as they are.` : 'Not enough weigh-ins this week to judge it, so your targets stay as they are.' };
-  let t = targetFor(p, b.kcal, kg, next.phase.rate);
+  let t = targetFor(p, b.kcal, kg, next.phase, end);
   // within a phase, move in steps you can live with
-  if (!turn && before && Math.abs(t.kcal - before.kcal) > MAX_STEP) { t = { ...t, ...L.macros(before.kcal + Math.sign(t.kcal - before.kcal) * MAX_STEP, kg, p.protein, p.fat) }; out.why = `A bigger change is due. This takes ${MAX_STEP} kcal of it now and looks again next week.`; }
-  if (!turn && before && Math.abs(t.kcal - before.kcal) < 30) return { ...out, after: before, hold: true, why: offBy(w) };
+  if (!turn && before && Math.abs(t.kcal - before.kcal) > MAX_STEP) { t = { ...t, ...L.macros(before.kcal + Math.sign(t.kcal - before.kcal) * MAX_STEP, kg, proteinAt(p, kg, end), p.fat) }; out.why = `A bigger change is due. This takes ${MAX_STEP} kcal of it now and looks again next week.`; }
+  if (!turn && before && Math.abs(t.kcal - before.kcal) < 30 && Math.abs(t.p - (before.p || 0)) < 10) return { ...out, after: before, hold: true, why: offBy(w) };
   return { ...out, after: asTarget(p, t), notes: t.notes };
 }
 export async function applyCheckin(p, c, accept, today = iso()) {
@@ -115,7 +136,7 @@ export async function start(p) {
   await S.put('foodprogs', p);
   const wk = status(p), b = p.checkins?.length ? burnNow(p).kcal : p.burn;
   const from = p.start > iso() ? p.start : iso();
-  await F.setTarget(asTarget(p, targetFor(p, b, L.weightNow()?.kg || p.kg, wk.phase.rate)), from);
+  await F.setTarget(asTarget(p, targetFor(p, b, L.weightNow()?.kg || p.kg, wk.phase)), from);
 }
 export const end = (p) => S.put('foodprogs', { ...p, ended: iso() });
 // the training program it can run alongside: days a week, and weeks left

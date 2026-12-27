@@ -1794,3 +1794,17 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .ftiles b { font-size: 21px; }
 .ftiles button[data-act=foodfill] { justify-content: center; }
 .ftiles button[data-act=foodfill] span { display: none; }
+
+/* body scans */
+.scannow { grid-template-columns: 1fr 1fr; }
+.scancard { display: block; width: 100%; text-align: left; margin: 10px 0; }
+.scanrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.scanrow b { font: 800 26px/1.05 var(--display); display: block; }
+.scanrow small { display: block; font-size: 12.5px; color: var(--mute); }
+.scanrow em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--mute); }
+.scanrow em.good { color: var(--accent); }
+.scanin { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.scanlead b { display: block; font: 800 22px/1.15 var(--display); }
+.scanlead small { color: var(--mute); font-size: 13px; }
+.scanask { margin-bottom: 12px; }
+.scanfoot button { background: none; padding: 6px; color: var(--accent); font-size: 13px; }

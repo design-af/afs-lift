@@ -2,8 +2,8 @@
 // All reads come from `data`; every write goes to memory and IndexedDB together.
 
 const DB_NAME = 'afs-lift';
-const DB_VERSION = 5;
-export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog', 'foodprogs', 'foodsched'];
+const DB_VERSION = 6;
+export const COLLECTIONS = ['categories', 'exercises', 'sets', 'programs', 'measures', 'records', 'notes', 'photos', 'foods', 'foodlog', 'supps', 'supplog', 'foodprogs', 'foodsched', 'scans'];
 
 export const data = Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const index = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS = {
   foodTrain: {}, // days you marked as training (1) or not (0) for the food target
   foodAllHours: false,
   foodBuffer: true, // show the workout's calories as spare room
-  foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, protein, fat, shift }
+  foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',
