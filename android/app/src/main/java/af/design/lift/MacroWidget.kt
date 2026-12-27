@@ -97,7 +97,7 @@ class MacroWidget : AppWidgetProvider() {
             if (fast != null) fasting(context, views, fast, accent)
             val closed = o.optJSONObject("closed")?.takeIf { System.currentTimeMillis() < it.optLong("to") }
             views.setViewVisibility(R.id.mac_ring, if (closed == null) View.GONE else View.VISIBLE)
-            if (closed != null) views.setImageViewBitmap(R.id.mac_ring, ring(context, closed, accent))
+            if (closed != null) views.setImageViewBitmap(R.id.mac_ring, ring(context, closed))
             if (Build.VERSION.SDK_INT >= 31) views.setFloat(R.id.mac_content, "setAlpha", if (closed == null) 1f else 0.14f)
             else views.setViewVisibility(R.id.mac_content, if (closed == null) View.VISIBLE else View.INVISIBLE)
             redraw(context, fast, closed)
@@ -136,35 +136,44 @@ class MacroWidget : AppWidgetProvider() {
             val s = spans.firstOrNull { now >= it.optLong("from") && now < it.optLong("to") }
             if (s == null) {
                 val over = spans.isNotEmpty() && now >= spans.last().optLong("to")
-                views.setTextViewText(R.id.mac_fast_time, if (over) "✓" else "–")
-                views.setTextViewText(R.id.mac_fast_label, if (over) "Fast done" else "Fasting")
+                time(views, if (over) "✓" else "–", if (over) "Fast done" else "Fasting")
                 bar(views, R.id.mac_fast_bar, if (over) 1 else 0, 1, soft(accent))
                 return
             }
             val from = s.optLong("from")
             val to = s.optLong("to")
             val fast = s.optString("k") == "fast"
-            views.setTextViewText(R.id.mac_fast_time, DateFormat.getTimeFormat(ctx).format(Date(to)))
-            views.setTextViewText(R.id.mac_fast_label, if (fast) "Fast ends" else "Eat until")
+            val at = DateFormat.getTimeFormat(ctx).format(Date(to))
+            time(views, at, (if (fast) "Fast ends " else "Eat until ") + at)
             bar(views, R.id.mac_fast_bar, ((now - from) / 1000).toInt(), ((to - from) / 1000).toInt(), if (fast) soft(accent) else EATING)
+        }
+        /** The time large, with AM or PM small under it. The colour says fast or eating; the words are for TalkBack. */
+        private fun time(views: RemoteViews, at: String, said: String) {
+            val parts = at.split(' ', '\u00A0', '\u202F')
+            views.setTextViewText(R.id.mac_fast_time, parts[0])
+            views.setTextViewText(R.id.mac_fast_half, parts.getOrElse(1) { "" })
+            views.setViewVisibility(R.id.mac_fast_half, if (parts.size > 1) View.VISIBLE else View.GONE)
+            views.setContentDescription(R.id.mac_fast_cell, said)
         }
         // see-through, so white text reads on any accent colour
         private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
 
-        /** Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a check. */
-        private fun ring(ctx: Context, closed: JSONObject, accent: Int): Bitmap {
+        /** Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a check. Black on a light disc, since the widget is near black. */
+        private fun ring(ctx: Context, closed: JSONObject): Bitmap {
             val u = ctx.resources.displayMetrics.density
             val bmp = Bitmap.createBitmap((108 * u).roundToInt(), (108 * u).roundToInt(), Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp)
             cv.scale(u, u)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = Color.parseColor("#F1F3F5")
+            cv.drawCircle(54f, 54f, 54f, p)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
             p.strokeWidth = 8f
-            p.color = accent
+            p.color = Color.BLACK
             val from = closed.optLong("from")
-            val r = 49f
+            val r = 45f
             if (from <= 0) cv.drawCircle(54f, 54f, r, p)
             else {
                 val part = ((System.currentTimeMillis() - from).toFloat() / (closed.optLong("to") - from)).coerceIn(0f, 1f)
@@ -172,9 +181,9 @@ class MacroWidget : AppWidgetProvider() {
                 val room = 360 - 4 * pad
                 val box = RectF(54 - r, 54 - r, 54 + r, 54 + r)
                 cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
-                p.color = Color.argb(72, 255, 255, 255)
+                p.color = Color.parseColor("#C3C7CE")
                 cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
-                p.color = accent
+                p.color = Color.BLACK
             }
             val check = Path()
             check.moveTo(36f, 56f)

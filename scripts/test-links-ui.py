@@ -160,7 +160,7 @@ async def phone(b, errs):
     await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
     f = w['fast']; check('closing the day: the ring times the fast it starts', [x['k'] for x in f] == ['fast'] and w['closed'] == {'from': f[0]['from'], 'to': f[0]['to']} and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))
     await tab(pg, 'more'); await pg.click('button.listbtn:has-text("Settings")'); await T(300); await pg.evaluate("() => document.querySelectorAll('#layer details').forEach((d) => { d.open = true; })"); await T(200)
-    t = await pg.inner_text('.wfast'); check('and where fiber was it says when it ends', 'Fast ends' in t and 'AM' in t, t)
+    t = await pg.inner_text('.wfast'); l = await pg.get_attribute('.wfast', 'aria-label'); check('and where fiber was it says when it ends, with no caption', 'AM' in t and 'Fast' not in t and l.startswith('Fast ends'), (t, l))
     if os.environ.get('SHOTS'): await pg.clock.run_for(1000); await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/ring.png')
     await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('the ring goes on past midnight', c == w['closed'], c)
     await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); c = await pg.evaluate("() => window.phone.widget.closed"); check('until the eating window opens again', c is None, c)

@@ -107,7 +107,7 @@
                         android:id="@+id/mac_f_bar"
                         style="@style/WidgetMacroBar" />
                 </LinearLayout>
-                <!-- fiber when fasting is off, else a tall bar with when the fast or the eating window ends -->
+                <!-- fiber when fasting is off, else a tall bar with when the fast (accent) or the eating window (gray) ends -->
                 <LinearLayout
                     android:id="@+id/mac_fi_cell"
                     style="@style/WidgetMacro"
@@ -123,38 +123,35 @@
                         android:id="@+id/mac_fi_bar"
                         style="@style/WidgetMacroBar" />
                 </LinearLayout>
-                <LinearLayout
+                <FrameLayout
                     android:id="@+id/mac_fast_cell"
-                    style="@style/WidgetMacro"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
                     android:layout_marginStart="10dp"
+                    android:layout_weight="1"
                     android:visibility="gone">
-                    <FrameLayout
+                    <ProgressBar
+                        android:id="@+id/mac_fast_bar"
+                        style="@style/WidgetMacroBar"
+                        android:layout_height="match_parent"
+                        android:layout_marginTop="0dp"
+                        android:progressDrawable="@drawable/widget_progress_tall" />
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="22dp"
-                        android:layout_marginBottom="1dp">
-                        <ProgressBar
-                            android:id="@+id/mac_fast_bar"
-                            style="@style/WidgetMacroBar"
-                            android:layout_height="match_parent"
-                            android:layout_marginTop="0dp"
-                            android:progressDrawable="@drawable/widget_progress_tall" />
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical">
                         <TextView
                             android:id="@+id/mac_fast_time"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:fontFamily="sans-serif-condensed"
-                            android:gravity="center"
-                            android:includeFontPadding="false"
-                            android:maxLines="1"
-                            android:textColor="#FFFFFFFF"
-                            android:textSize="12dp"
+                            style="@style/WidgetMacroValue" />
+                        <TextView
+                            android:id="@+id/mac_fast_half"
+                            style="@style/WidgetMacroLabel"
+                            android:layout_marginTop="-2dp"
+                            android:textColor="#D9FFFFFF"
                             android:textStyle="bold" />
-                    </FrameLayout>
-                    <TextView
-                        android:id="@+id/mac_fast_label"
-                        style="@style/WidgetMacroLabel"
-                        android:text="Fast ends" />
-                </LinearLayout>
+                    </LinearLayout>
+                </FrameLayout>
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
