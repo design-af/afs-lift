@@ -687,15 +687,20 @@ export function stepDay(from, dir, todayIso) {
 }
 
 // ---------- the coming days ----------
-// Where the running program's next days land, from today on: a day you've already set up keeps its
+// Where the running program's next days land, from today on. Days are only filled as far as you've built the
+// plan out (run.until, see buildPlan); past that they stay empty. A day you've already set up keeps its
 // session, a rest day stays a rest day, a day with other planned or logged sets is left alone, and every
 // other day takes the next program day in order. Map date → { wk, dy, setUp }.
-export function forecast(until) {
+// opts.all: ignore how far it's built out. opts.rest: rest days to use instead of the saved ones.
+export const builtUntil = () => active()?.run.until || '';
+export function forecast(until, opts = {}) {
   const out = new Map();
   const p = active();
   const st = p && status(p);
   if (!st?.next) return out;
   const t = C.isoDate(new Date());
+  const rest = opts.rest || S.settings.restDays || {};
+  const open = opts.all ? until : p.run.until || '';
   const m = sessions(p);
   const skipped = new Set(p.run.skipped || []);
   const pinned = new Map(), pinnedKeys = new Set();
@@ -717,16 +722,62 @@ export function forecast(until) {
   };
   for (let d = t, i = 0; d <= until && i < 400; d = C.addDays(d, 1), i++) {
     if (pinned.has(d)) { out.set(d, pinned.get(d)); continue; }
-    if (busy.has(d) || S.settings.restDays?.[d] === 1) continue;
+    if (d > open || busy.has(d) || rest[d] === 1) continue;
     const r = take();
-    if (!r) break;
+    if (!r) continue; // the program is done; a day set up further on still counts
     out.set(d, { ...r, setUp: false });
   }
   return out;
 }
 
-// Push the plan back a day from a date (it becomes a rest day, everything after moves a day later), or
-// pull it in a day (a rest day is filled by what came after it, everything after moves a day earlier).
+// Build the plan out for a number of weeks, resting on the same weekdays every 7 days (restDow: 0 = Sunday).
+// Starts today, or tomorrow once today has logged sets. Replaces the rest days marked in that stretch (and in
+// the last one built); days with sets on them keep them. planOut works it out without saving anything.
+export function planOut(weeks, restDow) {
+  const t = C.isoDate(new Date());
+  const from = S.data.sets.some((s) => s.date === t && C.isDone(s)) ? C.addDays(t, 1) : t;
+  const until = C.addDays(from, weeks * 7 - 1);
+  const clearTo = builtUntil() > until ? builtUntil() : until;
+  const base = Object.fromEntries(Object.entries(S.settings.restDays || {}).filter(([d]) => d < from || d > clearTo));
+  const rest = { ...base };
+  const taken = new Set(S.data.sets.filter((s) => s.date >= from).map((s) => s.date));
+  for (let d = from; d <= until; d = C.addDays(d, 1)) if (restDow.includes(C.parseIso(d).getDay()) && !taken.has(d)) rest[d] = 1;
+  const days = new Map([...forecast(until, { all: true, rest })].filter(([d]) => d >= from));
+  // a program that ends inside the stretch leaves the days after it empty, not resting
+  const p = active();
+  const last = [...days.keys()].pop() || from;
+  const all = days.size && p?.weeks > 0 ? days.get(last) : null;
+  const ends = !!all && forecast(C.addDays(until, 60), { all: true, rest }).size === forecast(until, { all: true, rest }).size;
+  if (ends) for (const d of Object.keys(rest)) if (d > last && d <= until) delete rest[d];
+  const nRest = Object.keys(rest).filter((d) => d >= from && d <= until).length;
+  return { from, until, rest, days, nRest, last, ends };
+}
+async function setUntil(runId, until) {
+  const p = S.data.programs.find((x) => x.run?.id === runId);
+  if (p) await S.put('programs', { ...p, run: { ...p.run, until } });
+}
+// Both return an undo function.
+export async function buildPlan(weeks, restDow) {
+  const p = active();
+  const plan = planOut(weeks, restDow);
+  return savePlan(p.run, plan.rest, plan.until);
+}
+// Empties the coming days again; workouts already set up stay.
+export async function clearPlan() {
+  const { run } = active();
+  const t = C.isoDate(new Date());
+  const rest = Object.fromEntries(Object.entries(S.settings.restDays || {}).filter(([d]) => d < t || d > (run.until || '')));
+  return savePlan(run, rest, '');
+}
+async function savePlan(run, rest, until) {
+  const before = { rest: { ...(S.settings.restDays || {}) }, until: run.until || '' };
+  await S.saveSettings({ restDays: rest });
+  await setUntil(run.id, until);
+  return async () => { await S.saveSettings({ restDays: before.rest }); await setUntil(run.id, before.until); };
+}
+
+// Push the plan back n days from a date (those days become rest days, everything from there moves n days
+// later), or pull it in (n = -1, -2…: that many rest days are filled by what came after them).
 // Only today and later move; logged sets never move; anything that would make that happen is refused.
 // Moves planned sets, rest days and that day's notes together. Returns an undo function.
 const dateKeyed = (id) => {
@@ -735,41 +786,53 @@ const dateKeyed = (id) => {
   m = /^(\d{4}-\d{2}-\d{2})\|(.+)$/.exec(id); if (m) return [m[1], (d) => `${d}|${m[2]}`];
   return null;
 };
-export function shiftCheck(from, dir) {
+// How many rest days in a row start on this date: as far as the plan can be pulled in.
+export function restRun(from) {
+  let n = 0;
+  while (n < 60 && S.settings.restDays?.[C.addDays(from, n)] === 1 && !S.data.sets.some((s) => s.date === C.addDays(from, n))) n++;
+  return n;
+}
+export function shiftCheck(from, n) {
   const t = C.isoDate(new Date());
   if (from < t) return 'Only today and later days can move.';
-  const later = S.data.sets.filter((s) => (dir > 0 ? s.date >= from : s.date > from));
-  if (later.some(C.isDone)) return dir > 0 && S.data.sets.some((s) => s.date === from && C.isDone(s)) ? 'This day has logged sets. Pick the next day instead.' : 'A later day has logged sets, so the plan can\'t move past it.';
-  if (dir < 0) {
+  if (S.data.sets.some((s) => s.date >= from && C.isDone(s))) return S.data.sets.some((s) => s.date === from && C.isDone(s)) ? 'This day has logged sets. Pick the next day instead.' : 'A later day has logged sets, so the plan can\'t move past it.';
+  if (n < 0) {
     if (S.data.sets.some((s) => s.date === from)) return 'This day has sets on it. Only a rest day can be filled.';
-    if (S.settings.restDays?.[from] !== 1) return 'Only a rest day can be filled.';
+    if (restRun(from) < -n) return 'Only a rest day can be filled.';
   }
   return '';
 }
-export async function shiftPlan(from, dir) {
-  const why = shiftCheck(from, dir);
+export async function shiftPlan(from, n) {
+  const why = shiftCheck(from, n);
   if (why) throw new Error(why);
-  const moves = (d) => (dir > 0 ? d >= from : d > from);
+  const first = n > 0 ? from : C.addDays(from, -n); // the first day that moves
+  const moves = (d) => d >= first;
   const sets = S.data.sets.filter((s) => moves(s.date));
-  const notes = S.data.notes.map((n) => [n, dateKeyed(n.id)]).filter(([, k]) => k && moves(k[0]));
+  const notes = S.data.notes.map((x) => [x, dateKeyed(x.id)]).filter(([, k]) => k && moves(k[0]));
   const restBefore = { ...(S.settings.restDays || {}) };
+  const run = active()?.run;
+  const untilBefore = run?.until || '';
   const rest = {};
   for (const [d, v] of Object.entries(restBefore)) {
     if (!moves(d)) rest[d] = v;
-    else if (v === 1) rest[C.addDays(d, dir)] = 1;
+    else if (v === 1) rest[C.addDays(d, n)] = 1;
   }
-  if (dir > 0) rest[from] = 1;
-  else delete rest[from];
-  // notes: delete every old key first, then write the new ones (keys move into each other's places)
-  await S.delMany('notes', notes.map(([n]) => n.id));
-  await S.putMany('notes', notes.map(([n, [d, mk]]) => ({ ...n, id: mk(C.addDays(d, dir)) })));
-  await S.putMany('sets', sets.map((s) => ({ ...s, date: C.addDays(s.date, dir) })));
+  for (let i = 0; i < Math.abs(n); i++) { if (n > 0) rest[C.addDays(from, i)] = 1; else delete rest[C.addDays(from, i)]; }
+  // notes: delete every old key first, then write the new ones (keys move into each other's places). A note
+  // already on a filled rest day is kept with the one that lands on it.
+  await S.delMany('notes', notes.map(([x]) => x.id));
+  const moved = notes.map(([x, [d, mk]]) => ({ ...x, id: mk(C.addDays(d, n)) }));
+  const under = moved.map((x) => S.get('notes', x.id)).filter(Boolean);
+  await S.putMany('notes', moved.map((x) => { const u = S.get('notes', x.id); return u?.text && x.text ? { ...x, text: `${u.text}\n${x.text}` } : x; }));
+  await S.putMany('sets', sets.map((s) => ({ ...s, date: C.addDays(s.date, n) })));
   await S.saveSettings({ restDays: rest });
+  if (untilBefore >= first) await setUntil(run.id, C.addDays(untilBefore, n));
   return async () => {
-    await S.delMany('notes', notes.map(([n, [d, mk]]) => mk(C.addDays(d, dir))));
-    await S.putMany('notes', notes.map(([n]) => n));
+    await S.delMany('notes', moved.map((x) => x.id));
+    await S.putMany('notes', [...notes.map(([x]) => x), ...under]);
     const now = new Map(S.data.sets.map((s) => [s.id, s]));
     await S.putMany('sets', sets.filter((s) => now.has(s.id)).map((s) => ({ ...now.get(s.id), date: s.date })));
     await S.saveSettings({ restDays: restBefore });
+    if (untilBefore >= first) await setUntil(run.id, untilBefore);
   };
 }

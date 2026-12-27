@@ -1554,9 +1554,18 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .calgrid .day.plan i b { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .calgrid .day.plan { background: color-mix(in srgb, var(--accent) 9%, var(--bg2)); }
 .caldex.plan b { font-weight: 600; }
-.calshift { margin: 2px 0 8px; display: flex; gap: 8px; }
-.calshift button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; }
-.calshift button svg { width: 16px; height: 16px; transform: scaleX(-1); }
+/* calendar: one bar for building the plan out and moving it */
+.planbar { display: flex; margin: 10px 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; }
+.planbar button { flex: 1; min-height: 46px; padding: 0 6px; background: none; border-radius: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.planbar button + button { border-left: 1px solid var(--line); }
+.planbar button[aria-disabled=true] { color: var(--mute); opacity: .55; }
+.planbox h3 { margin: 0 0 12px; }
+.planbox .lab { margin: 14px 0 6px; }
+.dowpick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dowpick button { min-height: 44px; padding: 0; border-radius: 10px; font-weight: 700; }
+.dowpick button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); }
+.planbox .pbsay { margin: 14px 0 0; }
+.planbox .pbclear { background: none; color: var(--mute); width: 100%; margin-top: 6px; min-height: 40px; padding: 0; font-weight: 500; }
 .shiftlist { margin: 6px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 /* calories: app estimate beside the watch */
 .kcal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

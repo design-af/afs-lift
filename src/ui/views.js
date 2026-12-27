@@ -13,6 +13,7 @@ import { targetLines } from './log.js';
 import { kcalLine, kcalRefresh } from './kcal-ui.js';
 import { nutritionCard } from './food-prog.js';
 import { short } from './log.js';
+import { planBar } from './cal-plan.js';
 
 // ---------------------------------------------------------------- Calendar
 export function viewCalendar() {
@@ -40,7 +41,7 @@ export function viewCalendar() {
   const sel = ui.calSel;
   const head = Array.from({ length: 7 }, (_, i) => `<div class="dow">${names[(i + S.settings.weekStart) % 7]}</div>`).join('');
   let cells = '';
-  let nRest = 0;
+  let nRest = 0, nPlan = 0;
   for (let i = 0; i < lead; i++) cells += '<div></div>';
   for (let d = 1; d <= days; d++) {
     const iso = `${ui.month}-${String(d).padStart(2, '0')}`;
@@ -49,6 +50,7 @@ export function viewCalendar() {
     const cols = (logged.length ? logged : plan).slice(0, 4);
     const rest = !cols.length && P.isRestDay(iso);
     if (rest) nRest++;
+    if (!logged.length && fc.has(iso)) nPlan++;
     cells += `<button class="day ${iso === today() ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${logged.length ? 'has' : ''} ${plan.length ? 'plan' : ''} ${rest ? 'rest' : ''}" data-act="calday" data-date="${iso}" ${rest ? 'aria-label="Rest day"' : plan.length ? 'aria-label="Planned"' : ''}>
       <span>${d}</span><i>${rest ? icon('moon') : cols.map((c) => `<b style="${plan.length ? 'color' : 'background'}:${c}"></b>`).join('')}</i></button>`;
   }
@@ -62,7 +64,8 @@ export function viewCalendar() {
     </header>
     <div class="scroll">
       <div class="calgrid">${head}${cells}</div>
-      <p class="muted center small">${byDate.size} workout${byDate.size === 1 ? '' : 's'}${nRest ? ` · ${nRest} rest day${nRest === 1 ? '' : 's'}` : ''} this month</p>
+      <p class="muted center small">${byDate.size} workout${byDate.size === 1 ? '' : 's'}${nPlan ? ` · ${nPlan} planned` : ''}${nRest ? ` · ${nRest} rest day${nRest === 1 ? '' : 's'}` : ''} this month</p>
+      ${planBar(sel)}
       ${sel ? calDayCard(sel) : ''}
     </div>`;
 }
@@ -94,9 +97,6 @@ export function calDayCard(date) {
   };
   if (exIds.length) queueMicrotask(() => kcalRefresh(date));
   const rest = P.isRestDay(date);
-  const future = date >= today();
-  const pushWhy = future ? P.shiftCheck(date, 1) : '';
-  const canPush = future && !pushWhy, canPull = future && rest && !P.shiftCheck(date, -1);
   const title = prog ? `${esc(prog.name)}${day ? ` · ${esc(day.name)}` : ''}` : fday ? `${esc(fp.name)} · ${esc(fday.name)}` : exIds.length ? 'Workout' : sets.length ? 'Planned' : rest ? 'Rest day' : 'No workout';
   const body = exIds.length ? exIds.map(line).join('')
     : fday ? `<p class="muted small">${f.setUp ? 'Set up' : 'Planned'} · week ${f.wk}${(fp.deloadWeeks || []).includes(f.wk) ? ' · deload' : ''}</p>${fitems.map(fline).join('')}`
@@ -105,11 +105,9 @@ export function calDayCard(date) {
   return `<section class="card calday">
     <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${title}</h3></div>
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
-    ${canPush || canPull ? `<div class="btns calshift">${canPush ? `<button data-act="calshift" data-date="${date}" data-dir="1">Push back a day</button>` : ''}${canPull ? `<button data-act="calshift" data-date="${date}" data-dir="-1">Pull in a day</button>` : ''}</div>` : ''}
-    ${future && pushWhy && (fday || rest) ? `<p class="muted small">${esc(pushWhy)}</p>` : ''}
     ${exIds.length ? kcalLine(date) : ''}
-    ${body}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
+    ${body}
   </section>`;
 }
 

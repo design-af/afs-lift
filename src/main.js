@@ -14,6 +14,7 @@ import { sheetWorkoutTime } from './ui/sheets-workout.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
+import './ui/cal-plan.js';
 import './ui/actions-workout.js';
 import './ui/events.js';
 import * as Timer from './timer.js';

@@ -42,25 +42,7 @@ A.today = () => { ui.date = today(); ui.stack = []; ui.tab = 'log'; render(); };
 A.pickdate = () => push({ type: 'datepick' });
 A.godate = () => { const v = $('#dp').value; if (v) { ui.date = v; ui.stack = []; ui.tab = 'log'; render(); } };
 A.month = (d) => { const [y, m] = ui.month.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.month = C.isoDate(dt).slice(0, 7); render(); };
-// Calendar: the first tap shows that day under the month; tapping it again (or Open) goes to it.
-// Push the plan back a day from the chosen day, or pull it in a day to fill a rest day. Shows what moves,
-// asks, then offers an undo.
-A.calshift = async (d) => {
-  const from = d.date, dir = Number(d.dir);
-  const why = P.shiftCheck(from, dir);
-  if (why) return toast(why);
-  const p = P.active();
-  const fc = P.forecast(C.addDays(from, 45));
-  const lines = [...fc].filter(([dt]) => (dir > 0 ? dt >= from : dt > from)).slice(0, 4)
-    .map(([dt, f]) => `<li><b>${esc(p.days[f.dy].name)}</b> <span class="muted">wk ${f.wk}</span> · ${esc(shortDate(dt))} → ${esc(shortDate(C.addDays(dt, dir)))}</li>`).join('');
-  const head = dir > 0 ? `<b>${esc(dateLabel(from))}</b> becomes a rest day, and everything after it moves one day later.` : `The rest day on <b>${esc(dateLabel(from))}</b> is filled: everything after it moves one day earlier.`;
-  const ok = await modal(`<h3>${dir > 0 ? 'Push back a day' : 'Pull in a day'}</h3><p>${head}</p>${lines ? `<ul class="shiftlist">${lines}</ul>` : ''}<p class="muted small">Rest days, set-up workouts and notes move with the plan. Nothing you've logged moves.</p><div class="btns"><button data-m="no">Cancel</button><button class="primary" data-m="ok">${dir > 0 ? 'Push back' : 'Pull in'}</button></div>`);
-  if (ok !== true) return;
-  let undo;
-  try { undo = await P.shiftPlan(from, dir); } catch (err) { return toast(err.message); }
-  render();
-  toastAction(dir > 0 ? 'Plan pushed back a day' : 'Plan pulled in a day', 'Undo', async () => { await undo(); render(); toast('Back as it was'); }, 8000);
-};
+// Calendar (its plan bar is in cal-plan.js): the first tap shows that day under the month; tapping it again (or Open) goes to it.
 A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'; } else ui.calSel = d.date; render(); };
 A.back = async () => {
   const st = top();

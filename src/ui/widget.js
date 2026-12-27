@@ -92,6 +92,9 @@ function barData() {
   const t = today();
   const p = P.active();
   const fc = P.forecast(C.addDays(t, 14));
+  // past where the plan is built out, a day isn't a rest day: it shows the program day that's up next
+  const until = P.builtUntil();
+  const loose = [...P.forecast(C.addDays(t, 14), { all: true })].find(([d]) => d > until && !fc.has(d))?.[1];
   const pick = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).filter((k) => k !== 'next');
   const stats = pick.map(short).filter(Boolean).slice(0, 2).join(' · ');
   const dayName = (f) => (p && p.days[f.dy]?.name) || 'Workout';
@@ -116,8 +119,9 @@ function barData() {
     const f = fc.get(d);
     if (f) { days[d] = { k: 'TODAY', t: `${dayName(f)} · Week ${f.wk}`, s: stats }; continue; }
     if (!p) { days[d] = { k: 'AFS LIFT', t: 'Free training', s: stats }; continue; }
+    if (loose && d > until && S.settings.restDays?.[d] !== 1) { days[d] = { k: 'UP NEXT', t: `${dayName(loose)} · Week ${loose.wk}`, s: stats }; continue; }
     const nx = [...fc].find(([dd]) => dd > d);
-    days[d] = { k: 'REST DAY', t: nx ? `Next: ${dayName(nx[1])}, ${whenOf(nx[0], d)}` : 'Rest', s: stats };
+    days[d] = { k: 'REST DAY', t: nx ? `Next: ${dayName(nx[1])}, ${whenOf(nx[0], d)}` : loose ? `Next: ${dayName(loose)}` : 'Rest', s: stats };
   }
   const ws = C.weekStartOf(t, S.settings.weekStart);
   const dots = {};
