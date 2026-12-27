@@ -1808,3 +1808,9 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .scanlead small { color: var(--mute); font-size: 13px; }
 .scanask { margin-bottom: 12px; }
 .scanfoot button { background: none; padding: 6px; color: var(--accent); font-size: 13px; }
+
+/* body weight history */
+.chart .wmark { fill: var(--mute); }
+.wrange { margin: 12px 0 8px; }
+.wodd { align-items: flex-start; }
+.wodd small { display: block; color: var(--mute); font-size: 13px; }

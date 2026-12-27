@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless checks for the Food tab (npm run test:food). Sample data only.
 SHOTS=<folder> also saves screenshots at three phone sizes."""
-import asyncio, os, signal, subprocess, sys, time
+import asyncio, datetime, os, signal, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -82,6 +82,17 @@ async def steps(b, w, h, full, errs):
         await back(); await T(); await shot('05g-two-scans')
         for _ in range(2): await pg.locator('[data-act=scanopen]').first.click(); await T(); await pg.click('[data-act=scandel]'); await T(); await pg.locator('.modal button:has-text("Delete"), #modal button:has-text("Delete")').first.click(); await T(300)
         check('scans can be deleted', await pg.locator('.scancard').count() == 0)
+        # weigh-ins from a made-up Cronometer file
+        d = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
+        csv = 'Day,Group,Metric,Unit,Amount\n' + ''.join(f'{d(700 - i * 5)},A,"Weight",lbs,{230 - i * 0.6 + (i % 3) * 0.8:.1f}\n' for i in range(50)) + f'{d(300)},A,"Weight",lbs,225.0\n{d(200)},A,"Weight",lbs,196.0\n{d(200)},A,"Body Fat",%,21.0\n'
+        async def pick(body): await pg.set_input_files('#cm-file', {'name': 'biometrics.csv', 'mimeType': 'text/csv', 'buffer': body.encode()}); await T(400)
+        await pg.click('[data-act=bodyview][data-v=measure]'); await T(); await pg.click('[data-act=wimport]'); await T()
+        await pick('Date,Exercise\n1,2'); check('a wrong file is explained', 'biometrics' in await txt('#layer .fwarn'))
+        await pick(csv); t = await txt('#layer .sheet'); check('the import shows what is new and asks about the odd one', '51 new weigh-ins' in t and '225 lb on' in t, t[:500]); await shot('05h-cronometer')
+        await pg.evaluate("() => document.querySelector('#layer .sheet .scroll').scrollTo(0, 9999)"); await shot('05i-odd')
+        await pg.click('[data-act=wbring]'); await T(400); t = await txt('#layer .sheet'); check('the weight page shows the whole history', 'From highest' in t and 'Show all 60' in t, t[:700])
+        await pg.evaluate("() => document.querySelector('.npstats').scrollIntoView()"); await shot('05j-weight')
+        await pg.click('#toast .tact'); await T(300); check('the import can be undone', 'Show all' not in await txt('#layer .sheet')); await pg.click('[data-act=wrange][data-v="30"]'); await T(); await shot('05k-month')
         await back(); await pg.click('[data-tab=food]'); await T(); await pg.click('[data-act=npnew]'); await T(); await pg.click('[data-act=nptpl][data-v=cut]'); await T(); await pg.click('[data-act=npset][data-k=how][data-v=logs]'); await T()
     ago = await pg.evaluate("() => { const d = new Date(); d.setDate(d.getDate() - 8); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }")
     await pg.fill('#np-start', ago); await T(); await pg.click('[data-act=npsave]'); await T(400)

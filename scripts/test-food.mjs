@@ -5,6 +5,7 @@ import * as S from '../src/store.js';
 import * as C from '../src/calc.js';
 import * as F from '../src/food.js';
 import * as L from '../src/foodplan.js';
+import * as H from '../src/weights.js';
 import * as B from '../src/scans.js';
 import * as X from '../src/supps.js';
 import * as N from '../src/foodprog.js';
@@ -256,5 +257,22 @@ await t('a scan pasted from Claude', () => {
   const r = B.parseScan('Here you go:\n```json\n{"format":"afs-lift-scan","version":1,"unit":"lb","date":"2026-06-01","weight":200,"fat":50,"lean":143,"bone":7,"pct":25,"plan":{"act":1.375,"phases":[{"cal":-0.6,"weeks":8}]}}\n```');
   assert.equal(r.fields.weight, 200); assert.equal(r.plan.phases[0].cal, -0.25); assert.ok(B.clean(r.fields).scan); // never a crash diet, whatever it says
   assert.ok(B.parseScan('hello').err); assert.ok(B.parseScan('{"format":"other"}').err);
+});
+await t('Cronometer weigh-ins: one a day, units, odd ones flagged, nothing overwritten', async () => {
+  const csv = ['Day,Group,Metric,Unit,Amount', '2025-01-01,A,"Weight (Samsung Health)",lbs,201.2', '2025-01-01,A,"Weight",lbs,201.0', '2025-01-03,A,"Weight (Health Connect)",kg,90', '2025-01-03,A,"Heart Rate (Health Connect)",bpm,60', '2025-02-01,A,"Weight",lbs,230.0', '2025-03-01,A,"Weight",lbs,195.0', '2025-03-02,A,"Weight (Samsung Health)",lbs,190.0', '2025-03-02,A,"Weight",lbs,195.5', '2025-01-03,A,"Body Fat (Health Connect)",%,0.185', '2025-03-01,A,"Body Fat",%,20.0', ''].join('\r\n');
+  const r = H.readCronometer(csv);
+  assert.equal(r.weights.length, 5); near(r.weights[0].value / B.LB, 201, 0.01); near(r.weights[1].value, 90, 0.01); near(r.fat[0].value, 18.5, 0.01);
+  assert.deepEqual(r.weights.filter((x) => x.odd).map((x) => x.date), ['2025-02-01']); assert.equal(r.weights[4].also.length, 1); assert.equal(r.weights[0].also.length, 0);
+  await S.put('records', { id: 'mine', measureId: 'bodyweight', date: '2025-01-01', value: 91 });
+  const p = H.plan(r, new Set(['2025-02-01'])); assert.equal(p.kept, 1); assert.equal(p.weights.length, 3);
+  const n = S.data.records.length, base = B.base('2026-03-20'), burn = L.window('2026-03-20').weights.length, undo = await H.bringIn(p);
+  assert.equal(S.data.records.length, n + 5); assert.equal(S.get('records', 'mine').value, 91); assert.equal(H.plan(r, new Set(['2025-02-01'])).weights.length, 0);
+  assert.deepEqual(B.base('2026-03-20'), base); assert.equal(L.window('2026-03-20').weights.length, burn); // old history leaves today's numbers alone
+  await undo(); assert.equal(S.data.records.length, n); assert.equal(S.get('measures', H.FAT.id), undefined);
+  assert.throws(() => H.readCronometer('Date,Exercise\n2025-01-01,Squat'), /biometrics/);
+});
+await t('the weight trend smooths, and starts over after a long gap', () => {
+  const tr = H.trend([{ date: '2025-01-01', y: 200 }, { date: '2025-01-02', y: 204 }, { date: '2025-06-01', y: 180 }]);
+  assert.ok(tr[1].y > 200 && tr[1].y < 201); assert.equal(tr[2].y, 180);
 });
 console.log(`food checks passed (${n})`);

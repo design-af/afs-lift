@@ -11,6 +11,7 @@ import * as X from '../exlib.js';
 import { W, esc, ex, icon, push, renderLayer, setsFor, sheetHead, shortDate, unit, uOf } from './core.js';
 import { photoGrid } from './sheets-insights.js';
 import { scanTab } from './scans.js';
+import { recRows, weightImportBtn, weightView } from './weights.js';
 
 // ---- body tracker
 export function sheetBody(st) {
@@ -37,9 +38,10 @@ export function sheetBody(st) {
         <label class="lab">${esc(m.name)}${u ? ` (${esc(u)})` : ''}</label>
         <div class="row2"><input id="b-val" inputmode="decimal" placeholder="${recs[0] ? show(recs[0].value) : ''}"><input id="b-date" type="date" value="${ui.date}"></div>
         <div class="btns"><button class="primary" data-act="savebody">Save</button>${!['bodyweight', 'bodyfat'].includes(m.id) ? '<button class="danger" data-act="delmeasure">Delete measure</button>' : ''}</div></div>
-        <div class="card chartcard">${lineChart(pts, { fmt: (v) => C.num(v, 1), extra: avg.length ? [{ points: avg, color: '#f1f2f4', dash: true }] : [] })}<div class="readout" id="readout">${avg.length ? `Dashed line: 7-entry average · now ${C.num(avg[avg.length - 1].y, 1)} ${esc(u)}` : 'Tap a point for its value'}</div></div>
+        ${m.id === 'bodyweight' ? weightView(st, recs) : `<div class="card chartcard">${lineChart(pts, { fmt: (v) => C.num(v, 1), extra: avg.length ? [{ points: avg, color: '#f1f2f4', dash: true }] : [] })}<div class="readout" id="readout">${avg.length ? `Dashed line: 7-entry average · now ${C.num(avg[avg.length - 1].y, 1)} ${esc(u)}` : 'Tap a point for its value'}</div></div>`}
         ${m.id === 'bodyweight' && S.settings.hcWeight ? `<button class="chip ghost" data-act="hcpull">Pull weights from Health Connect</button>` : ''}
-        ${recs.map((r) => `<div class="card brow"><span>${shortDate(r.date)}</span><b>${show(r.value)} ${esc(u)}</b><button class="icon sm" data-act="delrec" data-id="${r.id}" aria-label="Delete">${icon('x')}</button></div>`).join('')}` : ''}
+        ${m.id === 'bodyweight' ? weightImportBtn() : ''}
+        ${recRows(st, recs, show, u)}` : ''}
     </div>`;
 }
 

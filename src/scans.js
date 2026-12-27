@@ -44,11 +44,13 @@ export async function remove(id) {
 }
 
 // ---- you today
-// The last measurement to go by: a scan, or failing that a body fat entry with a weigh-in within a week of it
+// The last measurement to go by: a scan, or failing that a body fat entry from the last few months with a weigh-in
+// within a week of it. Older ones say little about you now.
+const FRESH = 120;
 export function base(today = iso()) {
   const s = list().find((x) => x.date <= today);
   if (s) return { date: s.date, kg: s.kg, lean: s.kg - s.fat, from: 'scan', id: s.id };
-  const f = S.data.records.filter((r) => r.measureId === 'bodyfat' && r.value >= 3 && r.value <= 65 && r.date <= today).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const f = S.data.records.filter((r) => r.measureId === 'bodyfat' && r.value >= 3 && r.value <= 65 && r.date <= today && r.date >= C.addDays(today, -FRESH)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   if (!f) return null;
   const off = (r) => Math.abs(C.parseIso(r.date) - C.parseIso(f.date)) / 864e5;
   const w = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && off(r) <= 7).sort((a, b) => off(a) - off(b))[0];
