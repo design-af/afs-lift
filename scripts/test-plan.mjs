@@ -122,4 +122,44 @@ await S.put('programs', { ...S.get('programs', 'p1'), restAfter: undefined });
 assert.equal(P.restPattern(P.active()).reduce((a, b) => a + b), 3, 'a 7-day week to begin with');
 for (const [n, wk, dy] of [[-14, 1, 0], [-13, 1, 1], [-11, 1, 2], [-10, 1, 3], [-7, 2, 0]]) await did(n, wk, dy);
 assert.deepEqual(P.restPattern(P.active()), [0, 1, 0, 2], 'then what you have been doing');
+
+// Rest: a planned workout makes room, tapping again fills it; an empty day is only marked
+await start(0);
+await P.buildPlan(1, rest, at(-1));
+let was = snap();
+let undo = await P.toggleRest(at(1));
+assert.equal(line(9), 'ArBrCDrr.');
+await undo();
+assert.equal(snap(), was);
+await P.toggleRest(at(1)); await P.toggleRest(at(1));
+assert.equal(line(9), 'ABrCDrr..');
+await P.toggleRest(at(8));
+assert.equal(line(10), 'ABrCDrr.r.');
+await P.toggleRest(at(8));
+assert.equal(line(10), 'ABrCDrr...');
+
+// Delete: the day empties and nothing moves; the program goes on past it while later days are planned
+const skipped = () => P.active().run.skipped || [];
+undo = await P.deletePlanned(at(1));
+assert.equal(line(8), 'A..CDrr.');
+assert.deepEqual(skipped(), ['1|1']);
+await undo();
+assert.equal(line(8), 'ABrCDrr.');
+assert.deepEqual(skipped(), []);
+await P.deletePlanned(at(2));
+assert.equal(line(8), 'AB.CDrr.', 'a rest day');
+await P.deletePlanned(at(4));
+assert.deepEqual(skipped(), [], 'the last one is only unplanned');
+await P.deletePlanned(at(1)); await P.deletePlanned(at(3));
+assert.equal(line(8), 'A.......');
+assert.deepEqual(skipped(), [], 'nothing planned after them: none are lost');
+assert.deepEqual(P.nextUnplanned(), { wk: 1, dy: 1 });
+// a set-up day loses its sets, and undo brings them back
+await P.clearPlan();
+await P.startSession(P.active(), 1, 0, at(1));
+was = snap();
+undo = await P.deletePlanned(at(1));
+assert.equal(S.data.sets.length, 0);
+await undo();
+assert.equal(snap(), was);
 console.log('plan checks passed');

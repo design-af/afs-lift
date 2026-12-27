@@ -827,12 +827,66 @@ export async function buildPlan(weeks, restAfter, after) {
 }
 // Empties the coming days again, marked rest days too; workouts already set up stay.
 export async function clearPlan() {
+  const undo = snapshot();
   const { run } = active();
   const t = C.isoDate(new Date());
-  const rest = { ...(S.settings.restDays || {}) };
-  await S.saveSettings({ restDays: Object.fromEntries(Object.entries(rest).filter(([d]) => d < t)) });
+  await S.saveSettings({ restDays: Object.fromEntries(Object.entries(S.settings.restDays || {}).filter(([d]) => d < t)) });
   await setSched(run.id, []);
-  return async () => { await S.saveSettings({ restDays: rest }); await setSched(run.id, run.sched || []); };
+  await settleCuts();
+  return undo;
+}
+// Keeps the run's plan and the rest days as they are now, to put back later.
+function snapshot() {
+  const rest = { ...(S.settings.restDays || {}) };
+  const run = active()?.run;
+  return async () => {
+    await S.saveSettings({ restDays: rest });
+    const p = run && S.data.programs.find((x) => x.run?.id === run.id);
+    if (p) await S.put('programs', { ...p, run: { ...p.run, sched: run.sched, skipped: run.skipped, cut: run.cut } });
+  };
+}
+// Workouts deleted from the calendar (run.cut) count as skipped only while a later one is still planned, set up
+// or done, so the program goes on past them. With nothing after them they're simply not planned any more.
+async function settleCuts() {
+  const p = active();
+  if (!p?.run.cut?.length) return;
+  const nth = (e) => e.wk * 100 + e.dy;
+  const off = new Set([...(p.run.skipped || []), ...p.run.cut]);
+  const live = [...(p.run.sched || []), ...sessions(p).values()].filter((e) => !off.has(key(e.wk, e.dy)));
+  const last = Math.max(0, ...live.map(nth));
+  const skips = p.run.cut.filter((k) => { const [wk, dy] = k.split('|').map(Number); return nth({ wk, dy }) < last; });
+  const kept = (p.run.skipped || []).filter((k) => !p.run.cut.includes(k));
+  await S.put('programs', { ...p, run: { ...p.run, skipped: [...kept, ...skips] } });
+}
+// Takes whatever is planned on a day off the calendar: its workout with the sets not logged yet, or its rest.
+// Nothing else moves. Returns an undo function.
+export async function deletePlanned(date) {
+  const back = snapshot();
+  const p = active();
+  const f = p && forecast(date).get(date);
+  const sets = S.data.sets.filter((s) => s.date === date && !C.isDone(s));
+  const notes = ['ord|', 'ss|'].map((k) => S.get('notes', k + date)).filter((n) => n && sets.length);
+  if (isRestDay(date)) await setRestDay(date, false);
+  if (sets.length) await S.delMany('sets', sets.map((s) => s.id));
+  if (notes.length) await S.delMany('notes', notes.map((n) => n.id));
+  if (f) {
+    const k = key(f.wk, f.dy);
+    await S.put('programs', { ...p, run: { ...p.run, sched: settled(p).filter((e) => key(e.wk, e.dy) !== k), cut: [...new Set([...(p.run.cut || []), k])] } });
+    await settleCuts();
+  }
+  return async () => { await S.putMany('sets', sets); await S.putMany('notes', notes); await back(); };
+}
+// The Rest button: a coming workout moves a day later to make room, a rest day with workouts after it is filled
+// by them, and any other day is just marked or unmarked. Returns an undo function.
+export async function toggleRest(date) {
+  const coming = date >= C.isoDate(new Date());
+  const on = isRestDay(date);
+  const fc = forecast(C.addDays(date, 366));
+  if (coming && !on && (fc.has(date) || S.data.sets.some((s) => s.date === date))) return shiftPlan(date, 1);
+  if (coming && on && [...fc.keys()].some((d) => d > date)) return shiftPlan(date, -1);
+  const undo = snapshot();
+  await setRestDay(date, !on);
+  return undo;
 }
 
 // Push the plan back n days from a date (those days become rest days, everything from there moves n days

@@ -1554,6 +1554,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .planbar { display: flex; margin: 10px 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; }
 .planbar button { flex: 1; min-height: 46px; padding: 0 6px; background: none; border-radius: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .planbar button + button { border-left: 1px solid var(--line); }
+.planbar button[aria-pressed=true] { color: var(--accent); }
 .planbar button[aria-disabled=true] { color: var(--mute); opacity: .55; }
 .planbox h3 { margin: 0 0 12px; }
 .planbox .lab { margin: 14px 0 6px; }

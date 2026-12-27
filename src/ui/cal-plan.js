@@ -3,6 +3,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { A, ui } from './state.js';
+import { clearDay } from './sheets-workout.js';
 import { esc, modal, render, shortDate, toast, toastAction, today } from './core.js';
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -19,10 +20,14 @@ function pushWhy(from) {
 }
 const pullWhy = (sel) => (!sel || !P.restRun(sel) ? 'Tap a coming rest day first, then pull the plan in to fill it.' : P.shiftCheck(sel, -1));
 
+const logged = (d) => S.data.sets.some((s) => s.date === d && C.isDone(s));
+const restWhy = (sel) => (!sel ? 'Tap a day first.' : logged(sel) ? 'This day has logged sets, so it can\'t be a rest day.' : '');
+const delWhy = (sel) => (!sel ? 'Tap a day first.' : S.data.sets.some((s) => s.date === sel) || P.isRestDay(sel) || P.forecast(sel).has(sel) ? '' : 'Nothing to delete on this day.');
+
 export function planBar(sel) {
-  if (ui.month < today().slice(0, 7)) return '';
-  const btn = (act, label, why) => `<button data-act="${act}" ${why ? 'aria-disabled="true"' : ''}>${label}</button>`;
-  return `<div class="planbar">${btn('calbuild', 'Build out', P.active() ? '' : 'x')}${btn('calpush', 'Push back', pushWhy(pushFrom(sel)))}${btn('calpull', 'Pull in', pullWhy(sel))}</div>`;
+  const btn = (act, label, why, extra = '') => `<button data-act="${act}" ${why ? 'aria-disabled="true"' : ''} ${extra}>${label}</button>`;
+  const past = ui.month < today().slice(0, 7); // only the day itself can change there
+  return `<div class="planbar">${past ? '' : `${btn('calbuild', 'Build', P.active() ? '' : 'x', 'aria-label="Build out the plan"')}${btn('calpush', 'Push', pushWhy(pushFrom(sel)), 'aria-label="Push back"')}${btn('calpull', 'Pull', pullWhy(sel), 'aria-label="Pull in"')}`}${btn('calrest', 'Rest', restWhy(sel), `aria-pressed="${!!sel && P.isRestDay(sel)}"`)}${btn('caldel', 'Delete', delWhy(sel))}</div>`;
 }
 
 // A box with a − n + stepper whose text follows what you pick. say(n) returns the preview; done gets n.
@@ -109,4 +114,23 @@ A.calpush = () => {
 A.calpull = () => {
   const why = pullWhy(ui.calSel);
   return why ? toast(why) : shift(ui.calSel, -1, P.restRun(ui.calSel));
+};
+// Rest and Delete act on the selected day at once, with an undo instead of a question.
+A.calrest = async () => {
+  const d = ui.calSel, why = restWhy(d);
+  if (why) return toast(why);
+  const on = P.isRestDay(d);
+  const moved = P.forecast(C.addDays(d, 366));
+  const moves = d >= today() && (on ? [...moved.keys()].some((x) => x > d) : moved.has(d));
+  let undo;
+  try { undo = await P.toggleRest(d); } catch (err) { return toast(err.message); }
+  undoable(`${shortDate(d)}: ${on ? 'rest day removed' : 'rest day'}${moves ? `, plan a day ${on ? 'earlier' : 'later'}` : ''}`, undo);
+};
+A.caldel = async () => {
+  const d = ui.calSel, why = delWhy(d);
+  if (why) return toast(why);
+  if (logged(d) || S.get('notes', 'w|' + d)) return clearDay(d); // a logged or started workout asks first
+  const f = P.forecast(d).get(d);
+  const name = f ? P.active().days[f.dy].name : P.isRestDay(d) ? 'Rest day' : 'Planned sets';
+  undoable(`${name} deleted`, await P.deletePlanned(d));
 };

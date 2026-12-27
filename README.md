@@ -9,7 +9,7 @@ Obtainium tracks this repo's releases and installs updates.
 - **Log**: day-by-day training log, sets of weight × reps (or reps, distance/time, time), set notes,
   workout notes, PR markers, "last time" hint, repeat a previous workout.
 - **Rest timer**: starts on save (configurable per exercise), ±15 s, notification when the app is in the background.
-- **Calendar**: month view with category-coloured dots. Build the program out for any number of weeks with rest days after the program days you choose, push it back or pull it in by days.
+- **Calendar**: month view with category-coloured dots. Build the program out for any number of weeks with rest days after the program days you choose, push it back or pull it in by days, or make a day rest or delete it in one tap.
 - **Routines**: saved workouts with target sets; starting one fills the day with planned sets to tick off.
   Blank weights reuse whatever you lifted last time.
 - **Progress**: per-exercise graphs (est. 1RM, max weight, volume, reps; distance, time, pace for cardio),
