@@ -297,12 +297,13 @@ function latestBodyWeight() {
 // ---------------------------------------------------------------- More
 export function viewMore() {
   const items = [
-    ['prog', 'Progress', 'This week, PRs, weekly report, muscles and exercise graphs'],
+    ['prog', 'Progress', 'This week, PRs, muscles and graphs'],
     ['hub:strength', 'Strength', 'My maxes, lifting clubs and strength score'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
-    ['hub:exercises', 'Exercises', 'Your exercise library, and merging names that are the same lift'],
-    ['hub:data', 'Data', 'Backup and export, import from FitNotes, import a program'],
-    ['settings', 'Settings', 'Units, timers, warm-ups, widget, Health Connect, about'],
+    ['hub:exercises', 'Exercises', 'Your library, and merging duplicate names'],
+    ['imports', 'Import', 'Food, workouts, programs, weigh-ins, scans'],
+    ['export', 'Backup and export', 'Automatic backups, restore, spreadsheet'],
+    ['settings', 'Settings', 'Units, timers, widgets, Health Connect'],
   ];
   return `<header class="top"><h1>More</h1></header>
     <div class="scroll">${items.map(([k, t, d]) => `<button class="card listbtn" data-act="open" data-sheet="${k}"><b>${t}</b>${d ? `<span class="muted small">${d}</span>` : ''}</button>`).join('')}</div>`;

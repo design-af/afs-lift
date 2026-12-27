@@ -102,7 +102,7 @@ export function sheetExport(st) {
   };
   const last = s.lastBackup ? new Date(s.lastBackup) : null;
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `${sheetHead('Export & backup')}
+  return `${sheetHead('Backup and export')}
     <div class="scroll form">
       <h2>Automatic backups</h2>
       <p class="small">${isNative ? `In <b>Documents/${B.FOLDER}</b> (kept if the app is uninstalled). ` : ''}${last ? `Last backup ${last.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'No backup yet'}${s.lastBackupError ? ` · <span class="warn">last try failed: ${esc(s.lastBackupError)}</span>` : ''}</p>

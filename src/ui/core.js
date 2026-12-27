@@ -207,7 +207,6 @@ export const HUBS = {
   muscles: { title: 'Muscles', tabs: [['weekly', 'This week'], ['bodymap', 'Body map']] },
   calc: { title: 'Calculators', tabs: [['plates', 'Plates'], ['onerm', '1RM']] },
   exercises: { title: 'Exercises', tabs: [['library', 'Library'], ['exnames', 'Names']] },
-  data: { title: 'Data', tabs: [['export', 'Backup'], ['import', 'FitNotes'], ['progimport', 'Program']] },
 };
 const hubKept = {};
 function hubWrap(st, fn) {

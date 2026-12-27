@@ -33,7 +33,7 @@ async def run():
         check('boots', not errs, '; '.join(errs))
 
         # pages now live in hubs (tabs) and Settings sections; old names map to where they went
-        WHERE = {'Import from FitNotes': ('Data', 'FitNotes'), 'Export & backup': ('Data', 'Backup'), 'Import a program': ('Data', 'Program'),
+        WHERE = {'Export & backup': ('Backup and export', None),
                  'My maxes': ('Strength', 'Maxes'), 'Lifting clubs': ('Strength', 'Clubs'), 'Strength score': ('Strength', 'Score'),
                  'Exercises': ('Exercises', 'Library'), 'Exercise names': ('Exercises', 'Names'), 'About': ('Settings', None),
                  'Plate calculator': ('Calculators', 'Plates'), '1RM calculator': ('Calculators', '1RM')}
@@ -60,7 +60,9 @@ async def run():
         await pg.click('[data-act=back]')
 
         # FitNotes import
-        await more('Import from FitNotes')
+        await more('Import')
+        check('every import is under More', await pg.locator('#layer .listbtn').count() == 6, '')
+        await pg.click('#layer .listbtn:has-text("FitNotes")'); await T()
         await pg.set_input_files('#imp-file', str(FIX / 'fitnotes-sample.csv')); await T(1500)
         check('import shows what is in the file, by category', await pg.locator('.impcat').count() == 3, str(await pg.locator('.impcat').count()))
         full = await pg.inner_text('[data-act=impgo]')
@@ -76,7 +78,7 @@ async def run():
         await pg.click('[data-act=impgo]'); await T(1500)
         res = await pg.inner_text('#imp-out')
         check('import brings in what was chosen', 'Imported' in res and '880 sets' in res, res[:120])
-        await pg.click('[data-act=back]')
+        for _ in range(2): await pg.click('[data-act=back]'); await T(150)
         check('FitNotes import', not errs)
 
         # program import + start
@@ -328,10 +330,11 @@ async def run():
         check('Home streak opens Progress', await pg.locator('#layer .progfit').count() == 1, '')
         await pg.click('#layer.open [data-act=back]'); await T(200)
         await more('Settings')
-        check('More has 6 rows and Settings has About inside', await pg.locator('#layer #ab-ver').count() == 1, '')
+        check('More opens Settings, and it has About inside', await pg.locator('#layer #ab-ver').count() == 1, '')
         await pg.click('[data-act=back]'); await T(200)
         await pg.click('[data-tab=more]'); await T(200)
-        check('More fits one screen', await pg.locator('#main button.listbtn').count() == 6, str(await pg.locator('#main button.listbtn').count()))
+        fit = await pg.evaluate("() => { const l = [...document.querySelectorAll('#main button.listbtn')]; return [l.length, l.at(-1).getBoundingClientRect().bottom, document.querySelector('#nav').getBoundingClientRect().top]; }")
+        check('More fits one screen', fit[0] == 7 and fit[1] <= fit[2], str(fit))
         for tab in ('home', 'cal', 'programs', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)

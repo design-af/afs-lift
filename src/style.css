@@ -1802,6 +1802,8 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .scanask { margin-bottom: 12px; }
 .scanfoot button { background: none; padding: 6px; color: var(--accent); font-size: 13px; }
 
+.impin { color: var(--accent); }
+
 /* body weight history */
 .chart .wmark { fill: var(--mute); }
 .wrange { margin: 12px 0 8px; }
