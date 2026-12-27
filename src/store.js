@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS = {
   foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
   suppsMended: false, // supplement doses saved wrong by early builds have been put right (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
+  fast: null, // the rolling fast: { on, hours, min, aim, notifyOpen, notifyClose } (src/fasting.js)
+  fastMarks: [], // times you ate without logging it
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',

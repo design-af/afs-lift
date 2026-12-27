@@ -184,7 +184,8 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
       <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
       <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
-      ${sec('', 'Macros', 'Food search', `
+      ${sec('', 'Macros', 'Fasting, food search', `
+      <button class="wide" data-act="fasting">Fasting timer and eating window</button>
       <label class="lab">USDA key <span class="muted small">stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
       <p class="small" id="usda-state">${usdaLine()}</p><button class="wide" data-act="usdaget" ${s.usdaKey ? '' : 'disabled'}>Download USDA foods now</button>
       <p class="muted small">With a free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button>, brands come up as you type, and the USDA's current basic foods and dishes are kept on this phone and checked for updates every month.</p>`)}

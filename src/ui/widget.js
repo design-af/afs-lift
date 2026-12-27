@@ -14,6 +14,7 @@ import { modal, render, today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
 import { recoveryData } from './sore.js';
 import * as K from '../calories.js';
+import { syncFastAlerts } from './fasting.js';
 
 const WidgetData = registerPlugin('WidgetData');
 
@@ -162,7 +163,7 @@ async function send() {
 export function scheduleWidgetUpdate() {
   if (!isNative) return;
   clearTimeout(timer);
-  timer = setTimeout(send, 2000);
+  timer = setTimeout(() => { send(); syncFastAlerts(); }, 2000); // both follow whatever just changed
 }
 
 // ---- what comes back from them

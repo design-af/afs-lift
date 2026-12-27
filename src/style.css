@@ -1936,3 +1936,27 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fsupps button { max-width: 64%; }
 .fsupps button span { min-width: 0; }
 .fsupps em { display: block; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* fasting */
+.npstrip.slim.faststrip > button { min-height: 34px; }
+.faststrip b { flex: none; font-variant-numeric: tabular-nums; }
+.faststrip .fbar { flex: 1; min-width: 30px; margin: 0; }
+.faststrip span:last-child { margin-left: auto; }
+#fastlive > b { font-size: 72px; }
+#fastlive > b small { font: 700 26px/1 var(--display); }
+#fastlive p { margin: 4px 0 0; }
+.fsay { font-weight: 600; }
+.fday { display: grid; grid-template-columns: 42px minmax(0, 1fr) 124px; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; }
+.fday > span { color: var(--mute); }
+.fday > small { font-size: 13px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ftrack { position: relative; height: 12px; border-radius: 3px; background: var(--bg3); overflow: hidden; }
+.ftrack b { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+.ftrack b.plan { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ftrack em { position: absolute; top: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--fg); }
+.ftrack em.out { background: var(--warn); }
+.fday.axis { min-height: 16px; }
+.fday.axis i { position: relative; height: 14px; font-style: normal; }
+.fday.axis em { position: absolute; transform: translateX(-50%); font: 500 11px/14px var(--body); color: var(--mute); white-space: nowrap; }
+.faim { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.faim label { font-weight: 600; }
+.faim input { width: auto; background: var(--bg3); }
+.faim p { margin: 0; }

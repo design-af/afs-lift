@@ -13,6 +13,7 @@ import { suppChips } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
+import { fastStrip, openMin, outside } from './fasting.js';
 import { $, confirmBox, dateLabel, esc, icon, modal, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
 
 // targets as the form keeps them
@@ -78,7 +79,8 @@ function week(date) {
 }
 // calories, protein, carbs, fat in four columns, the same ones for a food and for its hour's totals
 const cells = (n, cls = '') => `<span class="fcols ${cls}"><b>${r0(n.kcal)}<i>kcal</i></b>${[['p', 'P'], ['c', 'C'], ['f', 'F']].map(([k, l]) => `<span>${r0(n[k])}<i>${l}</i></span>`).join('')}</span>`;
-const rowMain = (e, n) => `<button class="fline" data-act="foodedit1" data-id="${e.id}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
+let outs = new Map(); // planned foods that fall in a fast
+const rowMain = (e, n) => `<button class="fline" data-act="foodedit1" data-id="${e.id}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
 // a planned food has a tick to say you had it; an eaten one has a circle to select it
 const row = (e) => {
   const n = F.nutrition(e), on = st0.sel.has(e.id);
@@ -103,6 +105,7 @@ export function viewFood() {
   const date = st0.date, past = date < today(), ahead = date > today();
   // repeating plans land on the days in view
   for (let i = 0, d = C.weekStartOf(date, S.settings.weekStart); i < 7; i++) F.ensurePlan(C.addDays(d, i));
+  outs = outside();
   const list = F.allOn(date), waiting = past ? F.planOn(date) : [];
   // the watch's number arrives late: ask for it, and redraw if it changed
   if (isNative && S.settings.hcCalories && K.metFor(date)) queueMicrotask(async () => { const was = JSON.stringify(L.buffer(date)); await K.refreshWatch(date, hcWorkoutStats); if (JSON.stringify(L.buffer(date)) !== was && ui.tab === 'food' && !ui.stack.length) render(); });
@@ -119,7 +122,7 @@ export function viewFood() {
       <button class="icon flip" data-act="foodday" data-d="1" aria-label="Day after">${icon('back')}</button>
     </header>
     <div class="scroll food">
-      ${progStrip(date)}${week(date)}${summary(date)}
+      ${progStrip(date)}${week(date)}${summary(date)}${fastStrip(date)}
       <div class="fquick"><button data-act="caffeine">Caffeine <b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}${S.settings.cafLimit ? `/${S.settings.cafLimit}` : ''} mg</b></button><button data-act="foodfill">Fill my day</button>${suppChips(date)}</div>
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'Nothing logged on this day.' : ahead ? 'Nothing planned yet.' : 'Nothing logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
@@ -155,12 +158,13 @@ A.foodmenu = async () => {
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
     ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
     ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
-    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('mf', 'Import from MacroFactor')}</div>`);
+    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', 'Timer and eating windows')}${b('mf', 'Import from MacroFactor')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
   if (v === 'all') { F.allOn(date).forEach((e) => st0.sel.add(e.id)); return render(); }
   if (v === 'train') { await S.saveSettings({ foodTrain: { ...(S.settings.foodTrain || {}), [date]: tg.train ? 0 : 1 } }); return render(); }
+  if (v === 'fasting') return A.fasting();
   if (v === 'hours') { await S.saveSettings({ foodAllHours: !S.settings.foodAllHours }); return render(); }
   if (v === 'mf') return A.mfimport();
   A.foodtargets();
@@ -226,8 +230,8 @@ const add = (st, food, amt) => {
   if (st.into) st.into.draft.items.push(it); else { plate.push(it); savePlate(); }
 };
 const listOf = (st) => (st.into ? st.into.draft.items : plate);
-// where a plan starts: the next hour today, breakfast on a day ahead, or after what's already planned there
-const nextTime = (date) => { const l = F.allOn(date).at(-1)?.min; return date === today() ? Math.min(1380, (Math.floor(F.nowMin() / 60) + 1) * 60) : l != null ? Math.min(1380, l + 240) : 480; };
+// where a plan starts: the next hour today, when the eating window opens (or breakfast) on a day ahead, or after what's already planned there
+const nextTime = (date) => { const l = F.allOn(date).at(-1)?.min; return date === today() ? Math.min(1380, (Math.floor(F.nowMin() / 60) + 1) * 60) : l != null ? Math.min(1380, l + 240) : openMin(date) ?? 480; };
 A.foodadd = (d) => {
   const plan = !!d.plan || st0.date > today();
   usePlate(plan ? 'plan' : 'log');

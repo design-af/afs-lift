@@ -69,6 +69,19 @@ export async function cancelRestEnd() {
   await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
 }
 
+// ---------- fasting reminders: the whole set each time, replacing the ones before ----------
+const FAST_IDS = { open: 4401, close: 4402 };
+export const askNotifications = () => prepNotifications();
+export async function scheduleFast(list) {
+  if (!isNative) return;
+  await LocalNotifications.cancel({ notifications: Object.values(FAST_IDS).map((id) => ({ id })) }).catch(() => {});
+  if (!list.length || !(await prepNotifications())) return;
+  await LocalNotifications.createChannel({ id: 'fasting', name: 'Fasting', description: 'When your eating window opens and closes', importance: 4, vibration: true, visibility: 1 }).catch(() => {});
+  await LocalNotifications.schedule({
+    notifications: list.map((r) => ({ id: FAST_IDS[r.key], title: r.title, body: r.body, channelId: 'fasting', group: 'afs_fasting', schedule: { at: new Date(r.at), allowWhileIdle: true } })),
+  }).catch(() => {});
+}
+
 // ---------- live timers in the notification bar (WorkoutTimersPlugin.kt) ----------
 const Timers = registerPlugin('WorkoutTimers');
 let lastWorkout = '';
