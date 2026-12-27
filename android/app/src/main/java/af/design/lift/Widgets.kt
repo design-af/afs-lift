@@ -55,9 +55,12 @@ object Widgets {
 
     /** Redraws just after midnight (or when the phone next wakes), so a new day starts empty. */
     fun atMidnight(ctx: Context, cls: Class<out AppWidgetProvider>) {
-        val i = Intent(ctx, cls).setAction(MidnightAction)
-        val pi = PendingIntent.getBroadcast(ctx, 30 + ALL.indexOf(cls), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000
+        alarm(ctx, cls, 30, LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000)
+    }
+    /** Redraws once more at a time of its own, beside midnight. */
+    fun at(ctx: Context, cls: Class<out AppWidgetProvider>, at: Long) = alarm(ctx, cls, 40, at)
+    private fun alarm(ctx: Context, cls: Class<out AppWidgetProvider>, code: Int, at: Long) {
+        val pi = PendingIntent.getBroadcast(ctx, code + ALL.indexOf(cls), Intent(ctx, cls).setAction(MidnightAction), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         ctx.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, at, pi)
     }
     const val MidnightAction = "af.design.lift.WIDGET_MIDNIGHT"

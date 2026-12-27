@@ -3,7 +3,7 @@
 import * as C from '../calc.js';
 import { A, ui } from './state.js';
 import { esc, renderLayer, today } from './core.js';
-import { macroDay, openFromWidget, suppsAll, widgetData } from './widget.js';
+import { fastSpans, macroDay, openFromWidget, suppsAll, widgetData } from './widget.js';
 import APP_ICON from './app-icon.png';
 
 const n0 = (v) => C.num(v, 0);
@@ -20,15 +20,26 @@ export function barWidget(data = widgetData()) {
   return `<div class="whbar ${data.iconSide === 'right' ? 'right' : ''}" aria-label="Bar widget">${app}<button class="wcard" data-act="wgo" data-go="workout"><span class="wtop"><em>${esc(d.k)}</em><span class="wdots">${dots}</span></span><b>${esc(d.t)}</b>${d.s ? `<small>${esc(d.s)}</small>` : ''}</button></div>`;
 }
 const bar = (v, t, over) => `<u class="${over ? 'over' : ''}"><i style="width:${t > 0 ? Math.min(100, (v / t) * 100) : 0}%"></i></u>`;
-export function macroWidget(day = macroDay(today())) {
-  const n = day.now.n, t = day.t, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;
+// the tall bar: the fast or the eating window, or fiber when fasting is off
+export function longBar(day, fast, now = Date.now()) {
+  let text, v, t = 1, k = '';
+  if (!fast) { v = day.now.n.fi; t = day.t.fi || 0; text = !t ? `${v} g fiber` : v >= t ? 'Fiber ✓' : `${t - v} g fiber left`; }
+  else {
+    const s = fast.find((x) => now >= x.from && now < x.to), over = !s && fast.length > 0 && now >= fast.at(-1).to;
+    if (s) { v = now - s.from; t = s.to - s.from; k = s.k; text = `${k === 'fast' ? 'Fast ends' : 'Eat until'} ${new Date(s.to).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; }
+    else { v = over ? 1 : 0; text = over ? 'Fast done ✓' : 'Starts with first food'; }
+  }
+  return `<span class="wlong ${k}"><i style="width:${t > 0 ? Math.min(100, (v / t) * 100) : 0}%"></i><b>${text}</b></span>`;
+}
+export function macroWidget(day = macroDay(today()), fast = fastSpans()) {
+  const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;
   const cell = ([k, l]) => {
-    const v = n[k], g = Math.round(t[k] || 0), ov = g > 0 && v > g && k !== 'p' && k !== 'fi';
-    return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : v >= g ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov)}</span>`;
+    const v = n[k], g = Math.round(t[k] || 0), ov = g > 0 && v > g && k !== 'p';
+    return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? v : ov ? `+${v - g}` : v >= g ? '✓' : g - v}</b><small>${l}</small>${bar(v, g, ov)}</span>`;
   };
   const due = day.s.due, k = day.now.k, all = due > 0 && k >= due;
-  return `<div class="wmac" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food"><span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over)}
-    <span class="wgrid">${[['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat'], ['fi', 'Fiber']].map(cell).join('')}</span></button>
+  return `<div class="wmac ${day.done ? 'done' : ''} ${fast ? '' : 'nofast'}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food"><span class="wbody"><span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over)}
+    <span class="wgrid">${[['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat']].map(cell).join('')}</span></span>${day.done ? '<svg class="wdayok" viewBox="0 0 76 76" role="img" aria-label="Day closed"><circle cx="38" cy="38" r="34" stroke-width="5"/><path d="M23.5 39.5l10 10l19.5-21.5" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}${longBar(day, fast)}</button>
     <div class="wbtns"><button class="log" data-act="wgo" data-go="log" aria-label="Log food">${ic('plus')}</button><button data-act="wgo" data-go="camera" aria-label="Log from a picture">${ic('camera')}</button><button class="${all ? 'took' : ''}" data-act="wsupps" aria-label="${all ? 'Supplements taken' : 'Take today\'s supplements'}" aria-pressed="${all}">${ic(all ? 'check' : 'pill')}${k > 0 && !all ? `<small>${k}/${due}</small>` : ''}</button></div></div>`;
 }
 // on a slice of Home Screen, with stand-ins for the icons around them

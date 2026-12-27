@@ -1,0 +1,5 @@
+<!-- the day is closed; MacroWidget tints it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="76dp" android:height="76dp" android:viewportWidth="76" android:viewportHeight="76">
+    <path android:pathData="M38,4a34,34 0 1,0 0,68a34,34 0 1,0 0,-68z" android:strokeColor="#FFFFFFFF" android:strokeWidth="5" />
+    <path android:pathData="M23.5,39.5l10,10l19.5,-21.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

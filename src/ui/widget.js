@@ -14,6 +14,7 @@ import { modal, render, renderLayer, today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
 import { recoveryData } from './sore.js';
 import * as K from '../calories.js';
+import * as T from '../fasting.js';
 import { syncFastAlerts } from './fasting.js';
 
 const WidgetData = registerPlugin('WidgetData');
@@ -126,7 +127,7 @@ export function barData() {
 
 // ---- the calories and macros widget (MacroWidget.kt): a week of days keyed by date. Each has the targets (t), how
 // many supplements are due (s), and what's eaten (n) and ticked (k) now, with every supplement ticked (on) and
-// with them unticked (off), so its supplement button can move the numbers without the app.
+// with them unticked (off), so its supplement button can move the numbers without the app. A day closed as complete is done.
 const KEYS = ['kcal', 'p', 'c', 'f', 'fi'];
 const slim = (n) => Object.fromEntries(KEYS.map((k) => [k, Math.round(n[k] || 0)]));
 // unticking takes back what the widget ticked, or everything when the ticks were made in the app
@@ -139,9 +140,12 @@ export function macroDay(date) {
     t: { ...(t ? { kcal: t.kcal || 0, p: t.p || 0, c: t.c || 0, f: t.f || 0 } : {}), fi: t ? F.fiberGoal(t.kcal) : 0, spare: L.buffer(date)?.kcal || 0 },
     s: { due: due.length },
     now: { n: slim(n), k }, on: { ...moved(due.filter((s) => !X.taken(date, s.id)), 1), k: due.length }, off: { ...moved(off, -1), k: k - off.length },
+    ...(S.settings.foodDays?.[date] === 'full' ? { done: true } : {}),
   };
 }
 const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => [d, macroDay(d)]));
+// the eating window and the fast, now and next; null when fasting is off and the tall bar shows fiber instead
+export const fastSpans = () => (T.cfg().on ? T.spans() : null);
 // Every daily supplement due that day, ticked or unticked at once.
 export async function suppsAll(date, on, min = F.nowMin()) {
   if (!on) return S.delMany('supplog', untick(date).map((l) => l.id));
@@ -151,7 +155,7 @@ export async function suppsAll(date, on, min = F.nowMin()) {
 let last = '';
 let timer = null;
 const attempt = (fn) => { try { return fn(); } catch { return null; } };
-export const widgetData = () => ({ accent: accentHex(), accentFg: onAccent(accentHex()), iconSide: S.settings.widgetIcon || 'left', bar: attempt(barData), food: attempt(macroData) });
+export const widgetData = () => ({ accent: accentHex(), accentFg: onAccent(accentHex()), iconSide: S.settings.widgetIcon || 'left', bar: attempt(barData), food: attempt(macroData), fast: attempt(fastSpans) });
 async function send() {
   clearTimeout(timer);
   const json = JSON.stringify(widgetData());

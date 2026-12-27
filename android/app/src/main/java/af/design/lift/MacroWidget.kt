@@ -8,11 +8,14 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -22,19 +25,23 @@ import kotlin.math.roundToInt
  * away, and logged by the app the moment it runs, at the time you tapped.
  *
  * The app sends each day as { t: targets, s: { due }, now / on / off: { n: eaten, k: ticked } }, where on and off are
- * the day with every supplement ticked and unticked, so a tap can move the numbers too.
+ * the day with every supplement ticked and unticked, so a tap can move the numbers too. A day closed as complete has done: true,
+ * which fades the numbers under a big check until midnight.
+ *
+ * fast is the stretches ahead, [{ k: open or fast, from, to }] in ms, so the tall bar moves from the eating window to
+ * the fast by itself. Without it (fasting is off) the bar shows fiber.
  */
 class MacroWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_SUPPS = "af.design.lift.WIDGET_SUPPS"
         private val OVER = Color.parseColor("#FFB340")
         private val TAKEN = Color.parseColor("#2FBF71")
+        private val EATING = Color.argb(77, 255, 255, 255)
         private class Cell(val key: String, val name: String, val value: Int, val label: Int, val bar: Int)
         private val CELLS = arrayOf(
             Cell("p", "Protein", R.id.mac_p, R.id.mac_p_label, R.id.mac_p_bar),
             Cell("c", "Carbs", R.id.mac_c, R.id.mac_c_label, R.id.mac_c_bar),
             Cell("f", "Fat", R.id.mac_f, R.id.mac_f_label, R.id.mac_f_bar),
-            Cell("fi", "Fiber", R.id.mac_fi, R.id.mac_fi_label, R.id.mac_fi_bar),
         )
 
         private fun taps(ctx: Context) = Widgets.parse(Widgets.prefs(ctx).getString(Widgets.TAPS, null))
@@ -69,13 +76,27 @@ class MacroWidget : AppWidgetProvider() {
                 val v = eaten.optDouble(c.key, 0.0).roundToInt()
                 // carbs and fat share a pool, so ticking supplements can move what's left of them
                 val t = (now?.optJSONObject("t")?.optDouble(c.key) ?: Double.NaN).let { if (it.isNaN()) target.optDouble(c.key, 0.0) else it }.roundToInt()
-                val floor = c.key == "p" || c.key == "fi"
+                val floor = c.key == "p"
                 val over = t in 1 until v && !floor
-                views.setTextViewText(c.value, if (t <= 0) "$v g" else if (over) "+${v - t} g" else if (v >= t) "✓" else "${t - v} g")
+                views.setTextViewText(c.value, if (t <= 0) "$v" else if (over) "+${v - t}" else if (v >= t) "✓" else "${t - v}")
                 views.setTextViewText(c.label, c.name)
                 views.setTextColor(c.value, if (over) OVER else if (t in 1..v) accent else Color.WHITE)
                 bar(views, c.bar, v, t, if (over) OVER else accent)
             }
+
+            val done = o.optJSONObject("food")?.optJSONObject(today.toString())?.optBoolean("done") == true
+            views.setViewVisibility(R.id.mac_done, if (done) View.VISIBLE else View.GONE)
+            views.setInt(R.id.mac_done, "setColorFilter", accent)
+            fade(views, R.id.mac_body, done)
+            val fast = o.optJSONArray("fast")
+            if (fast != null) fasting(context, views, fast, accent)
+            else {
+                val v = eaten.optDouble("fi", 0.0).roundToInt()
+                val t = target.optDouble("fi", 0.0).roundToInt()
+                views.setTextViewText(R.id.mac_long_text, if (t <= 0) "$v g fiber" else if (v >= t) "Fiber ✓" else "${t - v} g fiber left")
+                bar(views, R.id.mac_long_bar, v, t, soft(accent))
+            }
+            fade(views, R.id.mac_long, done && fast == null)
 
             views.setInt(R.id.mac_add_bg, "setColorFilter", accent)
             views.setInt(R.id.mac_add, "setColorFilter", onAccent)
@@ -97,6 +118,31 @@ class MacroWidget : AppWidgetProvider() {
                 else Widgets.open(context, 8, "supps")
             if (tap != null) views.setOnClickPendingIntent(R.id.mac_supp_btn, tap)
             mgr.updateAppWidget(id, views)
+        }
+
+        /** The stretch we're in now, how far through it, and when it ends. */
+        private fun fasting(ctx: Context, views: RemoteViews, list: JSONArray, accent: Int) {
+            val now = System.currentTimeMillis()
+            val spans = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val s = spans.firstOrNull { now >= it.optLong("from") && now < it.optLong("to") }
+            if (s == null) {
+                val over = spans.isNotEmpty() && now >= spans.last().optLong("to")
+                views.setTextViewText(R.id.mac_long_text, if (over) "Fast done ✓" else "Starts with first food")
+                bar(views, R.id.mac_long_bar, if (over) 1 else 0, 1, soft(accent))
+                return
+            }
+            val from = s.optLong("from")
+            val to = s.optLong("to")
+            val fast = s.optString("k") == "fast"
+            val at = DateFormat.getTimeFormat(ctx).format(Date(to))
+            views.setTextViewText(R.id.mac_long_text, if (fast) "Fast ends $at" else "Eat until $at")
+            bar(views, R.id.mac_long_bar, ((now - from) / 1000).toInt(), ((to - from) / 1000).toInt(), if (fast) soft(accent) else EATING)
+            Widgets.at(ctx, MacroWidget::class.java, to + 1000)
+        }
+        // see-through, so white text reads on any accent colour
+        private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
+        private fun fade(views: RemoteViews, id: Int, on: Boolean) {
+            if (Build.VERSION.SDK_INT >= 31) views.setFloat(id, "setAlpha", if (on) 0.16f else 1f)
         }
 
         private fun bar(views: RemoteViews, id: Int, v: Int, t: Int, color: Int) {

@@ -137,6 +137,8 @@ async def phone(b, errs):
     await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: true, min: 595 }} }}); phone.on.supps(); }}"); await T(300); await pg.clock.run_for(2500); await T(200); p = await st()
     check('a supplement tap is logged, cleared and back on the widget', p['taps'] == '{}' and p['widget']['food'][D]['now'] == {'n': {'kcal': 120, 'p': 24, 'c': 3, 'f': 2, 'fi': 0}, 'k': 1}, p['widget']['food'][D]['now'])
     check('a shake opens the window, so the reminder moves', p['notes']['4401']['at'] == await pg.evaluate(f"() => +new Date('{day(1)}T09:55:00')"), p['notes'])
+    ms = lambda d, t: pg.evaluate(f"() => +new Date('{d}T{t}:00')")
+    f = p['widget']['fast']; check('the widget gets the eating window and the fast after it', [x['k'] for x in f] == ['open', 'fast'] and f[0]['to'] == f[1]['from'] == await ms(D, '17:55') and f[1]['to'] == await ms(day(1), '09:55'), f)
     # one taken now and then: logged by hand only, and then it counts everywhere
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fsupps .more'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
     check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5 and w['off']['n']['kcal'] == 10, w)
@@ -154,6 +156,11 @@ async def phone(b, errs):
     check('and unticking from the Home Screen leaves the sometimes one logged', p['widget']['food'][D]['now']['n']['kcal'] == 10, p['widget']['food'][D]['now'])
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
     p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
+    # closing the day starts the fast on the widget and marks the day
+    await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
+    check('closing the day: the bar turns to the fast, the day is checked off', [x['k'] for x in w['fast']] == ['fast'] and w['food'][D].get('done') is True and 'done' not in w['food'][day(1)], (w['fast'], w['food'][D]))
+    await tab(pg, 'more'); await pg.click('button.listbtn:has-text("Settings")'); await T(300); await pg.evaluate("() => document.querySelectorAll('#layer details').forEach((d) => { d.open = true; })"); await T(200)
+    t = await pg.inner_text('.wlong'); check('and says when it ends', 'Fast ends' in t and 'AM' in t, t)
 
 def fitnotes():
     f = tempfile.NamedTemporaryFile(suffix='.fitnotes', delete=False); f.close(); db = sqlite3.connect(f.name)
