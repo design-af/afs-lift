@@ -11,6 +11,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.os.Build
 import android.text.format.DateFormat
@@ -157,7 +159,7 @@ class MacroWidget : AppWidgetProvider() {
 
         /**
          * Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a
-         * check. Done and the check are black, outlined in the see-through white of what's still to go.
+         * check. Done and the check are hollow: only an outline, in the see-through white of what's still to go.
          */
         private fun ring(ctx: Context, closed: JSONObject): Bitmap {
             val u = ctx.resources.displayMetrics.density
@@ -165,7 +167,6 @@ class MacroWidget : AppWidgetProvider() {
             val cv = Canvas(bmp)
             cv.scale(u, u)
             cv.translate(2f, 2f)
-            val white = Color.argb(72, 255, 255, 255)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
@@ -180,19 +181,19 @@ class MacroWidget : AppWidgetProvider() {
             check.moveTo(36f, 56f)
             check.lineTo(48.5f, 68.5f)
             check.lineTo(73f, 41.5f)
-            fun black(width: Float, color: Int) {
+            fun line(width: Float) {
                 p.strokeWidth = width
-                p.color = color
                 if (from <= 0) cv.drawCircle(54f, 54f, r, p) else cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
                 cv.drawPath(check, p)
             }
+            p.color = Color.argb(72, 255, 255, 255)
             if (from > 0) {
                 p.strokeWidth = 8f
-                p.color = white
                 cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
             }
-            black(11f, white)
-            black(8f, Color.BLACK)
+            line(11f)
+            p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            line(8f)
             return bmp
         }
 
