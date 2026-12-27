@@ -43,13 +43,17 @@ Form photos and steps come from [free-exercise-db](https://github.com/yuhonas/fr
 bundled as `src/data/fedb.json`; photos load from GitHub. New exercises (typed, imported or generated) get category,
 type and photos matched by name; each exercise can also hold its own form link.
 
-## Importing FitNotes data
+## Import and export
 
-More → Import from FitNotes accepts either:
-- the FitNotes **backup file** (a SQLite database): workouts, routines, body weight, measurements, workout notes;
-- the FitNotes **CSV export**: workouts only.
+More → Import and export. **Export everything** makes one file with the whole app. **Choose a file** takes any file and
+works out what it is (`src/sources.js`):
+- an AFS Lift export puts the whole app back, after showing what it would replace;
+- a program or body scan opens for review;
+- exports from other apps are added to what's here: FitNotes (backup file or CSV), MacroFactor (food log and custom
+  foods) and Cronometer (biometrics).
 
-Re-importing the same file skips what's already there. Weights are stored in kg internally.
+Importing the same file again skips what's already there. Weights are stored in kg internally. To read a new kind of file,
+add a line to `SOURCES` in `src/sources.js` and what opens it to `OPEN` in `src/ui/transfer.js`.
 
 ## Layout
 
@@ -57,7 +61,7 @@ Re-importing the same file skips what's already there. Weights are stored in kg 
 index.html, src/          The app (Vite-built, vanilla JS)
   store.js                IndexedDB persistence + in-memory copy
   calc.js                 Pure logic: units, PRs, plates, CSV (tested)
-  importers.js            FitNotes CSV/backup + AFS Lift backup import (sql.js reads backups)
+  importers.js            FitNotes backup and workout CSV import (sql.js reads backups)
   timer.js, native.js     Rest timer, Capacitor plugin wrappers
 scripts/test-core.mjs     Runs before every build (`npm test`)
 android/                  Capacitor Android project

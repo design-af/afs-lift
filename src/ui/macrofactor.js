@@ -4,11 +4,17 @@ import * as F from '../food.js';
 import * as C from '../calc.js';
 import * as M from '../macrofactor.js';
 import { A, top, ui } from './state.js';
-import { esc, pop, push, render, renderLayer, sheetHead, shortDate, toastAction } from './core.js';
+import { esc, pop, render, renderLayer, sheetHead, shortDate, toastAction } from './core.js';
 
 const r0 = (v) => C.num(v, 0);
 const count = (n, w) => `${r0(n)} ${w}${n === 1 ? '' : 's'}`;
-A.mfimport = () => push({ type: 'mfimport', log: null, custom: null, also: new Set(), whole: {}, err: [] });
+export const mfState = () => ({ type: 'mfimport', log: null, custom: null, also: new Set(), whole: {}, err: [] });
+// adds one of the two files to what's being looked at
+export async function mfRead(st, buf) {
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b[0] === 0x50 && b[1] === 0x4b) st.custom = await M.readCustom(buf); // a spreadsheet is a zip
+  else { st.log = M.readLog(new TextDecoder().decode(buf)); st.whole = {}; st.also = new Set(); }
+}
 
 const dayRow = (st, d) => `<label class="check wodd"><input type="checkbox" data-chg="mfwhole" data-d="${d.date}" ${M.counted(d, st.whole) ? 'checked' : ''}><span><b>${shortDate(d.date)}</b><small>${r0(d.kcal)} kcal, ${count(d.count, 'food')}</small></span></label>`;
 const foodRow = (f) => {
@@ -16,10 +22,8 @@ const foodRow = (f) => {
   return `<div class="card brow"><span class="mfname">${esc(f.name)}<small>${f.kind === 'recipe' ? `Recipe, ${f.items[0].food.ref ? count(f.items.length, 'ingredient') : 'as its total'}` : esc(F.amountText({ food: x, qty: u.q, u: u.u }))}${f.via ? `, from ${esc(f.via)}` : ''}</small></span><b>${r0(n.kcal)} kcal</b></div>`;
 };
 export function sheetMfImport(st) {
-  const some = st.log || st.custom;
-  const pick = `<label class="filebtn ${some ? '' : 'primary'}">${!some ? 'Choose the files' : st.log && st.custom ? 'Choose different files' : `Add the ${st.log ? 'custom foods' : 'food log'} file`}<input type="file" id="mf-file" multiple accept=".csv,.xlsx,text/csv,text/comma-separated-values,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>`;
+  const pick = st.log && st.custom ? '' : `<label class="filebtn">Add the ${st.log ? 'custom foods' : 'food log'} file<input type="file" id="mf-file" multiple hidden></label>`;
   const errs = st.err.map((e) => `<p class="small fwarn">${esc(e)}</p>`).join('');
-  if (!some) return `${sheetHead('From MacroFactor')}<div class="scroll form"><p>Pick both files you exported: the food log (.csv) and the one with your custom foods and recipes (.xlsx). You see what's in them before anything is saved.</p>${errs}${pick}</div>`;
   const p = M.plan(st), n = p.entries.length, own = p.recipes.length + p.foods.length, days = p.days.filter((d) => d.list.length && !d.skip), ask = days.filter((d) => !d.said);
   const light = ask.filter((d) => d.light), rest = ask.filter((d) => !d.light), out = ask.filter((d) => !M.counted(d, st.whole)).length;
   const old = p.days.reduce((a, d) => a + d.count - d.list.length, 0);
@@ -54,9 +58,7 @@ document.addEventListener('change', async (ev) => {
   st.err = [];
   for (const f of files) {
     try {
-      const buf = await f.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
-      if (b[0] === 0x50 && b[1] === 0x4b) st.custom = await M.readCustom(buf); // a spreadsheet is a zip
-      else { st.log = M.readLog(new TextDecoder().decode(buf)); st.whole = {}; st.also = new Set(); }
+      await mfRead(st, await f.arrayBuffer());
     } catch (e) { st.err.push(files.length > 1 ? `${f.name}: ${e.message || e}` : e.message || String(e)); }
   }
   if (ui.stack.includes(st)) renderLayer();

@@ -171,14 +171,15 @@ async def keeping(b, errs):
             'foodsched': [{'id': 'sc', 'items': [], 'min': 500, 'days': [], 'from': D, 'made': {}}], 'scans': [{'id': 'sn', 'date': '2026-12-02', 'kg': 80, 'fat': 16, 'pct': 20, 'bone': None, 'visc': None, 'src': ''}]}
     extra = {'accent': 'violet', 'fast': {'on': True, 'hours': 18, 'min': 25, 'aim': 0}, 'fastMarks': [1], 'foodDays': {D: 'full'}, 'foodNames': {'my:x': {'s': 'B', 'food': data['foods'][0]}}, 'usdaKey': 'k1', 'restDays': {day(1): 1}, 'backupKeep': 7}
     pg = await page(b, errs, data, extra); T = pg.wait_for_timeout
-    async def openbk(): await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=export]').click()"); await T(400)
+    async def openbk(): await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=transfer]').click()"); await T(300); await pg.evaluate("() => { document.querySelector('#layer details.acc').open = true; }"); await T(100)
     await openbk(); await pg.click('[data-act=bknow]'); await T(400); before = await pg.evaluate(DUMP); empty = [k for k, v in before.items() if not v]
     check('the backup check covers every kind of data', not empty, empty)
     name = await pg.locator('[data-act=bkrestore]').first.get_attribute('data-name')
     # six newer ones, so restoring (which backs up first) pushes this one out
     for i in range(6): await pg.clock.fast_forward(3600 * 1000); await pg.click('[data-act=bknow]'); await T(250)
     await pg.evaluate(SEED, {'data': BASE, 'settings': {**SETTINGS, 'backupKeep': 7, 'cafLimit': 400, 'foodTrain': {D: 1}}}); await pg.reload(); await pg.wait_for_selector('#nav button')
-    await openbk(); await pg.click('[data-act=bkall]'); await T(300); await pg.click(f'[data-name="{name}"]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(900)
+    await openbk(); await pg.click('[data-act=bkall]'); await T(300); await pg.click(f'[data-name="{name}"]'); await T(300)
+    t = await pg.inner_text('.rst'); check('a restore says what it brings and what is here now', t.split()[-3:] == ['Photos', '1', '0'], t); await pg.click('[data-act=dorestore]'); await T(900)
     after = await pg.evaluate(DUMP); diff = [k for k in before if k != 'settings' and before[k] != after[k]]
     check('restoring the oldest backup brings back all of it', not diff, diff)
     a, z = before['settings'], after['settings']; bad = [k for k in {**a, **z} if a.get(k) != z.get(k) and k not in ('lastBackup', 'lastBackupError')]
@@ -186,13 +187,36 @@ async def keeping(b, errs):
     check('its colour shows at once', (await pg.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--accent')")).strip() == '#9b87ff')
     # a backup from build 15 or older, with a supplement dose saved wrong
     old = {'app': 'afs-lift', 'format': 1, 'exercises': BASE['exercises'], 'categories': BASE['categories'], 'sets': data['sets'], 'supps': [{**WHEY, 'id': 'o', 'name': 'Fish oil', 'dose': '100 g', 'n': {'kcal': 900, 'f': 100}}, PRE], 'settings': {'unit': 'lb'}}
-    await openbk(); await pg.set_input_files('#restore-file', {'name': 'old.json', 'mimeType': 'application/json', 'buffer': json.dumps(old).encode()}); await T(300); await pg.click('.modal [data-m=ok]'); await T(900)
+    async def give(*fs): await openbk(); await pg.set_input_files('#any-file', [{'name': n, 'mimeType': '', 'buffer': x if isinstance(x, bytes) else json.dumps(x).encode()} for n, x in fs]); await T(500)
+    # one export, picked again, is the whole app back
+    was = await pg.evaluate(DUMP); await openbk()
+    async with pg.expect_download() as dl: await pg.click('[data-act=expjson]')
+    whole = Path(await (await dl.value).path()).read_bytes()
+    await pg.evaluate(SEED, {'data': BASE, 'settings': SETTINGS}); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await give(('anything.bin', whole)); await pg.click('[data-act=dorestore]'); await T(900); now = await pg.evaluate(DUMP)
+    check('exporting and importing the file brings back every kind of data', not [k for k in was if k != 'settings' and was[k] != now[k]] and was['settings']['usdaKey'] == now['settings']['usdaKey'] and was['settings']['fast'] == now['settings']['fast'])
+    # files that can't be used change nothing
+    for bad, why in ((whole[:500], 'cut short'), ({'app': 'afs-lift', 'format': 1}, 'damaged'), ({'app': 'afs-lift', 'sets': [{'x': 1}]}, 'damaged'), (b'hello', 'know this kind')):
+        await give(('x', bad)); t = await pg.inner_text('#layer .sheet'); check(f'a file that is {why} is refused', why in t, t[:300])
+    await give(('a', whole), ('b', whole)); check('a whole-app file is picked by itself', 'by itself' in await pg.inner_text('#layer .sheet'))
+    same = await pg.evaluate(DUMP); odd = [k for k in now if k != 'settings' and now[k] != same[k]] + [f'{k}: {now["settings"].get(k)} -> {v}' for k, v in same['settings'].items() if k != 'lastBackup' and now['settings'].get(k) != v]
+    check('and nothing changed', not odd, odd)
+    # this app's own workout list doesn't add its sets twice
+    await openbk()
+    async with pg.expect_download() as dl: await pg.click('[data-act=expcsv]')
+    await give(('w.csv', Path(await (await dl.value).path()).read_bytes())); await pg.click('[data-act=impgo]'); await T(700)
+    check('the workout list adds nothing that is here already', len((await pg.evaluate(DUMP))['sets']) == len(now['sets']) and 'Imported' in await pg.inner_text('#imp-out'))
+    # several files at once: each opens in turn
+    prog = (ROOT / 'scripts/fixtures/test-program.afs-program.json').read_bytes()
+    await give(('p.json', prog), ('s.txt', {'format': 'afs-lift-scan', 'unit': 'lb', 'date': '2026-01-05', 'weight': 190, 'pct': 28}))
+    t = await pg.inner_text('#layer h1'); await pg.click('[data-act=back]'); await T(200); check('several files open one after the other', (t.lower(), (await pg.inner_text('#layer h1')).lower()) == ('import a program', 'add a scan'), t)
+    await give(('r', (ROOT / 'scripts/fixtures/test-program.pdf').read_bytes())); await pg.click('.modal [data-m=program]'); await T(1200); check('a PDF asks what it is', 'pages' in await pg.inner_text('#layer .sheet'))
+    await give(('old.json', old)); await pg.click('[data-act=dorestore]'); await T(900)
     after = await pg.evaluate(DUMP); check('an old backup gets the same repairs an update makes', after['supps'][0].get('per100') and after['settings']['foodTargets'] == [] and after['settings']['usdaKey'] == 'k1', after['supps'])
     check('and its pre-workout goes under Sometimes', [s['id'] for s in after['supps'] if s.get('some')] == ['pre'], after['supps'])
     # replacing workouts from FitNotes
     await pg.evaluate(SEED, {'data': {**BASE, **data}, 'settings': {**SETTINGS, **extra}}); await pg.reload(); await pg.wait_for_selector('#nav button')
-    await tab(pg, 'more'); await pg.evaluate("() => document.querySelector('[data-sheet=imports]').click()"); await T(200); await pg.click('[data-sheet=import]'); await T(200)
-    await pg.set_input_files('#imp-file', fitnotes()); await T(1500); await pg.check('[value=replace]'); await pg.click('[data-act=impgo]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(1200)
+    await openbk(); await pg.set_input_files('#any-file', fitnotes()); await T(1500); await pg.check('[value=replace]'); await pg.click('[data-act=impgo]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(1200)
     after = await pg.evaluate(DUMP); w = {r['date']: r['value'] for r in after['records']}
     check('FitNotes replaces workouts and leaves programs, scans and other weigh-ins', {s['id'] for s in after['sets']} == {'fn1'} and any(p['id'] == 'p1' for p in after['programs']) and w == {'2026-12-01': 82, '2026-12-20': 80} and len(after['records']) == 2, (w, [s['id'] for s in after['sets']]))
 

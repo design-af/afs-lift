@@ -1,9 +1,9 @@
-// Brings in the user's own history: a FitNotes CSV export, a FitNotes backup file, or an AFS Lift backup.
+// Brings in the user's own history: a FitNotes backup file, or a workout list (CSV)
+// from FitNotes or from this app.
 import * as S from './store.js';
 import { readWorkoutCSV, inferType, hashStr, argbToHex, normaliseDate, isDone as C_isDone } from './calc.js';
 import { ensureCategory } from './seed.js';
 import { norm } from './exlib.js';
-import { restoreFrom } from './backup.js';
 
 // Same lift under a slightly different name ("DB" vs "Dumbbell", plurals) counts as one exercise.
 const findByName = (name) => { const l = String(name).toLowerCase(), n = norm(name); return S.data.exercises.find((e) => e.name.toLowerCase() === l || (e.aliases || []).some((a) => a.toLowerCase() === l)) || S.data.exercises.find((e) => norm(e.name) === n); };
@@ -65,7 +65,6 @@ export async function previewFile(file) {
     return out;
   }
   const text = await file.text();
-  if (text.trimStart().startsWith('{')) return { kind: 'AFS Lift backup', exercises: [], notes: 0, routines: [], body: 0, whole: true };
   const { rows } = readWorkoutCSV(text);
   if (!rows.length) throw new Error('No workout rows found in this CSV.');
   const m = new Map();
@@ -82,14 +81,7 @@ export async function previewFile(file) {
 
 export async function importFile(file, mode, opts = {}) {
   if (await isSqliteFile(file)) return importFitNotesBackup(await file.arrayBuffer(), mode, opts);
-  const text = await file.text();
-  const trimmed = text.trimStart();
-  if (trimmed.startsWith('{')) {
-    if (mode !== 'replace') throw new Error('AFS Lift backups restore everything, so choose "Replace" for them.');
-    await restoreFrom(JSON.parse(text));
-    return { kind: 'AFS Lift backup', sets: S.data.sets.length, exercises: S.data.exercises.length };
-  }
-  return importWorkoutCSV(text, mode, opts);
+  return importWorkoutCSV(await file.text(), mode, opts);
 }
 
 async function findOrMakeExercise(name, categoryName, type) {
@@ -125,13 +117,23 @@ export async function importWorkoutCSV(text, mode, opts = {}) {
 
   const seen = new Map();
   const sets = [];
+  // sets that are here already, however they got here: this app's own list, or a FitNotes backup, has them too
+  const here = new Map(), dayKey = (date, exId) => `${date}|${exId}`;
+  for (const s of S.data.sets) if (C_isDone(s)) { const k = dayKey(s.date, s.exerciseId); if (!here.has(k)) here.set(k, new Set()); here.get(k).add(s); }
+  const twin = (r, exId) => {
+    const l = here.get(dayKey(r.date, exId)), s = l && [...l].find((x) => (x.reps || 0) === r.reps && Math.abs((x.kg || 0) - r.kg) < 0.06 && Math.abs((x.secs || 0) - r.secs) < 1 && Math.abs((x.dist || 0) - r.dist) < 10);
+    if (s) l.delete(s);
+    return !!s;
+  };
   rows.forEach((r, i) => {
     const key = `${r.date}|${r.exercise}|${r.kg.toFixed(3)}|${r.reps}|${Math.round(r.dist)}|${r.secs}`;
     const n = (seen.get(key) || 0) + 1; // repeated identical sets on one day stay distinct
     seen.set(key, n);
     const id = 'csv' + hashStr(key + '#' + n);
-    if (S.get('sets', id)) return; // already imported
-    sets.push({ id, date: r.date, exerciseId: exIds.get(r.exercise), kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, rpe: r.rpe || 0, t: i, done: true, imported: true });
+    const old = S.get('sets', id), exId = exIds.get(r.exercise);
+    if (old) { here.get(dayKey(old.date, old.exerciseId))?.delete(old); return; } // already imported
+    if (twin(r, exId)) return;
+    sets.push({ id, date: r.date, exerciseId: exId, kg: r.kg, reps: r.reps, dist: r.dist, secs: r.secs, note: r.note, rpe: r.rpe || 0, t: i, done: true, imported: true });
   });
   await S.putMany('sets', sets);
   return { kind: 'workout CSV', sets: sets.length, exercises: newExercises, skipped };
@@ -243,7 +245,7 @@ export async function importFitNotesBackup(buffer, mode, opts = {}) {
     if (date && c.comment && wants({ from: opts.from, to: opts.to }, '', date)) notes.push({ id: date, text: String(c.comment) });
   }
   const newNotes = notes.filter((n) => !S.get('notes', n.id));
-  await S.putMany('notes', notes);
+  await S.putMany('notes', newNotes); // one you've changed since stays as you left it
 
   // Routines become programs; each routine section becomes a program day.
   const programs = [];

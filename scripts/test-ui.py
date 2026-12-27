@@ -33,7 +33,7 @@ async def run():
         check('boots', not errs, '; '.join(errs))
 
         # pages now live in hubs (tabs) and Settings sections; old names map to where they went
-        WHERE = {'Export & backup': ('Backup and export', None),
+        WHERE = {'Export & backup': ('Import and export', None), 'Import': ('Import and export', None),
                  'My maxes': ('Strength', 'Maxes'), 'Lifting clubs': ('Strength', 'Clubs'), 'Strength score': ('Strength', 'Score'),
                  'Exercises': ('Exercises', 'Library'), 'Exercise names': ('Exercises', 'Names'), 'About': ('Settings', None),
                  'Plate calculator': ('Calculators', 'Plates'), '1RM calculator': ('Calculators', '1RM')}
@@ -61,9 +61,9 @@ async def run():
 
         # FitNotes import
         await more('Import')
-        check('every import is under More', await pg.locator('#layer .listbtn').count() == 6, '')
-        await pg.click('#layer .listbtn:has-text("FitNotes")'); await T()
-        await pg.set_input_files('#imp-file', str(FIX / 'fitnotes-sample.csv')); await T(1500)
+        pt = await pg.inner_text('#layer .scroll')
+        check('one export and one import, with no app named', await pg.locator('#layer [data-act=expjson]').count() == 1 and await pg.locator('#layer input[type=file]').count() == 1 and not any(w in pt for w in ('FitNotes', 'MacroFactor', 'Cronometer')), pt)
+        await pg.set_input_files('#any-file', str(FIX / 'fitnotes-sample.csv')); await T(1500)
         check('import shows what is in the file, by category', await pg.locator('.impcat').count() == 3, str(await pg.locator('.impcat').count()))
         full = await pg.inner_text('[data-act=impgo]')
         await pg.locator('.impcat:has-text("Chest") [data-chg=impcat]').uncheck(); await T(200)
@@ -334,7 +334,7 @@ async def run():
         await pg.click('[data-act=back]'); await T(200)
         await pg.click('[data-tab=more]'); await T(200)
         fit = await pg.evaluate("() => { const l = [...document.querySelectorAll('#main button.listbtn')]; return [l.length, l.at(-1).getBoundingClientRect().bottom, document.querySelector('#nav').getBoundingClientRect().top]; }")
-        check('More fits one screen', fit[0] == 7 and fit[1] <= fit[2], str(fit))
+        check('More fits one screen', fit[0] == 6 and fit[1] <= fit[2], str(fit))
         for tab in ('home', 'cal', 'programs', 'log'):
             n = len(errs)
             await pg.click(f'[data-tab={tab}]'); await T(300)

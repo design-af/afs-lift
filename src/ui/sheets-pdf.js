@@ -4,7 +4,7 @@
 import * as S from '../store.js';
 import formatDoc from '../../docs/program-format.md?raw';
 import { expandCompact } from '../programImport.js';
-import { A, top } from './state.js';
+import { A, top, ui } from './state.js';
 import { esc, push, renderLayer, sheetHead, toast } from './core.js';
 
 const MAX_BYTES = 22 * 1024 * 1024; // base64 grows ~4/3; the API takes up to 32 MB per request
@@ -33,8 +33,7 @@ export function sheetPdfImport(st) {
 
 async function loadPdfLib() { return (await import('pdf-lib')).PDFDocument; }
 
-export async function pickPdf(file) {
-  const st = top();
+export async function pickPdf(file, st = top()) {
   st.err = ''; st.phase = ''; st.status = '';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -43,7 +42,7 @@ export async function pickPdf(file) {
     st.pdf = { name: file.name, size: bytes.length, pages: doc.getPageCount() };
     st.bytes = bytes; st.from = 1; st.to = Math.min(doc.getPageCount(), MAX_PAGES);
   } catch (e) { st.err = `That PDF couldn't be opened: ${e.message || e}`; }
-  renderLayer();
+  if (ui.stack.includes(st)) renderLayer();
 }
 
 async function pagesToSend(st) {

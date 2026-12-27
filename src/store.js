@@ -203,11 +203,19 @@ export function snapshot() {
 
 export async function restore(snap) {
   if (!snap || snap.app !== 'afs-lift') throw new Error('Not an AFS Lift backup file.');
-  await clear(COLLECTIONS);
-  for (const c of COLLECTIONS) if (Array.isArray(snap[c])) await putMany(c, snap[c]);
   // settings the backup doesn't know go back to their defaults, or one feature's choices would be left pointing at
   // data that's gone. Your keys stay when the backup has none: they can't be got back from it.
   const { apiKey, usdaKey } = settings;
-  settings = structuredClone(DEFAULT_SETTINGS);
-  await saveSettings({ apiKey, usdaKey, ...Object.fromEntries(Object.entries(snap.settings || {}).filter(([k, v]) => v || !['apiKey', 'usdaKey'].includes(k))) });
+  const next = { ...structuredClone(DEFAULT_SETTINGS), apiKey, usdaKey, ...Object.fromEntries(Object.entries(snap.settings || {}).filter(([k, v]) => v || !['apiKey', 'usdaKey'].includes(k))) };
+  // one transaction: either all of it goes in or everything here stays
+  const lists = Object.fromEntries(COLLECTIONS.map((c) => [c, [...new Map((snap[c] || []).map((o) => [o.id, o])).values()]]));
+  const tx = db.transaction([...COLLECTIONS, 'kv'], 'readwrite'), end = done(tx);
+  try {
+    for (const c of COLLECTIONS) { const st = tx.objectStore(c); st.clear(); for (const o of lists[c]) st.put(o); }
+    tx.objectStore('kv').put(next, 'settings');
+  } catch (e) { end.catch(() => {}); tx.abort(); throw e; }
+  await end;
+  for (const c of COLLECTIONS) { data[c] = lists[c]; index[c] = new Map(lists[c].map((o) => [o.id, o])); }
+  settings = next;
+  version++;
 }

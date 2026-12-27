@@ -8,7 +8,7 @@ import { openHub, hubTab, needsKg, setKg } from './core.js';
 import { ensureStarted } from './sheets-workout.js';
 import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
-import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, shareFile } from '../native.js';
+import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, isNative, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram, expandCompact } from '../programImport.js';
@@ -20,7 +20,6 @@ import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, plateInv, rackSpec, saveLoading, seU, stepWeight } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
-import * as B from '../backup.js';
 import { applyAccent } from './theme.js';
 import { assignMuscles, categoryFor } from '../muscles.js';
 
@@ -1084,7 +1083,7 @@ A.expcsv = async () => {
     const e = ex(s.exerciseId);
     lines.push([s.date, e?.name, cat(e).name, s.kg ? W(s.kg) : '', s.reps || '', s.dist ? C.num(C.fromMetres(s.dist, dUnit()), 3) : '', s.dist ? dUnit() : '', s.secs ? C.fmtDuration(s.secs) : '', s.rpe || '', s.note].map(C.csvCell).join(','));
   }
-  try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast('Export cancelled'); }
+  try { await shareFile(`afs-lift-workouts-${today()}.csv`, lines.join('\n'), 'text/csv'); } catch (e) { toast(isNative ? 'Export cancelled' : e.message); }
 };
 A.setaccent = async (d) => { await S.saveSettings({ accent: d.v }); applyAccent(); render(); };
 // muscle chips in the exercise editor: off → main → also works → off
@@ -1099,22 +1098,8 @@ A.eemuscle = (d) => {
   for (const [id, v] of keep) { const el = document.getElementById(id); if (el && 'value' in el) el.value = v; }
   const sc = $('#layer .scroll'); if (sc && y != null) sc.scrollTop = y;
 };
-A.bknow = async () => {
-  try { await B.backupNow('manual'); toast('Backed up'); } catch (e) { toast(`Backup failed: ${e.message || e}`); }
-  renderLayer();
-};
 // a restored backup brings its own colours, and nothing open belongs to it
-export function restored() { applyAccent(); ui.stack = []; ui.food.sel.clear(); render(); toast('Backup restored'); }
-A.bkrestore = async (d) => {
-  if (!(await confirmBox(`Restore the backup from <b>${esc(d.name.replace(/^afs-lift-backup-|\.json$/g, '').replace('_', ' '))}</b>? Everything on this phone is replaced by it. A backup of what's here now is made first.`, 'Restore', true))) return;
-  try {
-    await B.restoreBackup(d.name);
-    restored();
-  } catch (e) { toast(e.message || 'That backup could not be read.'); }
-};
-A.expjson = async () => {
-  try { await shareFile(`afs-lift-backup-${today()}.json`, JSON.stringify(S.snapshot()), 'application/json'); } catch { toast('Backup cancelled'); }
-};
+export function restored() { applyAccent(); ui.stack = []; ui.food.sel.clear(); render(); toast('Everything is back'); }
 A.checkupdate = async () => {
   const out = $('#ab-upd');
   out.innerHTML = '<p class="muted">Checking…</p>';

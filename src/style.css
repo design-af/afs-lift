@@ -1802,7 +1802,11 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .scanask { margin-bottom: 12px; }
 .scanfoot button { background: none; padding: 6px; color: var(--accent); font-size: 13px; }
 
-.impin { color: var(--accent); }
+.rst { display: grid; grid-template-columns: 1fr auto auto; gap: 9px 16px; align-items: baseline; }
+.rst > span { text-align: right; color: var(--mute); font-size: 13px; }
+.rst > b { font-weight: 500; }
+.rst > b:nth-child(3n + 2) { text-align: right; font: 800 20px/1 var(--display); }
+.rst > b.less { color: var(--bad, #ff4d5e); }
 
 /* body weight history */
 .chart .wmark { fill: var(--mute); }

@@ -59,10 +59,7 @@ A.scanplan = () => planFromScan();
 A.openscans = () => push({ type: 'body', view: 'scans' });
 
 const b64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
-document.addEventListener('change', async (ev) => {
-  const el = ev.target;
-  if (el.id !== 'scan-file' || !el.files?.[0]) return;
-  const st = top(), file = el.files[0];
+export async function readScan(st, file) {
   st.err = ''; st.busy = true; renderLayer();
   try {
     if (file.size > 20 * 1048576) throw new Error('That file is over 20 MB. Try a photo of the summary page.');
@@ -71,5 +68,6 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { st.err = e.message || String(e); }
   st.busy = false;
   if (ui.stack.includes(st)) renderLayer();
-});
+}
+document.addEventListener('change', (ev) => { if (ev.target.id === 'scan-file' && ev.target.files?.[0]) readScan(top(), ev.target.files[0]); });
 document.addEventListener('input', (ev) => { const el = ev.target; if (el.dataset?.fin !== 'scan' || !top()?.f) return; top().f[el.dataset.f] = el.value; if (top().err) { top().err = ''; $('#layer .fwarn')?.remove(); } });

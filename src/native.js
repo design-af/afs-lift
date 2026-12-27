@@ -9,6 +9,13 @@ export const isNative = Capacitor.isNativePlatform();
 
 export async function shareFile(name, text, mime = 'text/plain') {
   if (!isNative) {
+    if (window.claude?.use) {
+      // the test space can't start a download itself, so it asks the app around it
+      const files = await window.claude.use('downloads');
+      if (!files) throw new Error('This view can\'t save files');
+      try { await files.save({ filename: name, data: text }); } catch (e) { throw new Error(e?.code === 'declined' ? 'Export cancelled' : 'This view can\'t save files'); }
+      return;
+    }
     const url = URL.createObjectURL(new Blob([text], { type: mime }));
     const a = Object.assign(document.createElement('a'), { href: url, download: name });
     document.body.append(a);

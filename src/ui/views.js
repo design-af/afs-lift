@@ -301,8 +301,7 @@ export function viewMore() {
     ['hub:strength', 'Strength', 'My maxes, lifting clubs and strength score'],
     ['body', 'Body tracker', 'Body weight, measurements and progress photos'],
     ['hub:exercises', 'Exercises', 'Your library, and merging duplicate names'],
-    ['imports', 'Import', 'Food, workouts, programs, weigh-ins, scans'],
-    ['export', 'Backup and export', 'Automatic backups, restore, spreadsheet'],
+    ['transfer', 'Import and export', 'The whole app in one file, and automatic backups'],
     ['settings', 'Settings', 'Units, timers, widgets, Health Connect'],
   ];
   return `<header class="top"><h1>More</h1></header>

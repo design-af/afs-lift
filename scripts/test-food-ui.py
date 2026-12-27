@@ -60,7 +60,8 @@ async def steps(b, w, h, full, errs):
         cut = await pg.evaluate("() => [...document.querySelectorAll('.fcols > *, .fbig > b, .fm > b, .fm > span, .fm > small, .fsumh, .npstrip.slim > button, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
         check(f'{w}x{h} {n}: fits across', not wide and not cut, f'{wide} {cut}')
     async def back(n=1):
-        for _ in range(n): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
+        for _ in range(n):
+            if await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
     txt = lambda s: pg.inner_text(s)
     await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector('#nav button')
     await pg.evaluate(SEED); await pg.reload(); await pg.wait_for_selector('#nav button')
@@ -98,13 +99,14 @@ async def steps(b, w, h, full, errs):
         # weigh-ins from a made-up Cronometer file
         d = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
         csv = 'Day,Group,Metric,Unit,Amount\n' + ''.join(f'{d(700 - i * 5)},A,"Weight",lbs,{230 - i * 0.6 + (i % 3) * 0.8:.1f}\n' for i in range(50)) + f'{d(300)},A,"Weight",lbs,225.0\n{d(200)},A,"Weight",lbs,196.0\n{d(200)},A,"Body Fat",%,21.0\n'
-        async def pick(body): await pg.set_input_files('#cm-file', {'name': 'biometrics.csv', 'mimeType': 'text/csv', 'buffer': body.encode()}); await T(400)
-        await pg.click('[data-act=bodyview][data-v=measure]'); await T(); await pg.click('[data-act=wimport]'); await T()
-        await pick('Date,Exercise\n1,2'); check('a wrong file is explained', 'biometrics' in await txt('#layer .fwarn'))
+        async def opened(): await back(9); await pg.click('[data-tab=more]'); await T(); await pg.click('[data-sheet=transfer]'); await T()
+        async def pick(body): await opened(); await pg.set_input_files('#any-file', {'name': 'export.csv', 'mimeType': 'text/csv', 'buffer': body.encode()}); await T(400)
+        
+        await pick('Colour,Size\n1,2'); check('an unknown file is explained', 'know this kind' in await txt('#layer .fwarn')); await shot('05h-unknown')
         await pick(csv); t = await txt('#layer .sheet'); check('the import shows what is new and asks about the odd one', '51 new weigh-ins' in t and '225 lb on' in t, t[:500]); await shot('05h-cronometer')
         await pg.locator('[data-chg=wodd]').check(); await T(); check('an odd weigh-in can be brought in', '52 new weigh-ins' in await txt('#layer .sheet')); await pg.locator('[data-chg=wodd]').uncheck(); await T()
         await pg.evaluate("() => document.querySelector('#layer .sheet .scroll').scrollTo(0, 9999)"); await shot('05i-odd')
-        await pg.click('[data-act=wbring]'); await T(400); t = await txt('#layer .sheet'); check('the weight page shows the whole history', 'From highest' in t and 'Show all 60' in t, t[:700])
+        await pg.click('[data-act=wbring]'); await T(400); await back(9); await pg.click('button.listbtn:has-text("Body tracker")'); await T(); await pg.click('[data-act=bodym][data-id=bodyweight]'); await T(); await pg.click('[data-act=wrange][data-v="0"]'); await T(); t = await txt('#layer .sheet'); check('the weight page shows the whole history', 'From highest' in t and 'Show all 60' in t, t[:700])
         await pg.evaluate("() => document.querySelector('.npstats').scrollIntoView()"); await shot('05j-weight')
         await pg.click('#toast .tact'); await T(300); check('the import can be undone', 'Show all' not in await txt('#layer .sheet')); await pg.click('[data-act=wrange][data-v="30"]'); await T(); await shot('05k-month')
         await back(); await pg.click('[data-tab=food]'); await T()
@@ -113,20 +115,17 @@ async def steps(b, w, h, full, errs):
         head = 'Date,Time,Food Name,Serving Size,Serving Qty,Serving Weight (g),Calories (kcal),Fat (g),Carbs (g),Protein (g)\n'
         days = ''.join(f'{old(n)},{t} PM,{f},1,{w},{k},{k // 40},{k // 10},{k // 12}\n' for n in range(60, 90) for t, f, w, k in ([('01:00', 'House Curry With Rice and Slow-Roasted Vegetables,bowl', 420, 700 + n)] + ([] if n in (66, 71) else [('07:00', 'Test Oats,cup', 80, 900)])))
         shared = f'{old(2)},01:00 PM,Test Oats,cup,1,80,900,5,50,10\n'
-        async def give(*fs): await pg.set_input_files('#mf-file', [{'name': n, 'mimeType': 'application/octet-stream', 'buffer': body} for n, body in fs]); await T(500)
-        await pg.click('[data-act=foodmenu]'); await T(); await pg.click('.modal [data-m=mf], #modal [data-m=mf]'); await T(); await shot('05l-mf')
-        await give(('a.csv', b'Date,Exercise\n1,2')); check('a wrong MacroFactor file is explained', 'food log' in await txt('#layer .fwarn'))
+        async def give(*fs): await opened(); await pg.set_input_files('#any-file', [{'name': n, 'mimeType': 'application/octet-stream', 'buffer': body} for n, body in fs]); await T(500)
+        await give(('log.csv', (head + shared).encode())); check('either food file can come first', 'Add the custom foods file' in await txt('#layer .sheet')); await shot('05l-mf')
         await give(('log.csv', (head + days + shared).encode()), ('mine.xlsx', sheet({'Recipes': [['Recipe Name', 'Serving Qty', 'Ingredients', 'Calories (kcal)'], ['Oats Twice', 1, 'Test Oats | 2 cup |', 1800]], 'Custom Foods': [['Food Name', 'Calories (kcal)'], ['House Curry With Rice and Slow-Roasted Vegetables', ''], ['Never Eaten', '']]})))
         t = await txt('#layer .sheet'); check('the import shows days, light ones and foods', '58 foods on 30 days' in t and 'light days' in t.lower() and 'The other 28 days' in t and '1 ingredient' in t and '1 left out' in t and '1 here, 1 from MacroFactor' in t, t[:900]); await shot('05m-mf-review')
         await pg.locator('[data-chg=mfwhole]').first.check(); await T(); check('a light day can be called whole', '1 day left out of tdee' in (await txt('#layer .ffoot')).lower(), await txt('#layer .ffoot'))
         await pg.evaluate("() => document.querySelector('#layer .sheet .scroll').scrollTo(0, 9999)"); await shot('05n-mf-foods')
         await pg.click('#layer details summary'); await T(); await pg.locator('#layer details [data-chg=mfwhole]').nth(3).uncheck(); await T(); check('any day can be left out, and the list stays open', '2 days left out' in (await txt('#layer .ffoot')).lower() and await pg.locator('#layer details[open]').count() == 1)
-        await pg.click('[data-act=mfbring]'); await T(500); check('it says what was added', '58 foods and 2 for your library' in await txt('#toast'), await txt('#toast'))
+        await pg.click('[data-act=mfbring]'); await T(500); check('it says what was added', '58 foods and 2 for your library' in await txt('#toast'), await txt('#toast')); await back(9); await pg.click('[data-tab=food]'); await T()
         await pg.click('[data-act=foodmenu]'); await T(); await pg.fill('#fday', old(60)); await T(400); t = await txt('.food'); check('past days show their food', 'House Curry' in t and '900' in t, t[:400]); await shot('05o-mf-day')
         await pg.click('[data-act=foodadd]'); await T(); await pg.click('.ftabs button:has-text("Library")'); await T(); await pg.click('[data-act=foodlib][data-v=recipe]'); await T(); check('recipes are in the library', 'Oats Twice' in await txt('#layer .sheet')); await shot('05p-mf-library')
-        await pg.click('[data-act=mfimport]'); await T(); await give(('log.csv', (head + days + shared).encode())); check('the same file again adds nothing', await pg.locator('[data-act=mfbring]').is_disabled() and '58 foods already' in await txt('#layer .sheet'), (await txt('#layer .sheet'))[:400]); await back(2)
-        await pg.click('[data-tab=more]'); await T(); await pg.click('[data-sheet=imports]'); await T(); t = await txt('#layer .sheet'); check('the import page says what came in and where it went', '58 foods on 30 days, 2 in your Library so far' in t and 'each day in Macros' in t, t[:400]); await shot('05q-imports')
-        await pg.click('#layer [data-act=mfimport]'); await T(); check('and opens each import', 'Choose the files' in await txt('#layer .sheet')); await back(2); await pg.click('[data-tab=food]'); await T()
+        await give(('log.csv', (head + days + shared).encode())); check('the same file again adds nothing', await pg.locator('[data-act=mfbring]').is_disabled() and '58 foods already' in await txt('#layer .sheet'), (await txt('#layer .sheet'))[:400]); await back(9); await pg.click('[data-tab=food]'); await T()
         await pg.click('[data-act=foodmenu]'); await T(); await pg.click('.modal [data-m=today], #modal [data-m=today]'); await T()
         await pg.click('[data-act=npnew]'); await T(); await pg.click('[data-act=nptpl][data-v=cut]'); await T(); await pg.click('[data-act=npset][data-k=how][data-v=logs]'); await T()
     ago = await pg.evaluate("() => { const d = new Date(); d.setDate(d.getDate() - 8); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }")

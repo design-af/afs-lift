@@ -31,7 +31,7 @@ import { $, esc, icon, modal, pop, render, renderLayer, toast, today } from './u
 import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js';
 import { sheetPDay, sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
-import { sheetAbout, sheetDatePick, sheetExport, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
+import { sheetAbout, sheetDatePick, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
 import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
 import { sheetBackfill, sheetCopy, sheetMovePlan, sheetProgDay, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetNames } from './ui/sheets-names.js';
@@ -49,7 +49,7 @@ import { sheetCheckin, sheetFoodProg, sheetProgSetup } from './ui/food-prog.js';
 import { sheetScan, sheetScanPaste } from './ui/scans.js';
 import { sheetWeightImport } from './ui/weights.js';
 import { sheetMfImport } from './ui/macrofactor.js';
-import { sheetImports } from './ui/imports.js';
+import { sheetRestore, sheetTransfer } from './ui/transfer.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -74,7 +74,8 @@ Object.assign(SHEETS, {
   scanpaste: sheetScanPaste,
   weightimport: sheetWeightImport,
   mfimport: sheetMfImport,
-  imports: sheetImports,
+  transfer: sheetTransfer,
+  restore: sheetRestore,
   npsetup: sheetProgSetup,
   foodprog: sheetFoodProg,
   npcheck: sheetCheckin,
@@ -109,7 +110,6 @@ Object.assign(SHEETS, {
   onerm: sheet1RM,
   library: sheetLibrary,
   import: sheetImport,
-  export: sheetExport,
   settings: sheetSettings,
   about: sheetAbout,
   note: sheetNote,

@@ -158,7 +158,7 @@ A.foodmenu = async () => {
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
     ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
     ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
-    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', 'Timer and eating windows')}${b('mf', 'Import from MacroFactor')}</div>`);
+    ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', 'Timer and eating windows')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
@@ -166,7 +166,6 @@ A.foodmenu = async () => {
   if (v === 'train') { await S.saveSettings({ foodTrain: { ...(S.settings.foodTrain || {}), [date]: tg.train ? 0 : 1 } }); return render(); }
   if (v === 'fasting') return A.fasting();
   if (v === 'hours') { await S.saveSettings({ foodAllHours: !S.settings.foodAllHours }); return render(); }
-  if (v === 'mf') return A.mfimport();
   A.foodtargets();
 };
 document.addEventListener('change', (ev) => { if (ev.target.id === 'fday' && ev.target.value) { modal.close?.(); goto(ev.target.value); } });
@@ -338,8 +337,7 @@ function libraryTab(st) {
   const none = { fav: 'No favourites yet. Open a food and tap the star.', custom: 'Foods you create show up here.', recipe: 'Save meals you make often as recipes, then log them by the serving.' };
   return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip ${st.lib === k ? 'on' : ''}" data-act="foodlib" data-v="${k}">${l}</button>`).join('')}</div>
     ${list.map((f) => found(st, f)).join('') || `<p class="muted center fhint">${none[st.lib]}</p>`}
-    <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>
-    ${st.into || st.staple || st.supp ? '' : '<button class="wide" data-act="mfimport">Import from MacroFactor</button>'}`;
+    <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>`;
 }
 function scanTab(st) {
   const key = !!S.settings.apiKey, pics = !(st.supp || st.staple), off = st.reading || !key ? 'disabled' : '';

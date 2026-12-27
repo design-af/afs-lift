@@ -86,10 +86,17 @@ export async function backupIfDue() {
   try { return await backupNow('auto'); } catch (e) { await S.saveSettings({ lastBackupError: String(e.message || e) }); return null; }
 }
 
+// Throws unless it's a whole-app file that can be put back. Files from earlier builds lack the newer kinds of data.
+export function checkSnapshot(snap) {
+  if (snap?.app !== 'afs-lift') throw new Error('Not an AFS Lift export.');
+  const has = S.COLLECTIONS.filter((c) => snap[c] !== undefined);
+  if (!has.length || has.some((c) => !Array.isArray(snap[c]) || snap[c].some((o) => !o || !['string', 'number'].includes(typeof o.id)))) throw new Error('This AFS Lift export is damaged, so nothing was changed.');
+}
+
 // Puts a backup in place of everything here, brought up to date the way opening the app would. What's here now is
 // backed up first, once the one to restore has been read: a new backup can push the oldest one out.
 export async function restoreFrom(snap) {
-  if (snap?.app !== 'afs-lift') throw new Error('Not an AFS Lift backup file.');
+  checkSnapshot(snap);
   await backupNow('before-restore');
   await S.restore(snap);
   await mendSaved();

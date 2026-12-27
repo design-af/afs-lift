@@ -3,10 +3,9 @@ import * as C from '../calc.js';
 import { keepAwake } from '../native.js';
 import * as P from '../programs.js';
 import * as S from '../store.js';
-import { importFile, previewFile } from '../importers.js';
 import { gvResults } from './gv-ui.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dUnit, esc, ex, render, renderLayer, toast, unit, uOf, applyFilter } from './core.js';
+import { $, dUnit, ex, render, renderLayer, toast, unit, uOf, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { setEditorLive } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
@@ -15,8 +14,6 @@ import { resyncLive, refreshPlates } from './log.js';
 import { widgetPick } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
-import { restoreFrom } from '../backup.js';
-import { restored } from './actions.js';
 import { expandCompact } from '../programImport.js';
 
 // ---------------------------------------------------------------- events
@@ -212,36 +209,6 @@ document.addEventListener('change', async (ev) => {
     const text = el.value.trim();
     if (text) await S.put('notes', { id, text }); else if (S.get('notes', id)) await S.del('notes', id);
     toast('Note saved');
-  }
-  if (el.id === 'imp-file' && el.files[0]) {
-    const st = top();
-    const file = el.files[0];
-    el.value = '';
-    $('#imp-out').innerHTML = '<p class="muted">Reading the file…</p>';
-    try {
-      const pv = await previewFile(file);
-      if (pv.whole) {
-        // an AFS Lift backup restores everything
-        if (!(await confirmBox('This is an AFS Lift backup. Replace everything here with it?', 'Replace', true))) { $('#imp-out').innerHTML = ''; return; }
-        const r = await importFile(file, 'replace');
-        applyAccent();
-        st.result = `<div class="card ok"><b>Restored</b><p>${r.sets} sets, ${r.exercises} exercises.</p></div>`;
-      } else { st.file = file; st.preview = pv; st.result = ''; }
-    } catch (e) {
-      st.result = `<div class="card bad"><b>Couldn't read that file</b><p>${esc(e.message || e)}</p></div>`;
-    }
-    renderLayer();
-  }
-  if (el.id === 'restore-file' && el.files[0]) {
-    const file = el.files[0];
-    el.value = '';
-    if (!(await confirmBox('Replace everything on this phone with this backup?', 'Restore', true))) return;
-    try {
-      await restoreFrom(JSON.parse(await file.text()));
-      restored();
-    } catch (e) {
-      toast(e.message || 'That file could not be read.');
-    }
   }
   if (el.id === 'st-accent') { await S.saveSettings({ accent: el.value }); applyAccent(); render(); return; }
   if (el.dataset.widget !== undefined) {

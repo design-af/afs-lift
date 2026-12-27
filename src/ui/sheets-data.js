@@ -1,22 +1,21 @@
 // AFS Lift UI: sheets-data. Split from main.js; see src/main.js for boot.
 import * as S from '../store.js';
-import * as B from '../backup.js';
 import * as W_ from './widget.js';
 import { widgetPreview } from './widget-preview.js';
 import * as T_ from './theme.js';
-import { hcAvailable, hcPerms, isNative } from '../native.js';
+import { hcAvailable, hcPerms } from '../native.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { currentBuild } from '../updater.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, toast, today } from './core.js';
+import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, toast } from './core.js';
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
 import * as T3 from '../ttf3d.js';
 import * as U from '../usda.js';
 
 // ---- import / export
-// Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
+// A FitNotes backup or a workout list, picked in ui/transfer.js: review it by category and exercise, choose, then import.
 const lc = (n) => String(n).toLowerCase();
 export const impSets = (e, st) => e.days.reduce((a, [d, n]) => a + ((!st.from || d >= st.from) && (!st.to || d <= st.to) ? n : 0), 0);
 export function impGroups(st) {
@@ -31,19 +30,7 @@ export function impGroups(st) {
   return out.sort((a, b) => a.never - b.never || b.list.reduce((t, e) => t + e.sets, 0) - a.list.reduce((t, e) => t + e.sets, 0));
 }
 export function sheetImport(st) {
-  if (!st.preview) {
-    return `${sheetHead('Import from FitNotes')}
-    <div class="scroll form">
-      <p>Bring your FitNotes history into AFS Lift. Either file works:</p>
-      <ol class="steps">
-        <li><b>Backup file (best)</b>: in FitNotes go to <i>Settings → Backup → Back up now</i> (or share the backup to your phone), then pick that file here. Brings workouts, routines, body weight, measurements and workout notes.</li>
-        <li><b>CSV export</b>: in FitNotes go to <i>Settings → Spreadsheet export</i> and export workouts. Brings workouts only.</li>
-      </ol>
-      <p class="muted small">After you pick a file you choose what to bring in, by category or exercise. Nothing is imported until you confirm.</p>
-      <label class="filebtn primary">Choose file<input type="file" id="imp-file" hidden></label>
-      <div id="imp-out">${st.result || ''}</div>
-    </div>`;
-  }
+  if (!st.preview) return `${sheetHead('Import workouts')}<div class="scroll form"><div id="imp-out">${st.result || ''}</div><button class="wide primary" data-act="back">Done</button></div>`;
   const pv = st.preview;
   st.sel ||= new Set(pv.exercises.filter((e) => e.sets).map((e) => lc(e.name)));
   st.open ||= new Set();
@@ -77,7 +64,7 @@ export function sheetImport(st) {
   return `${sheetHead('Choose what to import')}
     <div class="scroll form">
       <p class="muted small">${esc(pv.kind)} · ${all.length} logged exercises · ${esc(shortDate(firstAll))} – ${esc(shortDate(lastAll))}</p>
-      <div class="imptools"><button class="chip" data-act="impall" data-v="1">Select all</button><button class="chip" data-act="impall" data-v="0">Select none</button><button class="chip ghost" data-act="impreset">Choose a different file</button></div>
+      <div class="imptools"><button class="chip" data-act="impall" data-v="1">Select all</button><button class="chip" data-act="impall" data-v="0">Select none</button></div>
       <div class="imprange"><label class="lab" for="imp-from">Sets from</label><input id="imp-from" type="date" value="${esc(st.from || '')}" data-chg="impdate" data-k="from">
         <label class="lab" for="imp-to">to</label><input id="imp-to" type="date" value="${esc(st.to || '')}" data-chg="impdate" data-k="to"></div>
       ${cats}
@@ -90,33 +77,6 @@ export function sheetImport(st) {
       <div id="imp-out">${st.result || ''}</div>
     </div>`;
 }
-A.bkall = () => { top().allBk = true; renderLayer(); };
-export function sheetExport(st) {
-  const s = S.settings;
-  st.after = async (layer) => {
-    const list = await B.listBackups();
-    const el = $('#bk-list', layer);
-    if (!el) return;
-    const shown = st.allBk ? list : list.slice(0, 2); // newest two; the rest on request
-    el.innerHTML = (list.length ? shown.map((b) => `<button class="maxrow" data-act="bkrestore" data-name="${esc(b.name)}"><span><b>${b.date ? b.date.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : esc(b.name)}</b><small>${C.num(b.size / 1024, 0)} KB · tap to restore</small></span></button>`).join('') : '<p class="muted small">No backups yet.</p>') + (list.length > 2 && !st.allBk ? `<button class="textbtn sm" data-act="bkall">Show all ${list.length}</button>` : '');
-  };
-  const last = s.lastBackup ? new Date(s.lastBackup) : null;
-  const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `${sheetHead('Backup and export')}
-    <div class="scroll form">
-      <h2>Automatic backups</h2>
-      <p class="small">${isNative ? `In <b>Documents/${B.FOLDER}</b> (kept if the app is uninstalled). ` : ''}${last ? `Last backup ${last.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'No backup yet'}${s.lastBackupError ? ` · <span class="warn">last try failed: ${esc(s.lastBackupError)}</span>` : ''}</p>
-      <div class="row2"><div><label class="lab">Back up</label>${sel('st-bkevery', [['daily', 'Every day'], ['weekly', 'Every week'], ['off', 'Off']], s.backupEvery)}</div><div><label class="lab">Keep the newest</label>${sel('st-bkkeep', [[7, '7'], [14, '14'], [30, '30'], [60, '60']], s.backupKeep)}</div></div>
-      <button class="wide" data-act="bknow">Back up now</button>
-      <h2>Restore</h2>
-      <div id="bk-list"><p class="muted small">Looking for backups…</p></div>
-      <label class="card listbtn filebtn"><b>Restore from a file</b><span class="muted small">Replaces everything on this phone</span><input type="file" id="restore-file" accept=".json,application/json" hidden></label>
-      <h2>Export</h2>
-      <div class="row2 expbtns"><button class="card listbtn" data-act="expjson"><b>Full backup</b><span class="muted small">Share one file with everything</span></button><button class="card listbtn" data-act="expcsv"><b>Workouts CSV</b><span class="muted small">For Excel or Sheets</span></button></div>
-      <p class="muted small">${S.data.sets.length} sets · ${S.data.exercises.length} exercises · ${S.data.programs.length} programs stored on this phone.</p>
-    </div>`;
-}
-
 // ---- settings
 // where the USDA's downloaded foods stand
 function usdaLine() {
@@ -186,11 +146,11 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
       ${sec('', 'Macros', 'Fasting, food search', `
       <button class="wide" data-act="fasting">Fasting timer and eating window</button>
-      <label class="lab">USDA key <span class="muted small">stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
+      <label class="lab">USDA key <span class="muted small">kept on this phone, and in your backups and exports</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
       <p class="small" id="usda-state">${usdaLine()}</p><button class="wide" data-act="usdaget" ${s.usdaKey ? '' : 'disabled'}>Download USDA foods now</button>
       <p class="muted small">With a free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button>, brands come up as you type, and the USDA's current basic foods and dishes are kept on this phone and checked for updates every month.</p>`)}
       ${sec('', 'Claude', 'API key for programs and described meals', `
-      <label class="lab">API key <span class="muted small">for generating programs and describing meals; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
+      <label class="lab">API key <span class="muted small">for generating programs and describing meals; kept on this phone, and in your backups and exports</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}
       ${sec('', 'About & updates', 'Version, updates, credits', aboutBody(st))}
       ${sec('', 'Erase data', 'Remove everything on this device', `
@@ -244,7 +204,6 @@ A.impex = (d) => { const st = top(); d.checked ? st.sel.add(d.n) : st.sel.delete
 A.impcat = (d) => { const st = top(); const g = impGroups(st)[Number(d.g)]; for (const e of g.list) d.checked ? st.sel.add(lc(e.name)) : st.sel.delete(lc(e.name)); renderLayer(); };
 A.imptoggle = (d) => { const st = top(); st.open.has(d.g) ? st.open.delete(d.g) : st.open.add(d.g); renderLayer(); };
 A.impall = (d) => { const st = top(); st.sel = new Set(d.v === '1' ? st.preview.exercises.filter((e) => e.sets).map((e) => lc(e.name)) : []); renderLayer(); };
-A.impreset = () => { const st = top(); Object.assign(st, { preview: null, file: null, sel: null, open: null, from: '', to: '', result: '' }); renderLayer(); };
 A.impdate = (d) => { top()[d.k] = d.value; renderLayer(); };
 A.impopt = (d) => { top()[d.k] = d.checked; renderLayer(); };
 A.impgo = async () => {
