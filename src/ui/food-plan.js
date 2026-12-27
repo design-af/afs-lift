@@ -69,12 +69,12 @@ const gives = (n) => SUPP.filter(([k]) => n?.[k] > 0).map(([k, l]) => { const m 
 export function suppChips(date) {
   const list = X.dueOn(date);
   if (!list.length) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Supplements'}</span></button>`;
-  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span><em>${esc(X.shortOf(s))}</em>${s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
+  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span><em>${esc(X.shortOf(s))}</em>${s.per100 ? '<small>Needs its dose</small>' : s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
 }
 A.supptick = async (d) => { if (d.date > today()) return toast('You can tick this off on the day'); await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : 540); if (ui.stack.length) renderLayer(); else render(); };
 export function sheetSupps() {
   const act = X.active(), off = S.data.supps.filter((s) => s.off);
-  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(X.shortOf(s))}</b><small>${esc([X.shortOf(s) === s.name ? '' : s.name, s.brand, s.dose, s.at != null ? clockName(s.at) : '', s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
+  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(X.shortOf(s))}</b><small>${s.per100 ? 'Needs its dose · ' : ''}${esc([X.shortOf(s) === s.name ? '' : s.name, s.brand, s.dose, s.at != null ? clockName(s.at) : '', s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
   return `${sheetHead('Supplements')}<div class="scroll flogger">${act.map(rowOf).join('') || '<p class="muted center fhint">Add what you take now. Each one gets a tick on the day, and what\'s in it counts toward that day\'s nutrients.</p>'}
     <button class="wide" data-act="suppnew">Add a supplement</button>${off.length ? `<h2>Stopped</h2>${off.map(rowOf).join('')}` : ''}</div>`;
 }
@@ -89,6 +89,7 @@ export function sheetSupp(st) {
   return `${sheetHead(d.id ? 'Supplement' : 'New supplement')}<div class="scroll form">
     <label class="lab" for="sp-name">Name</label><input id="sp-name" data-fin="suppt" data-f="name" value="${esc(d.name)}">
     <label class="lab" for="sp-short">Short name (optional)</label><input id="sp-short" data-fin="suppt" data-f="short" maxlength="30" value="${esc(d.short || '')}" placeholder="e.g. Multi. Shown on the day">
+    ${d.per100 ? `<div class="card"><b>Set the dose</b><p class="muted small">This was saved with the numbers for 100 g, so it isn't counted yet.</p><label class="lab" for="sp-cal">Calories in one dose, from the label</label><input id="sp-cal" data-fin="suppt" data-f="cal" inputmode="decimal" value="${esc(d.cal || '')}" placeholder="e.g. 15"></div>` : ''}
     <label class="lab" for="sp-dose">Dose (optional)</label><input id="sp-dose" data-fin="suppt" data-f="dose" value="${esc(d.dose || '')}" placeholder="e.g. 1 scoop, 2 capsules">
     <label class="lab" for="sp-at">Time (optional)</label><div class="frowin"><input id="sp-at" type="time" data-chg="suppat" value="${d.at != null ? `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}` : ''}">${d.at != null ? '<button data-act="suppat" data-value="">Any time</button>' : ''}</div>
     <label class="lab">Days</label><div class="fdays">${DAYS.map((l, i) => `<button class="${!d.days.length || d.days.includes(i) ? 'on' : ''}" data-act="suppday" data-v="${i}" aria-label="${C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'long' })}">${l}</button>`).join('')}</div>
@@ -99,11 +100,15 @@ export function sheetSupp(st) {
 }
 A.suppat = (d) => { const m = /^(\d+):(\d+)/.exec(d.value || ''); top().d.at = m ? Number(m[1]) * 60 + Number(m[2]) : null; renderLayer(); };
 A.suppday = (d) => { const x = top().d, i = Number(d.v), all = [0, 1, 2, 3, 4, 5, 6]; const on = x.days.length ? x.days : all; const next = on.includes(i) ? on.filter((y) => y !== i) : [...on, i].sort(); if (!next.length) return toast('Pick at least one day'); x.days = next.length === 7 ? [] : next; renderLayer(); };
-const suppRec = (d) => ({ ...d, name: d.name.trim(), short: (d.short || '').trim(), dose: (d.dose || '').trim(), n: { ...F.zero(), ...Object.fromEntries(Object.entries(d.n).map(([k, v]) => [k, dec(v)])) } });
+const suppRec = ({ cal, ...d }) => ({ ...d, name: d.name.trim(), short: (d.short || '').trim(), dose: (d.dose || '').trim(), n: { ...F.zero(), ...Object.fromEntries(Object.entries(d.n).map(([k, v]) => [k, dec(v)])) } });
 A.suppsave = async () => {
   const d = top().d;
   if (!d.name.trim()) return toast('Give it a name');
-  await S.put('supps', { ...suppRec(d), id: d.id || S.uid(), order: d.order || Date.now() });
+  const rec = { ...suppRec(d), id: d.id || S.uid(), order: d.order || Date.now() };
+  // numbers typed in by hand settle it too
+  if (rec.per100 && Object.values(rec.n).some((v) => v > 0)) delete rec.per100;
+  await S.put('supps', rec);
+  if (rec.per100 && dec(d.cal) > 0 && rec.per100.kcal > 0) await X.setDose(rec.id, dec(d.cal));
   if (!d.id && ui.stack.at(-2)?.type === 'foodadd') ui.stack.pop(); // typed in from the search: done with both
   pop(); toast('Saved');
 };

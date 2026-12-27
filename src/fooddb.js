@@ -6,7 +6,7 @@ import { CapacitorHttp } from '@capacitor/core';
 import * as S from './store.js';
 import { askClaude } from './claude.js';
 import { isNative } from './native.js';
-import { kcalOf, latest, nameOf, normCode, rank, respell, searchRow, words, zero } from './food.js';
+import { kcalOf, latest, nameOf, normCode, perPill, rank, respell, searchRow, words, zero } from './food.js';
 
 let rows = null, loading = null;
 const PLAIN = /, (raw|fresh|cooked|plain)\b/;
@@ -99,6 +99,7 @@ const FDC = { 1008: 'kcal', 1003: 'p', 1005: 'c', 1004: 'f', 1079: 'fi', 2000: '
 const FDC_ELSE = { kcal: [2048, 2047], c: [1050], fi: [2033], su: [1063] };
 // the list of basic foods names nutrients by the older table's numbers
 const OLD_NO = { 208: 1008, 958: 2048, 957: 2047, 203: 1003, 205: 1005, '205.2': 1050, 204: 1004, 291: 1079, 293: 2033, 269: 2000, '269.3': 1063, 606: 1258, 307: 1093, 221: 1018, 262: 1057, 306: 1092, 301: 1087, 303: 1089, 304: 1090, 309: 1095, 320: 1106, 401: 1162, 328: 1114, 323: 1109, 430: 1185, 415: 1175, 417: 1177, 418: 1178 };
+const PILL = /\b(tablets?|soft ?gels?|capsules?|caplets?|gumm(y|ies)|lozenges?|multi-?vitamins?|vitamins?|multi-?minerals?|supplements?|fish oil|krill oil|omega-?3)\b/i;
 const plainName = (s) => String(s).replace(/, NFS$/i, '').replace(/, (enriched|unenriched)\b/g, '').trim();
 // a basic food from the USDA's list; fc is its survey code, which outlives the id it gets in each release
 export function fromAbridged(x) {
@@ -138,11 +139,18 @@ export function fromFdc(x) {
   for (const [id, k] of Object.entries(FDC)) if (got[id] != null) n[k] = num(got[id]);
   for (const [k, ids] of Object.entries(FDC_ELSE)) if (!n[k]) n[k] = num(got[ids.find((i) => got[i] != null)]);
   const unit = String(x.servingSizeUnit || '').toLowerCase();
-  const vol = /^ml/.test(unit), g = num(x.servingSize);
+  const vol = /^ml/.test(unit), mg = /^mg/.test(unit), g = num(x.servingSize) / (mg ? 1000 : 1);
+  const pill = PILL.test(`${x.description} ${x.foodCategory || ''} ${x.householdServingFullText || ''}`);
   const label = String(x.householdServingFullText || '').toLowerCase().trim();
   const m = /^([\d.]+)\s+([a-z].*)$/.exec(label);
   const count = m && Number(m[1]) > 0 ? Number(m[1]) : 1;
-  const sv = g > 0 && (vol || /^gr?m?$/.test(unit)) ? [{ l: 'serving', g }, ...(m && !/^(g|oz|onz|grm|ml|serving)\b/.test(m[2]) ? [{ l: m[2].slice(0, 28), g: g / count, ...(count !== 1 ? { q: count } : {}) }] : [])] : [];
+  const known = g > 0.02 && (vol || mg || /^gr?m?$/.test(unit));
+  // a pill whose weight isn't given can't be turned into a dose: its numbers are for 100 g of pills
+  if (pill && (!known || (g > 20 && /tablet|soft ?gel|capsule|caplet|fish oil/i.test(`${x.description} ${x.householdServingFullText || ''}`)))) return null;
+  if (pill && !vol && perPill(n, g)) {
+    return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 1, n, sv: [{ l: m && !/^(g|oz|onz|grm|mg|ml)\b/.test(m[2]) && count === 1 ? m[2].slice(0, 28) : 'serving', g: 1 }] };
+  }
+  const sv = known ? [{ l: 'serving', g }, ...(m && !/^(g|oz|onz|grm|mg|ml|serving)\b/.test(m[2]) ? [{ l: m[2].slice(0, 28), g: g / count, ...(count !== 1 ? { q: count } : {}) }] : [])] : [];
   return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 100, ...(vol ? { vol: true } : {}), n, sv };
 }
 const fdcUrl = (q, size) => `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}&query=${encodeURIComponent(q)}&dataType=Branded&pageSize=${size}&requireAllWords=true`;

@@ -265,6 +265,13 @@ async def search(b, w, h):
     await pg.locator('[data-act=foodedit1]').first.click(); await T(); await pg.click('[data-act=fishort]'); await T(); await pg.fill('#fsn', 'Nana'); await pg.click('.modal [data-m=set]'); await T(); await shot('39-food-name'); await pg.locator('#layer [data-act=back]').first.click(); await T()
     check('a food shows its short name in the log', 'Nana' in await txt('.fhour .frow'))
     await pg.click('.ffoot [data-act=foodadd]'); await T(400); r = await find('nana'); check('either name finds it', 'Nana' in r and 'Nana' in await find('banana'), r[:150]); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    # a fish oil an earlier build saved with the numbers for 100 g
+    await pg.evaluate('''async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction(['supps', 'kv'], 'readwrite');
+      tx.objectStore('supps').put({ id: 'oil', name: 'Fish Oil', brand: '', dose: '100 g', n: { kcal: 900, f: 100 }, days: [], at: null, order: 1 });
+      const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, suppsMended: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('a dose saved for 100 g asks for its dose', 'Needs its dose' in await txt('.fsupps')); await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); await pg.fill('#sp-cal', '15'); await shot('41-dose'); await pg.click('[data-act=suppsave]'); await T(300)
+    await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); check('and takes it from the label', await pg.input_value('#sp-kcal') == '15', await pg.input_value('#sp-kcal'))
+    while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
     await pg.evaluate("() => document.documentElement.style.setProperty('--safe-t', '34px')"); await T(); check('the day bar clears the status bar', await pg.evaluate(top, '.daybar .icon') >= 34, await pg.evaluate(top, '.daybar .icon')); await shot('40-day')
     check('search: no page errors', not errs, '; '.join(errs)); await ctx.close()
 async def search_safe(b, w, h):

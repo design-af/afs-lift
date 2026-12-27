@@ -15,6 +15,18 @@ import * as C from './calc.js';
 // vitamins and minerals (and caffeine), with the FDA's Daily Value for adults
 export const MICROS = [['caf', 'Caffeine', 'mg', 0], ['k', 'Potassium', 'mg', 4700], ['ca', 'Calcium', 'mg', 1300], ['fe', 'Iron', 'mg', 18], ['mg', 'Magnesium', 'mg', 420], ['zn', 'Zinc', 'mg', 11], ['va', 'Vitamin A', 'mcg', 900], ['vc', 'Vitamin C', 'mg', 90], ['vd', 'Vitamin D', 'mcg', 20], ['ve', 'Vitamin E', 'mg', 15], ['vk', 'Vitamin K', 'mcg', 120], ['b6', 'Vitamin B6', 'mg', 1.7], ['fo', 'Folate', 'mcg', 400], ['b12', 'Vitamin B12', 'mcg', 2.4]];
 export const NUTS = ['kcal', 'p', 'c', 'f', 'fi', 'su', 'sf', 'na', 'al', ...MICROS.map((m) => m[0])];
+// The USDA gives label amounts per 100 g, but for some pills it lists the amounts in one pill as if they were for
+// 100 g. Read as written, a multivitamin would hold about 1% of everything. True when that's what `n` (said to be
+// per 100 g) looks like for a pill of `g` grams: several vitamins and minerals, sensible as one dose, next to nothing
+// once scaled down. A pill that does list calories per 100 g is scaled properly.
+const DOSE_MAX = { ca: 1500, k: 1000, mg: 800, fe: 100, zn: 100, vc: 3000 };
+export function perPill(n, g) {
+  if (!(g > 0) || g > 6 || n.kcal > 60) return false;
+  const has = MICROS.filter(([k, , , dv]) => dv && n[k] > 0);
+  if (has.length < 3 || has.some(([k]) => n[k] > (DOSE_MAX[k] || Infinity))) return false;
+  const pc = has.map(([k, , , dv]) => (n[k] / dv) * g).sort((a, b) => a - b); // % of the Daily Value in one pill, as written
+  return pc[pc.length >> 1] < 5;
+}
 export const zero = () => Object.fromEntries(NUTS.map((k) => [k, 0]));
 export const kcalOf = (n) => 4 * (n.p || 0) + 4 * (n.c || 0) + 9 * (n.f || 0) + 7 * (n.al || 0);
 

@@ -177,6 +177,30 @@ await t('a corrected food stands in for the original', async () => {
   assert.ok(!F.latest(400).some((f) => f.ref === 'fdc:77'));
   await S.del('foods', 'my:fx'); assert.ok(F.latest(400).some((f) => f.ref === 'fdc:77'));
 });
+await t('pills listed per pill, not per 100 g; pills with no weight; ones saved wrong before', async () => {
+  const nut = (o) => Object.entries(o).map(([nutrientId, value]) => ({ nutrientId: Number(nutrientId), value }));
+  const multi = { 1087: 200, 1090: 100, 1095: 10, 1106: 800, 1162: 90, 1114: 20, 1177: 400, 1178: 6 };
+  const row = (o) => D.fromFdc({ fdcId: 1, description: 'DAILY MULTIVITAMIN SUPPLEMENT', servingSize: 1, servingSizeUnit: 'g', householdServingFullText: '1 tablet', foodNutrients: nut(multi), ...o });
+  const one = (f) => F.nutrition({ food: f, ...F.usualAmount(f) });
+  near(one(row({})).ca, 200); assert.equal(F.usualAmount(row({})).u, 'tablet');
+  near(one(row({ foodNutrients: nut(Object.fromEntries(Object.entries(multi).map(([k, v]) => [k, v * 100]))) })).ca, 200); // properly per 100 g
+  const oil = { description: 'FISH OIL', householdServingFullText: '1 softgel', foodNutrients: nut({ 1008: 900, 1004: 100 }) };
+  near(one(row({ ...oil, servingSize: 1500, servingSizeUnit: 'MG' })).kcal, 13.5); assert.equal(row({ ...oil, servingSize: 1, servingSizeUnit: 'IU' }), null);
+  const salt = row({ description: 'ELECTROLYTE CAPSULES', servingSize: 0.7, foodNutrients: nut({ 1092: 9000, 1087: 3100, 1090: 1500 }) }); near(one(salt).k, 63);
+  const cinnamon = row({ description: 'GROUND CINNAMON', foodNutrients: nut({ 1008: 0, 1087: 1000, 1089: 8, 1092: 430, 1090: 60 }), householdServingFullText: '1 tsp' }); near(one(cinnamon).ca, 10);
+  const wrong = { id: 'w1', name: 'Daily multi', dose: '1 serving (1 g)', n: { ...F.zero(), ca: 2, mg: 1, zn: 0.1, va: 8, vc: 0.9, fo: 4 }, days: [], at: null };
+  await S.saveSettings({ suppsMended: false });
+  await S.put('supps', wrong); await S.put('supplog', { ...wrong, id: '2025-01-05|w1', supp: 'w1', date: '2025-01-05', min: 500 });
+  await S.put('supps', { id: 'w2', name: 'Fish oil', dose: '100 g', n: { ...F.zero(), kcal: 900, f: 100 }, days: [], at: null }); await X.toggle('2025-01-05', 'w2', 500);
+  await S.put('supps', { id: 'w3', name: 'Creatine', dose: '1 serving (5 g)', n: F.zero(), days: [], at: null });
+  await X.mendSaved();
+  assert.equal(S.get('supps', 'w1').n.ca, 200); assert.equal(S.get('supps', 'w3').dose, '1 serving (5 g)');
+  near(F.dayTotal('2025-01-05').ca, 200); near(F.dayTotal('2025-01-05').kcal, 0);
+  await X.setDose('w2', 18); near(S.get('supps', 'w2').n.f, 2); assert.equal(S.get('supps', 'w2').per100, undefined); near(F.dayTotal('2025-01-05').kcal, 18);
+  await X.mendSaved(); assert.equal(S.get('supps', 'w1').n.ca, 200);
+  for (const i of ['w1', 'w2', 'w3']) await S.del('supps', i);
+  for (const l of [...F.suppsOn('2025-01-05')]) await S.del('supplog', l.id);
+});
 const cut = { id: 'p1', name: 'Cut', start: '2026-09-07', phases: [{ rate: -0.5, weeks: 2 }, { rate: 0, weeks: 1 }], burn: 2600, kg: 80, protein: 2, fat: 0.3, shift: 0, checkins: [] };
 await t('program: weeks, phases, when a check-in is due, and the end', () => {
   const s = (d, p = cut) => N.status(p, d);

@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   foodAllHours: false,
   foodBuffer: true, // show the workout's calories as spare room
   foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
+  suppsMended: false, // supplement doses saved wrong by early builds have been put right (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after

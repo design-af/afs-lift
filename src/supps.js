@@ -23,7 +23,35 @@ export async function toggle(date, id, min = F.nowMin(), extra = {}) {
   const l = taken(date, id);
   if (l) return S.del('supplog', l.id);
   const s = S.get('supps', id);
-  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...extra });
+  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...(s.per100 ? { per100: s.per100 } : {}), ...extra });
+}
+
+// ---- doses saved wrong by builds up to 15, put right once when the app opens
+// Pills the USDA lists per pill were scaled down as if per 100 g: scale them back. Ones saved as "100 g", because
+// no dose was given, can't be worked out from here: their numbers are set aside (per100) and count for nothing until
+// you give the calories in one dose, which every label has.
+const times = (n, k) => Object.fromEntries(F.NUTS.map((x) => [x, Number(((n?.[x] || 0) * k).toFixed(2))]));
+export function mend(rec) {
+  if (rec.per100) return null;
+  // (no softgel has hundreds of calories, whatever its dose says)
+  if (/^100 g$|\(100 g\)$/.test(rec.dose || '') || (rec.n?.kcal > 300 && /soft ?gel|capsule|tablet|fish oil|krill oil|omega/i.test(`${rec.name} ${rec.dose}`))) return { ...rec, dose: '', per100: rec.n, n: F.zero() };
+  const m = /^([\d.]+) (.+) \(([\d.]+) g\)$/.exec(rec.dose || ''), g = m ? Number(m[3]) / Number(m[1]) : 0;
+  if (!(g > 0)) return null;
+  const raw = times(rec.n, 100 / g / Number(m[1])); // back to what the USDA listed
+  return F.perPill(raw, g) ? { ...rec, dose: `${m[1]} ${m[2]}`, n: times(rec.n, 100 / g) } : null;
+}
+export async function mendSaved() {
+  if (S.settings.suppsMended) return;
+  await S.putMany('supps', S.data.supps.map(mend).filter(Boolean));
+  await S.putMany('supplog', S.data.supplog.map(mend).filter(Boolean));
+  await S.saveSettings({ suppsMended: true });
+}
+// the calories in one dose settle how much of the 100 g that is; days already ticked follow
+export async function setDose(id, kcal) {
+  const s = S.get('supps', id), k = kcal / s.per100.kcal;
+  const fix = ({ per100, ...r }) => ({ ...r, dose: '1 serving', n: times(per100, k) });
+  await S.putMany('supplog', S.data.supplog.filter((l) => l.supp === id && l.per100).map(fix));
+  return S.put('supps', fix(s));
 }
 
 // ---- caffeine
