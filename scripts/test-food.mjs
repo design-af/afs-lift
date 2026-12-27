@@ -10,6 +10,7 @@ import * as B from '../src/scans.js';
 import * as X from '../src/supps.js';
 import * as N from '../src/foodprog.js';
 import * as D from '../src/fooddb.js';
+import { dosed } from '../src/labels.js';
 import * as M from '../src/macrofactor.js';
 
 await S.openStore();
@@ -206,7 +207,7 @@ await t('pills listed per pill, not per 100 g; pills with no weight; ones saved 
   const salt = row({ description: 'ELECTROLYTE CAPSULES', servingSize: 0.7, foodNutrients: nut({ 1092: 9000, 1087: 3100, 1090: 1500 }) }); near(one(salt).k, 63);
   const cinnamon = row({ description: 'GROUND CINNAMON', foodNutrients: nut({ 1008: 0, 1087: 1000, 1089: 8, 1092: 430, 1090: 60 }), householdServingFullText: '1 tsp' }); near(one(cinnamon).ca, 10);
   const wrong = { id: 'w1', name: 'Daily multi', dose: '1 serving (1 g)', n: { ...F.zero(), ca: 2, mg: 1, zn: 0.1, va: 8, vc: 0.9, fo: 4 }, days: [], at: null };
-  await S.saveSettings({ suppsMended: false });
+  await S.saveSettings({ dosesFixed: false });
   await S.put('supps', wrong); await S.put('supplog', { ...wrong, id: '2025-01-05|w1', supp: 'w1', date: '2025-01-05', min: 500 });
   await S.put('supps', { id: 'w2', name: 'Fish oil', dose: '100 g', n: { ...F.zero(), kcal: 900, f: 100 }, days: [], at: null }); await X.toggle('2025-01-05', 'w2', 500);
   await S.put('supps', { id: 'w3', name: 'Creatine', dose: '1 serving (5 g)', n: F.zero(), days: [], at: null });
@@ -217,6 +218,79 @@ await t('pills listed per pill, not per 100 g; pills with no weight; ones saved 
   await X.mendSaved(); assert.equal(S.get('supps', 'w1').n.ca, 200);
   for (const i of ['w1', 'w2', 'w3']) await S.del('supps', i);
   for (const l of [...F.suppsOn('2025-01-05')]) await S.del('supplog', l.id);
+});
+await t('real listings that mix up pills and 100 g: a multivitamin and fish oils, added fresh', () => {
+  const one = (f) => F.nutrition({ food: f, ...F.usualAmount(f) });
+  // as Open Food Facts has them (amounts in g per 100 g), 2026-12-27
+  const multi = D.fromOff({ code: '0016500558415', product_name: 'Men’s Complete Multivitamin/multimineral Supplement', brands: 'Bayer, One A Day', serving_size: '1 tablet (1 g)', serving_quantity: 1, nutriments: { 'energy-kcal_100g': 0, calcium_100g: 0.21, magnesium_100g: 0.12, zinc_100g: 0.011, 'vitamin-a_100g': 0.0009, 'vitamin-c_100g': 0.099, 'vitamin-d_100g': 2.5e-5, 'vitamin-e_100g': 0.015, 'vitamin-b9_100g': 0.0004, 'vitamin-b12_100g': 6.24e-6, 'vitamin-b1_100g': 0.00132 } });
+  const m = one(multi); near(m.ca, 210); near(m.vd, 25); near(m.b1, 1.32); near(m.cr, 35); near(m.b7, 43); assert.equal(F.amountText({ food: multi, ...F.usualAmount(multi) }), '1 tablet');
+  const oil = (serving_size, serving_quantity, kcal, f, brands = 'Sports Research', product_name = 'Omega 3 Fish Oil') => D.fromOff({ code: '1', product_name, brands, serving_size, serving_quantity, nutriments: { 'energy-kcal_100g': kcal, fat_100g: f } });
+  const o = one(oil('1 softgel (100 g)', 100, 833.333, 83.3333)); near(o.kcal, 15); near(o.f, 1.5); near(o.epa, 690);
+  near(one(oil('1 softgel (1.7 g)', 1.7, 1500, 150)).kcal, 25.5); // its weight is given: taken at its word
+  near(one(oil('', undefined, 15, 1.5, '', 'Fish Oil Omega-3, 1200 mg, Softgels')).kcal, 15); // no oil has 15 kcal in 100 g
+  const no = oil('1 softgel (100 g)', 100, 1000, 100, 'Natrol'); near(one(no).kcal, 0); near(one(dosed(no, 10)).f, 1); assert.equal(dosed(no, 10).ask, undefined);
+  // another multivitamin, not one we know by its label
+  const other = D.fromOff({ code: '2', product_name: 'Multivitamin tablets', serving_size: '1.5 g', serving_quantity: 1.5, nutriments: { calcium_100g: 0.162, iron_100g: 0.018, magnesium_100g: 0.1, zinc_100g: 0.015, 'vitamin-c_100g': 0.06, selenium_100g: 2e-5 } });
+  near(one(other).ca, 162); near(one(other).se, 20);
+  // foods that only sound like them keep their 100 g
+  for (const [product_name, kcal] of [['Omega-3 eggs', 143], ['Vitamin D milk', 61], ['Whey protein supplement', 380]]) { const f = D.fromOff({ code: '3', product_name, nutriments: { 'energy-kcal_100g': kcal, proteins_100g: 10 } }); assert.equal(f.base, 100); assert.ok(!f.ask); near(f.n.kcal, kcal); }
+  assert.equal(X.searchCommon('one a day men')[0].brand, 'One A Day'); near(X.searchCommon('sports research omega')[0].n.kcal, 15);
+  const d = D.fromDsld({ id: 1, fullName: 'Omega', ingredientRows: [{ name: 'EPA (Eicosapentaenoic Acid)', quantity: [{ quantity: 690, unit: 'mg' }] }, { name: 'Thiamin', quantity: [{ quantity: 1.2, unit: 'mg' }] }, { name: 'Selenium', quantity: [{ quantity: 55, unit: 'mcg' }] }] }); near(d.n.epa, 690); near(d.n.b1, 1.2); near(d.n.se, 55);
+});
+await t('ones already saved and logged wrong are put right once, and right ones are left alone', async () => {
+  const day = '2025-01-06', low = { ...F.zero(), ca: 2.1, mg: 1.2, zn: 0.11, va: 9, vc: 0.99, vd: 0.25, ve: 0.15, b6: 0.02, fo: 4, b12: 0.06 };
+  const put = async (id, r) => { await S.put('supps', { id, days: [], at: null, brand: '', ...r }); await X.toggle(day, id, 500); };
+  await S.saveSettings({ dosesFixed: false });
+  await put('m1', { name: 'Multi', dose: '1 serving (1 g)', n: low });
+  await put('m2', { name: 'Multi typed over', dose: 'one a day', n: { ...low, ca: 210, vd: 25 } }); // half corrected by hand
+  await put('m3', { name: 'Other multi', dose: '1 tablet', n: { ...F.zero(), ca: 1.62, fe: 0.18, mg: 1, zn: 0.15, vc: 0.6, va: 7 } });
+  await put('m4', { name: 'Good multi', dose: '1 tablet', n: { ...F.zero(), ca: 162, fe: 18, mg: 100, zn: 15, vc: 60, va: 700 } });
+  await put('o1', { name: 'Omega 3 Fish Oil', brand: 'Sports Research', dose: '1 serving (100 g)', n: { ...F.zero(), kcal: 833.33, f: 83.33 } });
+  await put('o2', { name: 'Omega 3 Fish Oil', brand: 'Sports Research', dose: '', n: F.zero(), per100: { ...F.zero(), kcal: 833.33, f: 83.33 } });
+  await put('o3', { name: 'Fish Oil', dose: '1 serving (100 g)', n: { ...F.zero(), kcal: 15, f: 1.5 } }); // calories corrected by hand
+  await put('g1', { name: 'Mass gainer', dose: '1 serving (100 g)', n: { ...F.zero(), kcal: 380, p: 30 } });
+  const old = { ref: 'off:9', name: 'Omega 3 Fish Oil', brand: 'Sports Research', base: 100, n: { ...F.zero(), kcal: 833.333, f: 83.3333 }, sv: [{ l: 'serving', g: 100 }] };
+  const ate = await F.log([{ food: old, qty: 2, u: 'serving' }, { food: old, qty: 100, u: 'g' }, { food: food('Rice', 130, 2, 28, 0), qty: 100, u: 'g' }], day, 600);
+  const check = () => {
+    for (const from of [(i) => S.get('supps', i), (i) => X.taken(day, i)]) {
+      for (const i of ['m1', 'm2']) { const { n } = from(i); near(n.ca, 210); near(n.b6, 2.17); near(n.iod, 150); }
+      near(from('m3').n.ca, 162); near(from('m4').n.ca, 162);
+      for (const i of ['o1', 'o2']) { near(from(i).n.kcal, 15); near(from(i).n.dha, 260); assert.equal(from(i).per100, undefined); assert.equal(from(i).dose, '1 softgel'); }
+      near(from('o3').n.kcal, 15); near(from('g1').n.kcal, 380);
+    }
+    assert.deepEqual(ate.map((e) => Math.round(F.nutrition(S.get('foodlog', e.id)).kcal)), [30, 15, 130]);
+  };
+  await X.mendSaved(); check();
+  await S.saveSettings({ dosesFixed: false }); await X.mendSaved(); check(); // a second pass changes nothing
+  await S.delMany('foodlog', ate.map((e) => e.id));
+  for (const i of ['m1', 'm2', 'm3', 'm4', 'o1', 'o2', 'o3', 'g1']) { await S.del('supps', i); await S.del('supplog', `${day}|${i}`); }
+});
+await t('logged foods can go back to being planned', async () => {
+  const day = '2025-01-08', [a, b] = await F.log([{ food: food('Oats', 380, 13, 67, 7), qty: 100, u: 'g' }, { food: food('Egg', 143, 13, 1, 10), qty: 100, u: 'g' }], day, 480);
+  const back = await F.unhad([a.id]); near(F.dayTotal(day).kcal, 143); assert.equal(F.planOn(day)[0].min, 480);
+  await back(); near(F.dayTotal(day).kcal, 523); assert.equal(F.planOn(day).length, 0);
+  await F.unhad([a.id, b.id]); assert.equal(F.onDay(day).length, 0); await F.had([a.id], day, 700); near(F.dayTotal(day).kcal, 380);
+  await S.delMany('foodlog', [a.id, b.id]);
+});
+await t('a corrected name follows a food everywhere; its numbers only when asked', async () => {
+  const day = '2025-01-07', nums = { ...F.zero(), kcal: 695.4, p: 62 }, own = { id: 'my:r', ref: 'my:r', kind: 'custom', name: 'Rice', brand: 'BraimFood', base: 1, n: nums, sv: [{ l: '1', g: 1 }] };
+  await S.put('foods', own);
+  const [a, b] = await F.log([{ food: own, qty: 2, u: '1' }, { food: { ...own, n: { ...nums, kcal: 600 } }, qty: 1, u: '1' }], day, 600), [p] = await F.log([{ food: own, qty: 1, u: '1' }], day, 900, true);
+  await S.put('foodsched', { id: 'sr', items: [{ food: F.bare(own), qty: 1, u: '1' }], min: 600, days: [], from: '2099-01-01', made: {} });
+  await S.put('foods', { id: 'my:rc', kind: 'recipe', name: 'Bowl', serves: 1, items: [{ food: F.bare(own), qty: 1, u: '1' }] });
+  await S.put('foods', { ...own, brand: 'BrainFood' }); // as an earlier build left it: only the food itself was renamed
+  await F.tidyFoods();
+  const e = (x) => S.get('foodlog', x.id), all = () => [e(a), e(b), e(p), S.get('foodsched', 'sr').items[0], S.get('foods', 'my:rc').items[0]];
+  assert.deepEqual(all().map((x) => x.food.brand), Array(5).fill('BrainFood'));
+  assert.deepEqual([F.amountText(e(a)), F.nutrition(e(a)).kcal, F.nutrition(e(b)).kcal], ['2 serving', 1390.8, 600]); assert.equal(e(p).plan, true);
+  // new numbers, and weighed from now on
+  const next = { ...S.get('foods', 'my:r'), base: 100, n: { ...F.zero(), kcal: 200 }, sv: [{ l: 'bowl', g: 350 }] };
+  assert.equal(F.outdated(next).length, 3); await S.put('foods', next); await F.syncFoods([next]); assert.equal(F.nutrition(e(a)).kcal, 1390.8);
+  await F.syncFoods([next], true); near(F.nutrition(e(a)).kcal, 1400); assert.equal(F.amountText(e(b)), '1 bowl (350 g)');
+  // weighed entries of a food that loses its weight keep how many servings they were
+  await S.put('foodlog', { ...e(a), qty: 700, u: 'g' }); const back = { ...next, base: 1, n: nums, sv: [{ l: 'bowl', g: 1 }] }; await S.put('foods', back); await F.syncFoods([back], true); assert.equal(F.amountText(e(a)), '2 bowl');
+  assert.deepEqual(['1 bar', '1', '', '2 cookies', 'slice'].map(F.servingName), ['bar', 'serving', 'serving', '2 cookies', 'slice']);
+  await S.delMany('foodlog', [a, b, p].map((x) => x.id)); await S.del('foodsched', 'sr'); await S.delMany('foods', ['my:r', 'my:rc']);
 });
 const cut = { id: 'p1', name: 'Cut', start: '2026-09-07', phases: [{ rate: -0.5, weeks: 2 }, { rate: 0, weeks: 1 }], burn: 2600, kg: 80, protein: 2, fat: 0.3, shift: 0, checkins: [] };
 await t('program: weeks, phases, when a check-in is due, and the end', () => {

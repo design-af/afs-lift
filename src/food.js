@@ -14,10 +14,16 @@ import * as C from './calc.js';
 import * as P from './programs.js';
 
 // vitamins and minerals (and caffeine), with the FDA's Daily Value for adults
-export const MICROS = [['caf', 'Caffeine', 'mg', 0], ['k', 'Potassium', 'mg', 4700], ['ca', 'Calcium', 'mg', 1300], ['fe', 'Iron', 'mg', 18], ['mg', 'Magnesium', 'mg', 420], ['zn', 'Zinc', 'mg', 11], ['va', 'Vitamin A', 'mcg', 900], ['vc', 'Vitamin C', 'mg', 90], ['vd', 'Vitamin D', 'mcg', 20], ['ve', 'Vitamin E', 'mg', 15], ['vk', 'Vitamin K', 'mcg', 120], ['b6', 'Vitamin B6', 'mg', 1.7], ['fo', 'Folate', 'mcg', 400], ['b12', 'Vitamin B12', 'mcg', 2.4]];
+export const MICROS = [
+  ['caf', 'Caffeine', 'mg', 0], ['k', 'Potassium', 'mg', 4700], ['ca', 'Calcium', 'mg', 1300], ['fe', 'Iron', 'mg', 18], ['mg', 'Magnesium', 'mg', 420], ['zn', 'Zinc', 'mg', 11],
+  ['cu', 'Copper', 'mg', 0.9], ['mn', 'Manganese', 'mg', 2.3], ['se', 'Selenium', 'mcg', 55], ['iod', 'Iodine', 'mcg', 150], ['cr', 'Chromium', 'mcg', 35],
+  ['va', 'Vitamin A', 'mcg', 900], ['vc', 'Vitamin C', 'mg', 90], ['vd', 'Vitamin D', 'mcg', 20], ['ve', 'Vitamin E', 'mg', 15], ['vk', 'Vitamin K', 'mcg', 120],
+  ['b1', 'Thiamin (B1)', 'mg', 1.2], ['b2', 'Riboflavin (B2)', 'mg', 1.3], ['b3', 'Niacin (B3)', 'mg', 16], ['b5', 'Pantothenic acid (B5)', 'mg', 5], ['b6', 'Vitamin B6', 'mg', 1.7], ['b7', 'Biotin (B7)', 'mcg', 30], ['fo', 'Folate', 'mcg', 400], ['b12', 'Vitamin B12', 'mcg', 2.4],
+  ['o3', 'Omega-3', 'mg', 0], ['epa', 'EPA', 'mg', 0], ['dha', 'DHA', 'mg', 0],
+];
 export const NUTS = ['kcal', 'p', 'c', 'f', 'fi', 'su', 'sf', 'na', 'al', ...MICROS.map((m) => m[0])];
-// The USDA gives label amounts per 100 g, but for some pills it lists the amounts in one pill as if they were for
-// 100 g. Read as written, a multivitamin would hold about 1% of everything. True when that's what `n` (said to be
+// Food databases give label amounts per 100 g, but some pills are listed with the amounts in one pill as if they were
+// for 100 g. Read as written, a multivitamin would hold about 1% of everything. True when that's what `n` (said to be
 // per 100 g) looks like for a pill of `g` grams: several vitamins and minerals, sensible as one dose, next to nothing
 // once scaled down. A pill that does list calories per 100 g is scaled properly.
 const DOSE_MAX = { ca: 1500, k: 1000, mg: 800, fe: 100, zn: 100, vc: 3000 };
@@ -73,6 +79,42 @@ export async function moveName(ref, food) { const was = S.settings.foodNames?.[r
 // what's worth keeping of a food on a log entry
 export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}) });
 
+// ---- corrected foods
+// Everything logged, planned or in a recipe has its own copy of a food, so its numbers stay what you logged. What the
+// food is called follows your corrections.
+// a serving is a thing: "1 bar" is "bar", and a bare "1" would read as a second amount
+export const servingName = (l) => { const s = (l || '').trim().replace(/^1\s+(?=\p{L})/u, ''); return /\p{L}/u.test(s) ? s : 'serving'; };
+const sameNumbers = (a, b) => (a.base || 100) === (b.base || 100) && !!a.vol === !!b.vol && (a.sv?.[0]?.g || 0) === (b.sv?.[0]?.g || 0) && NUTS.every((k) => Math.abs((a.n[k] || 0) - (b.n[k] || 0)) < 0.005);
+// one logged food brought in line: its name and brand, and with `all` its numbers. Returns it untouched when it's fine.
+export function followed(it, food, all = false) {
+  const c = it.food, same = sameNumbers(c, food);
+  if (food.kind === 'recipe' || !(all || (same && c.ref === food.ref))) return c.name === food.name && (c.brand || '') === (food.brand || '') ? it : { ...it, food: { ...c, name: food.name, brand: food.brand || '' } };
+  const next = bare(food), i = (c.sv || []).findIndex((s) => s.l === it.u);
+  let { qty, u } = it;
+  if (i >= 0) u = (next.sv[i] || next.sv[0])?.l || u;
+  else if (!unitsOf(next).some((x) => x.u === u)) { qty = Number((grams(it) / (c.sv?.[0]?.g || c.base || 100)).toFixed(2)) || 1; u = unitsOf(next)[0].u; }
+  return JSON.stringify([next, qty, u]) === JSON.stringify([bare(c), it.qty, it.u]) ? it : { ...it, food: next, qty, u };
+}
+// your own foods, by every ref their copies may carry (a corrected copy also stands in for the original)
+const ownFoods = (list) => new Map(list.filter((f) => f.kind === 'custom' || f.kind === 'recipe').flatMap((f) => [...(f.from ? [[f.from, { ...f, ref: f.id }]] : []), [f.id, { ...f, ref: f.id }]]));
+// entries whose numbers a changed food would change
+export const outdated = (food) => { const m = ownFoods([food]); return S.data.foodlog.filter((e) => m.has(e.food.ref) && !sameNumbers(e.food, food)); };
+export async function syncFoods(foods = S.data.foods, all = false) {
+  const m = ownFoods(foods), fix = (it) => { const f = m.get(it.food?.ref); return f ? followed(it, f, all) : it; };
+  const items = (r) => { const l = r.items.map(fix); return l.some((x, i) => x !== r.items[i]) ? { ...r, items: l } : null; };
+  const put = async (col, list) => { if (list.length) await S.putMany(col, list); };
+  await put('foodlog', S.data.foodlog.map((e) => { const x = fix(e); return x === e ? null : x; }).filter(Boolean));
+  await put('foodsched', S.data.foodsched.map(items).filter(Boolean));
+  await put('foods', S.data.foods.filter((f) => f.kind === 'recipe').map(items).filter(Boolean));
+  return fix;
+}
+// when the app opens: servings named with a number alone, then copies that still have an old name
+export async function tidyFoods() {
+  const bad = S.data.foods.filter((f) => f.kind === 'custom' && f.sv?.[0] && servingName(f.sv[0].l) !== f.sv[0].l);
+  if (bad.length) await S.putMany('foods', bad.map((f) => { const l = servingName(f.sv[0].l); return { ...f, sv: [{ ...f.sv[0], l }, ...f.sv.slice(1).filter((s) => s.l !== l)] }; }));
+  await syncFoods();
+}
+
 // ---- the log
 const byTime = (a, b) => a.min - b.min || (a.i || 0) - (b.i || 0);
 export const onDay = (date) => S.data.foodlog.filter((e) => e.date === date && !e.plan).sort(byTime); // eaten
@@ -82,6 +124,12 @@ export const allOn = (date) => S.data.foodlog.filter((e) => e.date === date).sor
 export async function had(ids, today = C.isoDate(new Date()), now = nowMin()) {
   const before = ids.map((id) => S.get('foodlog', id)).filter((e) => e?.plan && e.date <= today);
   await S.putMany('foodlog', before.map(({ plan, ...e }) => ({ ...e, min: e.date === today && e.min > now ? now : e.min })));
+  return () => S.putMany('foodlog', before);
+}
+// The other way round: logged foods back to a plan, at the same time of day. They stop counting until ticked.
+export async function unhad(ids) {
+  const before = ids.map((id) => S.get('foodlog', id)).filter((e) => e && !e.plan);
+  await S.putMany('foodlog', before.map((e) => ({ ...e, plan: true })));
   return () => S.putMany('foodlog', before);
 }
 // supplements ticked that day (src/supps.js) count toward its nutrients

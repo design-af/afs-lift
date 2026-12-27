@@ -5,6 +5,7 @@
 import { CapacitorHttp } from '@capacitor/core';
 import * as S from './store.js';
 import { askClaude } from './claude.js';
+import { PILL, settle } from './labels.js';
 import { isNative } from './native.js';
 import { kcalOf, latest, nameOf, normCode, perPill, rank, respell, searchRow, words, zero } from './food.js';
 
@@ -13,7 +14,7 @@ const PLAIN = /, (raw|fresh|cooked|plain)\b/;
 // USDA writes brands in capitals ("KEEBLER, …")
 const BRAND = /\b[A-Z][A-Z'&]{3,}\b/;
 const tidy = (s) => s.replace(/, (enriched|unenriched|not fortified)\b/g, '').replace(/ \(includes [^)]*\)/g, '').replace('broilers or fryers, ', '');
-const MICRO = ['k', 'ca', 'fe', 'mg', 'zn', 'va', 'vc', 'vd', 've', 'vk', 'b6', 'fo', 'b12'];
+const MICRO = ['k', 'ca', 'fe', 'mg', 'zn', 'va', 'vc', 'vd', 've', 'vk', 'b6', 'fo', 'b12', 'cu', 'mn', 'se', 'b1', 'b2', 'b3', 'b5'];
 export function toRow([id, name, also, kcal, p, c, f, fi, su, sf, na, sv, micro, caf, everyday]) {
   const food = { ref: 'sr:' + id, name: tidy(name), brand: '', base: 100, n: { kcal, p, c, f, fi, su, sf, na, al: 0, caf, ...Object.fromEntries(MICRO.map((k, i) => [k, micro[i] || 0])) }, sv: sv.map(([g, l, q]) => ({ l, g, ...(q ? { q } : {}) })) };
   // how likely it's what you mean: plain foods up; brands, commodity and odd entries down
@@ -78,28 +79,29 @@ const num = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? 
 const cased = (s) => { const t = String(s || '').trim(); return t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s,(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t; };
 
 // Open Food Facts gives everything per 100 g in grams
-const OFF = { caf: ['caffeine', 1e3], k: ['potassium', 1e3], ca: ['calcium', 1e3], fe: ['iron', 1e3], mg: ['magnesium', 1e3], zn: ['zinc', 1e3], va: ['vitamin-a', 1e6], vc: ['vitamin-c', 1e3], vd: ['vitamin-d', 1e6], ve: ['vitamin-e', 1e3], vk: ['vitamin-k', 1e6], b6: ['vitamin-b6', 1e3], fo: ['vitamin-b9', 1e6], b12: ['vitamin-b12', 1e6] };
+const OFF = { caf: ['caffeine', 1e3], k: ['potassium', 1e3], ca: ['calcium', 1e3], fe: ['iron', 1e3], mg: ['magnesium', 1e3], zn: ['zinc', 1e3], va: ['vitamin-a', 1e6], vc: ['vitamin-c', 1e3], vd: ['vitamin-d', 1e6], ve: ['vitamin-e', 1e3], vk: ['vitamin-k', 1e6], b6: ['vitamin-b6', 1e3], fo: ['vitamin-b9', 1e6], b12: ['vitamin-b12', 1e6], cu: ['copper', 1e3], mn: ['manganese', 1e3], se: ['selenium', 1e6], iod: ['iodine', 1e6], cr: ['chromium', 1e6], b1: ['vitamin-b1', 1e3], b2: ['vitamin-b2', 1e3], b3: ['vitamin-pp', 1e3], b5: ['pantothenic-acid', 1e3], b7: ['biotin', 1e6], o3: ['omega-3-fat', 1e3], epa: ['eicosapentaenoic-acid', 1e3], dha: ['docosahexaenoic-acid', 1e3] };
 export function fromOff(p) {
   const m = p?.nutriments;
   const name = p?.product_name_en || p?.product_name;
   if (!m || !name) return null;
   const kcal = m['energy-kcal_100g'] ?? (m.energy_100g != null ? m.energy_100g / 4.184 : null);
-  if (kcal == null && m.proteins_100g == null) return null;
+  // (vitamin labels often leave calories out)
+  if (kcal == null && m.proteins_100g == null && !Object.values(OFF).some(([x]) => m[x + '_100g'] > 0)) return null;
   const vol = String(p.serving_quantity_unit || '').toLowerCase() === 'ml' || /\bml\b/i.test(p.serving_size || '');
   const g = num(p.serving_quantity);
-  return {
+  return settle({
     ref: 'off:' + p.code, code: String(p.code), name: String(name).trim(), brand: String(Array.isArray(p.brands) ? p.brands[0] || '' : p.brands || '').split(',')[0].trim(), base: 100, ...(vol ? { vol: true } : {}),
     n: { kcal: num(kcal), p: num(m.proteins_100g), c: num(m.carbohydrates_100g), f: num(m.fat_100g), fi: num(m.fiber_100g), su: num(m.sugars_100g), sf: num(m['saturated-fat_100g']), na: num(m.sodium_100g) * 1000, al: 0, ...Object.fromEntries(Object.entries(OFF).map(([k, [x, by]]) => [k, num(m[x + '_100g']) * by])) },
     sv: g > 0 ? [{ l: 'serving', g }] : [],
-  };
+  }, p.serving_size || '');
 }
-const FDC = { 1008: 'kcal', 1003: 'p', 1005: 'c', 1004: 'f', 1079: 'fi', 2000: 'su', 1258: 'sf', 1093: 'na', 1018: 'al', 1057: 'caf', 1092: 'k', 1087: 'ca', 1089: 'fe', 1090: 'mg', 1095: 'zn', 1106: 'va', 1162: 'vc', 1114: 'vd', 1109: 've', 1185: 'vk', 1175: 'b6', 1177: 'fo', 1178: 'b12' };
+const FDC = { 1008: 'kcal', 1003: 'p', 1005: 'c', 1004: 'f', 1079: 'fi', 2000: 'su', 1258: 'sf', 1093: 'na', 1018: 'al', 1057: 'caf', 1092: 'k', 1087: 'ca', 1089: 'fe', 1090: 'mg', 1095: 'zn', 1106: 'va', 1162: 'vc', 1114: 'vd', 1109: 've', 1185: 'vk', 1175: 'b6', 1177: 'fo', 1178: 'b12', 1098: 'cu', 1101: 'mn', 1103: 'se', 1100: 'iod', 1096: 'cr', 1165: 'b1', 1166: 'b2', 1167: 'b3', 1170: 'b5', 1176: 'b7', 1278: 'epa', 1272: 'dha' };
+const GRAMS = new Set(['epa', 'dha']); // the USDA gives these in g
 // Foundation foods often give these under another method's number instead: energy (Atwater, specific then general),
 // carbs by summation, fiber (AOAC 2011.25), total sugars
 const FDC_ELSE = { kcal: [2048, 2047], c: [1050], fi: [2033], su: [1063] };
 // the list of basic foods names nutrients by the older table's numbers
-const OLD_NO = { 208: 1008, 958: 2048, 957: 2047, 203: 1003, 205: 1005, '205.2': 1050, 204: 1004, 291: 1079, 293: 2033, 269: 2000, '269.3': 1063, 606: 1258, 307: 1093, 221: 1018, 262: 1057, 306: 1092, 301: 1087, 303: 1089, 304: 1090, 309: 1095, 320: 1106, 401: 1162, 328: 1114, 323: 1109, 430: 1185, 415: 1175, 417: 1177, 418: 1178 };
-const PILL = /\b(tablets?|soft ?gels?|capsules?|caplets?|gumm(y|ies)|lozenges?|multi-?vitamins?|vitamins?|multi-?minerals?|supplements?|fish oil|krill oil|omega-?3)\b/i;
+const OLD_NO = { 208: 1008, 958: 2048, 957: 2047, 203: 1003, 205: 1005, '205.2': 1050, 204: 1004, 291: 1079, 293: 2033, 269: 2000, '269.3': 1063, 606: 1258, 307: 1093, 221: 1018, 262: 1057, 306: 1092, 301: 1087, 303: 1089, 304: 1090, 309: 1095, 320: 1106, 401: 1162, 328: 1114, 323: 1109, 430: 1185, 415: 1175, 417: 1177, 418: 1178, 312: 1098, 315: 1101, 317: 1103, 314: 1100, 310: 1096, 404: 1165, 405: 1166, 406: 1167, 410: 1170, 416: 1176, 629: 1278, 621: 1272 };
 const plainName = (s) => String(s).replace(/, NFS$/i, '').replace(/, (enriched|unenriched)\b/g, '').trim();
 // a basic food from the USDA's list; fc is its survey code, which outlives the id it gets in each release
 export function fromAbridged(x) {
@@ -136,7 +138,7 @@ export function fromFdc(x) {
   const n = zero();
   const got = {};
   for (const y of x.foodNutrients || []) { const id = y.nutrientId ?? y.nutrient?.id, v = y.value ?? y.amount; if (id && v != null) got[id] = v; }
-  for (const [id, k] of Object.entries(FDC)) if (got[id] != null) n[k] = num(got[id]);
+  for (const [id, k] of Object.entries(FDC)) if (got[id] != null) n[k] = num(got[id]) * (GRAMS.has(k) ? 1000 : 1);
   for (const [k, ids] of Object.entries(FDC_ELSE)) if (!n[k]) n[k] = num(got[ids.find((i) => got[i] != null)]);
   const unit = String(x.servingSizeUnit || '').toLowerCase();
   const vol = /^ml/.test(unit), mg = /^mg/.test(unit), g = num(x.servingSize) / (mg ? 1000 : 1);
@@ -151,7 +153,7 @@ export function fromFdc(x) {
     return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 1, n, sv: [{ l: m && !/^(g|oz|onz|grm|mg|ml)\b/.test(m[2]) && count === 1 ? m[2].slice(0, 28) : 'serving', g: 1 }] };
   }
   const sv = known ? [{ l: 'serving', g }, ...(m && !/^(g|oz|onz|grm|mg|ml|serving)\b/.test(m[2]) ? [{ l: m[2].slice(0, 28), g: g / count, ...(count !== 1 ? { q: count } : {}) }] : [])] : [];
-  return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 100, ...(vol ? { vol: true } : {}), n, sv };
+  return settle({ ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 100, ...(vol ? { vol: true } : {}), n, sv }, label);
 }
 const fdcUrl = (q, size) => `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}&query=${encodeURIComponent(q)}&dataType=Branded&pageSize=${size}&requireAllWords=true`;
 const OFF_FIELDS = 'code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit';
@@ -178,7 +180,8 @@ export async function lookupCode(code) {
     const bare = normCode(code), asks = [...new Set([code, bare.padStart(12, '0'), bare.padStart(14, '0')])];
     for (const c of asks) {
       const hit = ((await getJson(fdcUrl(c, 10)))?.foods || []).find((x) => normCode(x.gtinUpc) === bare);
-      if (hit) return { ...fromFdc(hit), code };
+      const food = hit && fromFdc(hit);
+      if (hit) return food && { ...food, code }; // a pill with no dose there may have one in the other database
       if (!S.settings.usdaKey) break; // the shared key has few lookups to spend
     }
     return null;
@@ -193,8 +196,8 @@ export async function lookupCode(code) {
 
 // ---- supplement labels: the NIH's Dietary Supplement Label Database (public domain, no key)
 const DSLD = 'https://api.ods.od.nih.gov/dsld/v9';
-const DSLD_NAMES = [[/^caffeine\b/, 'caf'], [/^calories$/, 'kcal'], [/^protein\b/, 'p'], [/^total carbohydrates?$/, 'c'], [/^total fat$/, 'f'], [/^(dietary fib(er|re)|fiber)$/, 'fi'], [/^(total )?sugars?$/, 'su'], [/^saturated fat$/, 'sf'], [/^sodium\b/, 'na'], [/^potassium\b/, 'k'], [/^calcium\b/, 'ca'], [/^iron\b/, 'fe'], [/^magnesium\b/, 'mg'], [/^zinc\b/, 'zn'], [/^vitamin a\b/, 'va'], [/^vitamin c\b/, 'vc'], [/^vitamin d/, 'vd'], [/^vitamin e\b/, 've'], [/^vitamin k/, 'vk'], [/^vitamin b-?6\b/, 'b6'], [/^(folate|folic acid)\b/, 'fo'], [/^vitamin b-?12\b/, 'b12']];
-const MCG = new Set(['va', 'vd', 'vk', 'fo', 'b12']), IU = { va: 0.3, vd: 0.025, ve: 0.67 };
+const DSLD_NAMES = [[/^caffeine\b/, 'caf'], [/^calories$/, 'kcal'], [/^protein\b/, 'p'], [/^total carbohydrates?$/, 'c'], [/^total fat$/, 'f'], [/^(dietary fib(er|re)|fiber)$/, 'fi'], [/^(total )?sugars?$/, 'su'], [/^saturated fat$/, 'sf'], [/^sodium\b/, 'na'], [/^potassium\b/, 'k'], [/^calcium\b/, 'ca'], [/^iron\b/, 'fe'], [/^magnesium\b/, 'mg'], [/^zinc\b/, 'zn'], [/^vitamin a\b/, 'va'], [/^vitamin c\b/, 'vc'], [/^vitamin d/, 'vd'], [/^vitamin e\b/, 've'], [/^vitamin k/, 'vk'], [/^vitamin b-?6\b/, 'b6'], [/^(folate|folic acid)\b/, 'fo'], [/^vitamin b-?12\b/, 'b12'], [/^copper\b/, 'cu'], [/^manganese\b/, 'mn'], [/^selenium\b/, 'se'], [/^iodine\b/, 'iod'], [/^chromium\b/, 'cr'], [/^(thiamine?|vitamin b-?1)\b/, 'b1'], [/^(riboflavin|vitamin b-?2)\b/, 'b2'], [/^(niacin|vitamin b-?3)\b/, 'b3'], [/^(pantothenic acid|vitamin b-?5)\b/, 'b5'], [/^(biotin|vitamin b-?7)\b/, 'b7'], [/^(total )?omega-?3\b/, 'o3'], [/^(epa|eicosapentaenoic acid)\b/, 'epa'], [/^(dha|docosahexaenoic acid)\b/, 'dha']];
+const MCG = new Set(['va', 'vd', 'vk', 'fo', 'b12', 'se', 'iod', 'cr', 'b7']), IU = { va: 0.3, vd: 0.025, ve: 0.67 };
 export function fromDsld(x) {
   if (!x?.fullName) return null;
   const n = zero(), other = [];

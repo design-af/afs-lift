@@ -1632,6 +1632,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fselbar > div { display: flex; align-items: center; gap: 10px; margin: 0; }
 .fselbar > div:first-child span { flex: 1; color: var(--mute); font-size: 13px; }
 .fselbar .icon.sm { flex: none; min-height: 0; background: var(--bg3); }
+.fselbar > .wide { margin: 0; min-height: 44px; }
 .fselbar .btns button { padding: 0 4px; min-height: 44px; }
 .fban { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px 8px; font-size: 14px; color: var(--mute); }
 .fban b { color: var(--fg); }

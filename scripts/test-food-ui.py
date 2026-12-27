@@ -220,7 +220,7 @@ async def steps(b, w, h, full, errs):
     await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await shot('19-selected')
     await pg.click('[data-act=foodmove][data-m=copy]'); await T(); await shot('20-copy'); await pg.click('[data-act=fmgo]'); await T()
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('foods copied to tomorrow as a plan', await pg.locator('.frow.plan').count() == rows, await pg.locator('.frow').count())
-    await pg.click('#toast button'); await T(300); check('copy can be undone', await pg.locator('.frow').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
+    await pg.click('#toast .tact'); await T(300); check('copy can be undone', await pg.locator('.frow').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
     await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await pg.click('[data-act=foodtorecipe]'); await T(); await pg.fill('#rc-name', 'Dinner bowl'); await pg.fill('#rc-serves', '2'); await T(); await shot('21-recipe')
     await pg.click('[data-act=recipesave]'); await T()
     await pg.click('.ffoot [data-act=foodadd]'); await T(); await pg.click('[data-t=library]'); await T(); await pg.click('[data-act=foodlib][data-v=recipe]'); await T()
@@ -246,6 +246,11 @@ BASIC = {'Foundation': [{'fdcId': 1, 'dataType': 'Foundation', 'description': 'C
   'Survey (FNDDS)': [{'fdcId': 2, 'foodCode': '27510220', 'dataType': 'Survey (FNDDS)', 'description': 'Cheeseburger, from fast food', 'foodNutrients': NUT(_208=262, _203=14, _204=13, _205=21)}, {'fdcId': 3, 'foodCode': '58106210', 'dataType': 'Survey (FNDDS)', 'description': 'Burrito bowl, chicken', 'foodNutrients': NUT(_208=130, _203=9, _204=4, _205=14)}]}
 BRANDED = [{'fdcId': 9, 'description': 'VANILLA GREEK YOGURT', 'brandOwner': 'CHOBANI', 'gtinUpc': '00818290010001', 'servingSize': 150, 'servingSizeUnit': 'g', 'foodNutrients': [{'nutrientId': 1008, 'value': 73}, {'nutrientId': 1003, 'value': 8}, {'nutrientId': 1005, 'value': 9}]}]
 
+# two real listings (Open Food Facts, 2026-12-27) that give one pill's numbers as 100 g's, or a softgel 100 g, and one with no dose
+OFF = {'0016500558415': {'product_name': 'Men’s Complete Multivitamin/multimineral Supplement', 'brands': 'Bayer, One A Day', 'serving_size': '1 tablet (1 g)', 'serving_quantity': 1, 'nutriments': {'energy-kcal_100g': 0, 'calcium_100g': 0.21, 'magnesium_100g': 0.12, 'zinc_100g': 0.011, 'vitamin-a_100g': 0.0009, 'vitamin-c_100g': 0.099, 'vitamin-d_100g': 2.5e-5, 'vitamin-e_100g': 0.015, 'vitamin-b9_100g': 0.0004}},
+  '0023249011835': {'product_name': 'Omega 3 Fish Oil', 'brands': 'Sports Research', 'serving_size': '1 softgel (100 g)', 'serving_quantity': 100, 'nutriments': {'energy-kcal_100g': 833.333, 'fat_100g': 83.3333}},
+  '0047469040406': {'product_name': 'Natrol Omega-3 Fish Oil Softgels', 'nutriments': {'energy-kcal_100g': 1000, 'fat_100g': 100}}}
+
 # food search with your own USDA key (made-up answers), one-tap logging, what fits, the keyboard, corrections
 async def search(b, w, h):
     errs, asked = [], []
@@ -258,7 +263,11 @@ async def search(b, w, h):
         elif u.path.endswith('/foods/search'): body = {'foods': BRANDED if q['query'][0].split()[0] in ('chobani', '00818290010001', '818290010001') else []}
         else: body = {'fdcId': 2, 'foodPortions': [{'portionDescription': '1 cheeseburger', 'gramWeight': 120, 'sequenceNumber': 1}]}
         await route.fulfill(json=body, headers=cors)
-    await ctx.route('**/api.nal.usda.gov/**', usda); await ctx.route('**/world.openfoodfacts.org/**', lambda r: r.abort())
+    await ctx.route('**/api.nal.usda.gov/**', usda); 
+    async def off(route):
+        code = urlparse(route.request.url).path.split('/')[-1].split('.')[0]; p = OFF.get(code)
+        await (route.fulfill(json={'status': 1, 'product': {'code': code, **p}}, headers={'Access-Control-Allow-Origin': '*'}) if p else route.abort())
+    await ctx.route('**/world.openfoodfacts.org/**', off)
     pg = await ctx.new_page(); pg.set_default_timeout(5000); pg.on('pageerror', lambda e: errs.append(str(e)))
     T = lambda ms=200: pg.wait_for_timeout(ms); txt = lambda s: pg.inner_text(s)
     async def shot(n):
@@ -281,7 +290,7 @@ async def search(b, w, h):
     check('a typo still finds it', 'Showing' in await txt('#food-res') and 'Chicken breast' in await txt('#food-res'))
     await pg.focus('#food-q'); n0 = len(asked); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
     check('+ logs it and the search stays open, box still in use', 'Logged' in await txt('#toast') and await pg.evaluate("() => document.activeElement.id") == 'food-q'); await shot('33-logged')
-    await pg.click('#toast button'); await T(300); r = await find('chicken breast'); check('undo takes it back', "You've had" not in r and "YOU'VE HAD" not in r, r[:200])
+    await pg.click('#toast .tact'); await T(300); r = await find('chicken breast'); check('undo takes it back', "You've had" not in r and "YOU'VE HAD" not in r, r[:200])
     r = await find('cheeseburger'); check('downloaded dishes are found', 'Cheeseburger, from fast food' in r, r[:200])
     await pg.locator('.ffood:has-text("from fast food") [data-act=foodpick]').click(); await T(400); check('its measure is looked up', 'cheeseburger (120 g)' in await txt('#layer select') and await pg.input_value('#fi-qty') == '1', await txt('#layer select')); await pg.locator('#layer [data-act=back]').first.click(); await T()
     await pg.set_viewport_size({'width': w, 'height': h}); await T()
@@ -309,10 +318,41 @@ async def search(b, w, h):
     # a fish oil an earlier build saved with the numbers for 100 g
     await pg.evaluate('''async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction(['supps', 'kv'], 'readwrite');
       tx.objectStore('supps').put({ id: 'oil', name: 'Fish Oil', brand: '', dose: '100 g', n: { kcal: 900, f: 100 }, days: [], at: null, order: 1 });
-      const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, suppsMended: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
+      const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, dosesFixed: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
     await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('a dose saved for 100 g asks for its dose', 'Needs its dose' in await txt('.fsupps')); await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); await pg.fill('#sp-cal', '15'); await shot('41-dose'); await pg.click('[data-act=suppsave]'); await T(300)
     await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); check('and takes it from the label', await pg.input_value('#sp-kcal') == '15', await pg.input_value('#sp-kcal'))
     while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
+    # the same supplements as saved by build 17, and then added again by barcode
+    await pg.evaluate('''async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction(['supps', 'supplog', 'kv'], 'readwrite'), day = document.querySelector('.fsupps [data-date]').dataset.date;
+      const s = { id: 'old', name: 'Mens old multi', brand: 'Bayer', dose: '1 serving (1 g)', n: { ca: 2.1, mg: 1.2, zn: 0.11, va: 9, vc: 0.99, vd: 0.25, ve: 0.15, b6: 0.02, fo: 4, b12: 0.06 }, days: [], at: null, order: 2 };
+      tx.objectStore('supps').put(s); tx.objectStore('supplog').put({ id: day + '|old', supp: 'old', date: day, min: 500, name: s.name, dose: s.dose, n: s.n });
+      const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, dosesFixed: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppopen]:has-text("Mens old multi")'); await T()
+    check('a multivitamin saved at 1% matches its label', [await pg.input_value(f'#sp-{k}') for k in ('ca', 'vd', 'zn', 'b1', 'iod')] == ['210', '25', '11', '1.32', '150']); await pg.locator('#sp-iod').scroll_into_view_if_needed(); await shot('42-multi-fixed')
+    await pg.locator('#layer [data-act=back]').first.click(); await T(); await pg.click('[data-act=suppnew]'); await T(400); r = await find('one a day men'); check('its label is in the search', 'One A Day' in r, r[:200]); await shot('43-search-label')
+    async def scan(code):
+        await pg.click('[data-act=foodtab][data-t=scan]'); await T(); await pg.fill('[data-fin=code]', code); await pg.click('[data-act=foodcode]'); await pg.wait_for_selector('#fi-qty'); await T()
+    await scan('0016500558415'); r = await txt('#fi-out'); check('scanned, one tablet is what the label says', 'Calcium' in r and '210 mg' in r and 'Selenium' in r, r[:300]); check('and it is measured in tablets', 'tablet' in await txt('.famt select')); await shot('44-scan-multi'); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await scan('0023249011835'); r = await txt('#fi-out'); check('a softgel said to weigh 100 g is 15 kcal', r.startswith('15') and '690 mg' in r and '100 g' not in await txt('.famt'), r[:200]); await shot('45-scan-oil'); await pg.click('[data-act=fiadd]'); await T(400)
+    await scan('0047469040406'); check('a softgel with no dose shows no numbers', (await txt('#fi-out')).strip() == ''); await pg.click('[data-act=fiadd]'); await T(); check('and is not added without one', await pg.locator('#fi-cal').count() == 1)
+    await pg.fill('#fi-cal', '10'); check('its calories settle it', '1' in await txt('#fi-out') and (await txt('#fi-out')).startswith('10')); await shot('46-ask-dose'); await pg.click('[data-act=fiadd]'); await T(400)
+    while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
+    await pg.click('.fsupps [data-act=supptick]:has-text("Omega")'); await T(); await pg.click('[data-act=nutrients]'); await T(); r = await txt('#layer'); check('the day counts them', 'Iodine' in r and 'EPA' in r and '690 mg' in r, r[:200]); await shot('47-nutrients'); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    # a food of your own, logged and then renamed from its entry
+    await pg.click('.ffoot [data-act=foodadd]'); await T(400); await find('sweet chili rice'); await pg.locator('[data-act=foodnew]').first.click(); await T()
+    for k, v in (('name', 'Chili rice'), ('brand', 'BraimFood'), ('serving', '1'), ('kcal', '695'), ('p', '62')): await pg.fill(f'#fe-{k}', v)
+    await pg.click('[data-act=foodownsave]'); await T(300); check('a serving called 1 reads as a serving', (await txt('.famt select')).strip() == 'serving'); await pg.click('[data-act=filog]'); await T(400)
+    while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
+    await pg.click('[data-act=foodedit1]:has-text("Chili rice")'); await T(); await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-brand', 'BrainFood'); await pg.fill('#fe-name', 'Sweet chili rice'); await pg.click('[data-act=foodownsave]'); await T(300)
+    r = await txt('#layer'); check('its entry shows the new name and brand', 'BrainFood' in r and 'BraimFood' not in r and 'sweet chili rice' in r.lower() and not await pg.locator('.modal').count(), r[:200])
+    await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-kcal', '700'); await pg.click('[data-act=foodownsave]'); await T(300); check('new numbers ask about past entries', 'entry' in await txt('.modal')); await shot('48-ask-past'); await pg.click('.modal [data-m=yes]'); await T(300); check('and change them when told to', (await txt('#fi-out')).startswith('700')); await shot('49-renamed')
+    await pg.locator('#layer [data-act=back]').first.click(); await T(); check('and so does the day', await pg.locator('[data-act=foodedit1]:has-text("Sweet chili rice")').count() == 1)
+    # logged foods back to planned, together
+    n = await pg.locator('.frow:not(.plan)').count(); kc = await txt('.fsum'); d0 = [await pg.locator('.frow:not(.plan) [data-act=foodsel]').nth(i).get_attribute('data-id') for i in range(2)]
+    for i in d0: await pg.click(f'[data-act=foodsel][data-id="{i}"]'); await T()
+    await shot('50-select'); await pg.click('[data-act=foodunhad]'); await T(300); check('selected foods go back to planned', await pg.locator('.frow.plan').count() >= 2 and await pg.locator('.frow:not(.plan)').count() == n - 2 and await txt('.fsum') != kc); await shot('51-planned')
+    await pg.click('#toast .tact'); await T(300); check('and undo puts them back', await pg.locator('.frow:not(.plan)').count() == n and await txt('.fsum') == kc)
+    await pg.click(f'[data-act=foodsel][data-id="{d0[0]}"]'); await T(); await pg.click('[data-act=foodunhad]'); await T(300); await pg.click(f'[data-act=foodhad][data-id="{d0[0]}"]'); await T(300); check('a tick logs one again', await pg.locator('.frow:not(.plan)').count() == n)
     await pg.evaluate("() => document.documentElement.style.setProperty('--safe-t', '34px')"); await T(); check('the day bar clears the status bar', await pg.evaluate(top, '.daybar .icon') >= 34, await pg.evaluate(top, '.daybar .icon')); await shot('40-day')
     check('search: no page errors', not errs, '; '.join(errs)); await ctx.close()
 async def search_safe(b, w, h):

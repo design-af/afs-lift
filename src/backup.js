@@ -4,6 +4,7 @@
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { isNative } from './native.js';
 import * as S from './store.js';
+import { tidyFoods } from './food.js';
 import { mendSaved, sortSaved } from './supps.js';
 import { assignMuscles } from './muscles.js';
 
@@ -100,6 +101,7 @@ export async function restoreFrom(snap) {
   await backupNow('before-restore');
   await S.restore(snap);
   await mendSaved();
+  await tidyFoods();
   await sortSaved();
   await assignMuscles().catch((e) => console.warn('muscles', e));
 }

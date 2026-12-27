@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
   foodAllHours: false,
   foodBuffer: true, // show the workout's calories as spare room
   foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
-  suppsMended: false, // supplement doses saved wrong by early builds have been put right (src/supps.js)
+  dosesFixed: false, // supplement doses saved wrong by builds up to 17 have been put right (src/supps.js)
   suppsSorted: false, // supplements saved before daily and sometimes were told apart have been sorted (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
   fast: null, // fasting: { on, hours, min, down, ask, notifyOpen, notifyClose } (src/fasting.js)

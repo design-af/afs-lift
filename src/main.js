@@ -11,7 +11,7 @@ import { assignMuscles } from './muscles.js';
 import { applyStartPage, listenToWidgets, openFromWidget, scheduleWidgetUpdate, applyTaps, drainTaps, widgetData } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
 import { isRunning, sheetWorkoutTime, workoutRec } from './ui/sheets-workout.js';
-import { nowMin } from './food.js';
+import { nowMin, tidyFoods } from './food.js';
 import './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
@@ -186,6 +186,7 @@ setInterval(() => { if (!document.hidden) newDay(); }, 20000);
     if (await S.resetIfAsked(import.meta.env.VITE_RESET_EPOCH)) setTimeout(() => toast('Fresh start: all data cleared'), 600);
     await seedIfEmpty();
     await mendSaved();
+    await tidyFoods();
     await sortSaved();
   } catch (e) {
     document.body.innerHTML = `<p style="padding:24px;color:#fff">Storage failed to open: ${esc(e.message)}</p>`;

@@ -37,6 +37,10 @@ await t('black coffee and small supplements do not open a window; together they 
   is(at(D1, 8), 'fast', { day: D }); await meal(D1, 7, 15); is(at(D1, 8), 'open', { open: at(D1, 7) });
 });
 await t('planned and future food does not count', async () => { await meal(D, 13, 500, true); await meal(D, 23); is(at(D, 14), 'none'); });
+await t('food changed back to a plan takes back the window it opened', async () => {
+  await meal(D, 12); await close(D, at(D, 17)); const [e] = await meal(D1, 6); is(at(D1, 7), 'open', { day: D1 });
+  await F.unhad([e.id]); is(at(D1, 7), 'fast', { day: D, start: at(D, 17), since: 14 });
+});
 await t('a hole in the log is not a fast', async () => {
   await meal(D, 12); is(at(D2, 3), 'stale'); assert.deepEqual(T.ahead(7, at(D2, 3)), []);
   await meal(D2, 12); assert.equal(T.history(7, at(D2, 13)).at(-1).fast, null);

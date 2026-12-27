@@ -5,7 +5,7 @@ import * as C from './calc.js';
 import * as F from './food.js';
 
 // their column → ours
-const COLS = { 'calories (kcal)': 'kcal', 'protein (g)': 'p', 'carbs (g)': 'c', 'fat (g)': 'f', 'fiber (g)': 'fi', 'sugars (g)': 'su', 'saturated fat (g)': 'sf', 'sodium (mg)': 'na', 'alcohol (g)': 'al', 'caffeine (mg)': 'caf', 'potassium (mg)': 'k', 'calcium (mg)': 'ca', 'iron (mg)': 'fe', 'magnesium (mg)': 'mg', 'zinc (mg)': 'zn', 'vitamin a (mcg)': 'va', 'vitamin c (mg)': 'vc', 'vitamin d (mcg)': 'vd', 'vitamin e (mg)': 've', 'vitamin k (mcg)': 'vk', 'b6, pyridoxine (mg)': 'b6', 'folate (mcg)': 'fo', 'b12, cobalamin (mcg)': 'b12' };
+const COLS = { 'calories (kcal)': 'kcal', 'protein (g)': 'p', 'carbs (g)': 'c', 'fat (g)': 'f', 'fiber (g)': 'fi', 'sugars (g)': 'su', 'saturated fat (g)': 'sf', 'sodium (mg)': 'na', 'alcohol (g)': 'al', 'caffeine (mg)': 'caf', 'potassium (mg)': 'k', 'calcium (mg)': 'ca', 'iron (mg)': 'fe', 'magnesium (mg)': 'mg', 'zinc (mg)': 'zn', 'vitamin a (mcg)': 'va', 'vitamin c (mg)': 'vc', 'vitamin d (mcg)': 'vd', 'vitamin e (mg)': 've', 'vitamin k (mcg)': 'vk', 'b6, pyridoxine (mg)': 'b6', 'folate (mcg)': 'fo', 'b12, cobalamin (mcg)': 'b12', 'copper (mg)': 'cu', 'manganese (mg)': 'mn', 'selenium (mcg)': 'se', 'b1, thiamine (mg)': 'b1', 'b2, riboflavin (mg)': 'b2', 'b3, niacin (mg)': 'b3', 'b5, pantothenic acid (mg)': 'b5' };
 const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const same = (a, b) => slug(a) === slug(b);
 const refOf = (name) => `mf:${slug(name)}`;

@@ -99,7 +99,7 @@ export function sheetSupps() {
 }
 A.supps = () => push({ type: 'supps' });
 A.suppnew = () => push({ type: 'foodadd', supp: true, tab: 'search', q: '', date: ui.food.date, min: F.nowMin(), lib: 'fav', quick: {}, text: '' });
-A.suppown = () => { const st = top(); push({ type: 'supp', d: { name: st.q?.trim() || '', dose: '', days: [], at: null, n: {}, some: !!st.some } }); };
+A.suppown = () => { const it = top(), st = it.from || it; if (it.from) pop(); push({ type: 'supp', d: { name: it.food?.name || st.q?.trim() || '', brand: it.food?.brand || '', dose: '', days: [], at: null, n: {}, some: !!st.some } }); };
 A.suppopen = (d) => { const s = structuredClone(S.get('supps', d.id)); s.n = Object.fromEntries(Object.entries(s.n).filter(([, v]) => v).map(([k, v]) => [k, String(v)])); push({ type: 'supp', d: s, all: SUPP.slice(3).some(([k]) => s.n[k]) }); };
 export function sheetSupp(st) {
   const d = st.d;

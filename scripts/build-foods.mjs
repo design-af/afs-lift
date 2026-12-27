@@ -27,7 +27,7 @@ const EVERYDAY = {
   '04053': 'Olive oil', '19296': 'Honey', '19335': 'Sugar', '19353': 'Maple syrup', '11935': 'Ketchup', '14209': 'Coffee, black', '14066': 'Whey protein powder', '14003': 'Beer', '21224': 'Cheese pizza, frozen, cooked',
 };
 // vitamins and minerals, in the order of MICRO in src/fooddb.js: [column, decimals]
-const MICRO = [[14, 0], [10, 0], [11, 1], [12, 0], [16, 1], [33, 0], [20, 1], [41, 1], [40, 1], [43, 1], [25, 2], [29, 0], [31, 2]];
+const MICRO = [[14, 0], [10, 0], [11, 1], [12, 0], [16, 1], [33, 0], [20, 1], [41, 1], [40, 1], [43, 1], [25, 2], [29, 0], [31, 2], [17, 2], [18, 2], [19, 1], [21, 2], [22, 2], [23, 1], [24, 2]];
 // caffeine isn't in this table: USDA's own numbers (mg per 100 g) for the foods that matter
 const CAFFEINE = { 14209: 40, 14210: 212, 14355: 20, 14278: 12, 19904: 80, 19120: 20 };
 const rows = [];

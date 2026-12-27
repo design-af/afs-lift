@@ -4,6 +4,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as F from '../food.js';
 import * as D from '../fooddb.js';
+import { dosed } from '../labels.js';
 import * as K from '../calories.js';
 import * as L from '../foodplan.js';
 import * as X from '../supps.js';
@@ -114,7 +115,7 @@ export function viewFood() {
   const sel = [...st0.sel].map((id) => S.get('foodlog', id));
   const foot = sel.length
     ? `<div class="ffoot fselbar"><div><b>${sel.length} selected</b><span>${r0(F.sum(sel).kcal)} kcal · ${r0(F.sum(sel).p)} P</span><button class="icon sm" data-act="foodunsel" aria-label="Clear selection">${icon('x')}</button></div>
-        <div class="btns"><button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodmove" data-m="move">Move</button><button data-act="foodtorecipe">Recipe</button><button class="danger" data-act="foodremove">Remove</button></div></div>`
+        ${date === today() ? `<button class="wide" data-act="${sel.every((e) => e.plan) ? 'foodhadsel' : 'foodunhad'}">${sel.every((e) => e.plan) ? 'I had these' : 'Change to planned'}</button>` : ''}<div class="btns"><button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodmove" data-m="move">Move</button><button data-act="foodtorecipe">Recipe</button><button class="danger" data-act="foodremove">Remove</button></div></div>`
     : `<div class="ffoot">${ahead ? '' : `<button class="primary" data-act="foodadd">Log food${plates.log.length ? ` (${plates.log.length})` : ''}</button>`}${past ? '' : `<button class="${ahead ? 'primary' : 'fplanbtn'}" data-act="foodadd" data-plan="1">Plan${ahead ? ' food' : ''}${plates.plan.length ? ` (${plates.plan.length})` : ''}</button>`}<button class="fscan" data-act="foodadd" data-tab="scan" ${ahead ? 'data-plan="1"' : ''} aria-label="Scan a barcode">${icon('scan')}</button></div>`;
   return `<header class="top daybar">
       <button class="icon" data-act="foodday" data-d="-1" aria-label="Day before">${icon('back')}</button>
@@ -145,6 +146,8 @@ A.foodremove = async () => { const ids = [...st0.sel]; const undo = await F.remo
 // ticking planned foods as eaten
 const tick = async (ids) => { const undo = await F.had(ids); render(); undoable(`Logged ${ids.length} food${ids.length === 1 ? '' : 's'}`, undo); };
 A.foodhad = (d) => tick([d.id]);
+A.foodhadsel = () => { const ids = [...st0.sel]; st0.sel.clear(); return tick(ids); };
+A.foodunhad = async () => { const ids = [...st0.sel].filter((id) => !S.get('foodlog', id).plan), undo = await F.unhad(ids); st0.sel.clear(); render(); undoable(`${ids.length} food${ids.length === 1 ? '' : 's'} changed to planned`, undo); };
 A.foodhadhour = (d) => tick(F.planOn(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id));
 A.foodhadday = () => tick(F.planOn(st0.date).map((e) => e.id));
 A.foodclearplan = async () => { const undo = await F.remove(F.planOn(st0.date).map((e) => e.id)); render(); undoable('Plan cleared', undo); };
@@ -528,9 +531,14 @@ A.foodplateitem = (d) => { const e = plate[d.i]; push({ type: 'fooditem', mode: 
 A.foodplaterecipe = () => push({ type: 'recipe', draft: { name: '', serves: 1, items: structuredClone(plate) } });
 
 // ---------------------------------------------------------------- one food
-const nutTable = (n) => `<dl class="fnut">${[['Calories', n.kcal, 'kcal', 0], ['Protein', n.p, 'g', 1], ['Carbs', n.c, 'g', 1], ['Fiber', n.fi, 'g', 1], ['Sugar', n.su, 'g', 1], ['Fat', n.f, 'g', 1], ['Saturated fat', n.sf, 'g', 1], ['Sodium', n.na, 'mg', 0], ...(n.al ? [['Alcohol', n.al, 'g', 1]] : []), ...(n.caf >= 1 ? [['Caffeine', n.caf, 'mg', 0]] : [])].map(([l, v, u, d]) => `<div><dt>${l}</dt><dd>${C.num(v, d)} ${u}</dd></div>`).join('')}</dl>`;
+// all: a supplement's, with its vitamins and minerals and without the macros it has none of
+const nutTable = (n, all) => { const rows = [['Calories', n.kcal, 'kcal', 0], ['Protein', n.p, 'g', 1], ['Carbs', n.c, 'g', 1], ['Fiber', n.fi, 'g', 1], ['Sugar', n.su, 'g', 1], ['Fat', n.f, 'g', 1], ['Saturated fat', n.sf, 'g', 1], ['Sodium', n.na, 'mg', 0], ...(n.al ? [['Alcohol', n.al, 'g', 1]] : []), ...(n.caf >= 1 ? [['Caffeine', n.caf, 'mg', 0]] : []), ...(all ? F.MICROS.slice(1).filter(([k]) => n[k] > 0).map(([k, l, u]) => [l, n[k], u, n[k] < 10 ? 2 : 1]) : [])].filter(([, v]) => !all || v > 0).map(([l, v, u, d]) => `<div><dt>${l}</dt><dd>${C.num(v, d)} ${u}</dd></div>`).join(''); return rows ? `<dl class="fnut">${rows}</dl>` : '<p class="muted small">No calories, vitamins or minerals listed.</p>'; };
+// a pill listed without what one weighs counts for nothing until you've given its calories
+const dosedFood = (st) => (st.food.ask ? (dec(st.cal) > 0 && st.food.ask.kcal > 0 ? dosed(st.food, dec(st.cal)) : null) : st.food);
 function itemOut(st) {
-  const e = { food: st.food, qty: dec(st.qty), u: st.u }, n = F.nutrition(e);
+  const food = dosedFood(st);
+  if (!food) return '';
+  const e = { food, qty: dec(st.qty), u: st.u }, n = F.nutrition(e);
   const date = st.date || st.from?.date;
   const planned = st.from?.plan || S.get('foodlog', st.id)?.plan;
   const t = date && !st.into && !st.from?.into && !st.from?.staple && !st.from?.supp && F.targetOn(date);
@@ -538,15 +546,16 @@ function itemOut(st) {
   if (t) {
     const others = F.sum([...(planned ? F.allOn(date) : F.onDay(date)).filter((x) => x.id !== st.id), ...(st.mode === 'entry' ? [] : plate.filter((_, i) => !(st.mode === 'plate' && i === st.i)))]), sup = F.suppsOn(date);
     for (const l of sup) { others.kcal += l.n.kcal || 0; others.p += l.n.p || 0; }
-    day = `<p class="muted small">Your day with this: ${[t.kcal ? `${r0(others.kcal + n.kcal)} of ${r0(t.kcal)} kcal` : '', t.p ? `${r0(others.p + n.p)} of ${r0(t.p)} g protein` : ''].filter(Boolean).join(', ')}</p>`;
+    day = `<p class="muted small">${planned ? 'Your day with everything planned' : 'Your day with this'}: ${[t.kcal ? `${r0(others.kcal + n.kcal)} of ${r0(t.kcal)} kcal` : '', t.p ? `${r0(others.p + n.p)} of ${r0(t.p)} g protein` : ''].filter(Boolean).join(', ')}</p>`;
   }
-  return `<div class="fitem"><b>${r0(n.kcal)}<small>kcal</small></b><span><b>${C.num(n.p, 1)}</b> protein</span><span><b>${C.num(n.c, 1)}</b> carbs</span><span><b>${C.num(n.f, 1)}</b> fat</span></div>${day}<div class="card">${nutTable(n)}</div>`;
+  return `<div class="fitem"><b>${r0(n.kcal)}<small>kcal</small></b><span><b>${C.num(n.p, 1)}</b> protein</span><span><b>${C.num(n.c, 1)}</b> carbs</span><span><b>${C.num(n.f, 1)}</b> fat</span></div>${day}<div class="card">${nutTable(n, !!st.from?.supp || !!st.food.ask)}</div>`;
 }
+const askDose = (st) => { const u = st.food.sv[0].l, one = u === 'serving' ? 'one serving' : `one ${u}`; return `<div class="card"><b>What's in ${one}?</b><p class="muted small">This listing has numbers for 100 g and not for ${one}.</p>${st.food.ask.kcal > 0 ? `<label class="lab" for="fi-cal">Calories in ${one}, from the label</label><input id="fi-cal" data-fin="dose" inputmode="decimal" value="${esc(st.cal || '')}" placeholder="e.g. 15">` : st.from?.supp ? '<button class="wide" data-act="suppown">Copy it from the label</button>' : '<p class="small">Tap Fix its numbers to copy them from the label.</p>'}</div>`; };
 export function sheetFoodItem(st) {
   const f = st.food, us = F.unitsOf(f);
   if (!us.some((x) => x.u === st.u)) st.u = us[0].u;
   const own = f.ref && S.get('foods', f.ref);
-  const src = f.est ? 'Estimated by Claude' : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
+  const src = f.est ? 'Estimated by Claude' : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('lab:') ? 'Copied from its label' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
   const star = f.ref ? `<button class="icon ${F.isFav(f) ? 'fav' : ''}" data-act="foodfav" aria-pressed="${F.isFav(f)}" aria-label="Favourite">${icon('star')}</button>` : '';
   const tools = st.from?.supp ? '' : [
     st.mode === 'entry' && S.get('foodsched', S.get('foodlog', st.id)?.sched) ? '<button data-act="fistoprepeat">Stop repeating</button>' : '',
@@ -563,7 +572,7 @@ export function sheetFoodItem(st) {
     <h3 class="fname">${esc(F.nameOf(f))}</h3><p class="muted small">${[F.nameOf(f) !== f.name ? f.name : '', f.brand, src].filter(Boolean).map(esc).join(' · ')}</p>
     <div class="famt"><input id="fi-qty" data-fin="qty" inputmode="decimal" value="${esc(st.qty)}" aria-label="Amount"><select data-chg="fiunit" aria-label="Unit">${us.map((x) => `<option value="${esc(x.u)}" ${x.u === st.u ? 'selected' : ''}>${esc(x.u)}${f.base !== 1 && !/^(g|ml|oz|lb|fl oz)$/.test(x.u) ? ` (${C.num(x.g, 0)} ${f.vol ? 'ml' : 'g'})` : ''}</option>`).join('')}</select></div>
     ${st.mode === 'entry' ? `<div class="row2"><div><label class="lab">Day</label><input type="date" data-chg="fidate" value="${st.date}" aria-label="Day"></div><div><label class="lab">Time</label><input type="time" data-chg="fitime" value="${toClock(st.min)}" aria-label="Time"></div></div>` : ''}
-    <div id="fi-out">${itemOut(st)}</div>${tools ? `<div class="btns">${tools}</div>` : ''}</div><div class="ffoot">${foot}</div>`;
+    ${f.ask ? askDose(st) : ''}<div id="fi-out">${itemOut(st)}</div>${tools ? `<div class="btns">${tools}</div>` : ''}</div><div class="ffoot">${foot}</div>`;
 }
 A.foodedit1 = (d) => { const e = S.get('foodlog', d.id); push({ type: 'fooditem', mode: 'entry', id: e.id, food: e.food, qty: String(e.qty), u: e.u, date: e.date, min: e.min }); };
 A.fiunit = (d) => {
@@ -577,7 +586,7 @@ A.fiunit = (d) => {
 A.fidate = (d) => { if (d.value) { top().date = d.value; renderLayer(); } };
 A.fitime = (d) => { top().min = fromClock(d.value); };
 A.foodfav = async () => { await F.toggleFav(top().food); renderLayer(); };
-const amount = (st) => { const qty = dec(st.qty); if (!(qty > 0)) { toast('Enter an amount'); return null; } return { qty, u: st.u }; };
+const amount = (st) => { const qty = dec(st.qty), food = dosedFood(st); if (!food) { toast(st.food.ask.kcal > 0 ? 'Enter the calories from the label' : 'Copy the numbers from the label first'); return null; } st.food = food; if (!(qty > 0)) { toast('Enter an amount'); return null; } return { qty, u: st.u }; };
 A.fishort = async () => {
   const st = top(), f = st.food, now = F.nameOf(f);
   let name = now === f.name ? '' : now;
@@ -622,7 +631,7 @@ export function fromDraft(d) {
   const n = { ...F.zero(), ...Object.fromEntries(FIELDS.map(([x]) => [x, dec(d[x]) * k])) };
   if (!String(d.kcal || '').trim()) n.kcal = F.kcalOf(n);
   const rest = w > 0 ? d.rest || [] : [];
-  return { name: d.name.trim(), brand: (d.brand || '').trim(), base: w > 0 ? 100 : 1, ...(d.vol && w > 0 ? { vol: true } : {}), n, sv: [{ l: (d.serving || '').trim() || 'serving', g: w > 0 ? w : 1 }, ...rest], ...(d.code ? { code: d.code.replace(/\D/g, '') } : {}) };
+  return { name: d.name.trim(), brand: (d.brand || '').trim(), base: w > 0 ? 100 : 1, ...(d.vol && w > 0 ? { vol: true } : {}), n, sv: [{ l: F.servingName(d.serving), g: w > 0 ? w : 1 }, ...rest], ...(d.code ? { code: d.code.replace(/\D/g, '') } : {}) };
 }
 export function sheetFoodEdit(st) {
   const d = st.draft;
@@ -635,25 +644,34 @@ export function sheetFoodEdit(st) {
     <div class="row2">${f('serving', 'One serving is', 'text', 'e.g. bar, scoop')}${f('weight', `Its weight (${d.vol ? 'ml' : 'g'}, optional)`)}</div>
     <p class="muted small">With a weight you can also log it in ${d.vol ? 'ml and cups' : 'grams and ounces'}.</p>
     <h2>In one serving</h2>${pairs.slice(0, 5).join('')}<details class="acc"><summary><b>Vitamins and minerals</b><span class="muted small">Optional</span></summary><div class="accbody">${pairs.slice(5).join('')}</div></details>${f('code', 'Barcode (optional)', 'numeric')}
-    ${st.id ? '<p class="muted small">Changes apply from now on. What you\'ve already logged stays as it was.</p><button class="danger wide" data-act="foodowndel">Delete this food</button>' : ''}</div>
+    ${st.id ? '<p class="muted small">A new name shows everywhere, past days too. If you change the numbers, you choose whether what\'s already logged changes.</p><button class="danger wide" data-act="foodowndel">Delete this food</button>' : ''}</div>
     <div class="ffoot"><button class="primary" data-act="foodownsave">${st.id || st.from ? 'Save' : 'Create'}</button></div>`;
 }
 const logger = () => ui.stack.findLast((s) => s.type === 'foodadd');
 A.foodnew = (d) => { const st = top(); push({ type: 'foodedit', draft: { name: st.tab === 'search' ? st.q.trim() : '', serving: '', code: d.code ? st.code : '' } }); };
 A.foodown = () => { const f = S.get('foods', top().food.ref); push({ type: 'foodedit', id: f.id, draft: toDraft(f) }); };
 // your corrected copy is used wherever the original would come up from then on
-A.foodcopyown = () => { const f = top().food, had = f.ref && S.data.foods.find((x) => x.from === f.ref); push(had ? { type: 'foodedit', id: had.id, draft: toDraft(had) } : { type: 'foodedit', draft: toDraft(f), from: f.ref || '' }); };
+A.foodcopyown = () => { const f = top().food, had = f.ref && S.data.foods.find((x) => x.from === f.ref); push(had ? { type: 'foodedit', id: had.id, draft: toDraft(had) } : { type: 'foodedit', draft: toDraft(f), from: f.ref || '', src: f }); };
 A.foodownsave = async () => {
   const st = top();
   if (!st.draft.name?.trim()) return toast('Give it a name');
   const old = st.id && S.get('foods', st.id), id = st.id || 'my:' + S.uid();
   const f = { ...fromDraft(st.draft), id, ref: id, kind: 'custom', fav: !!old?.fav, ...(old?.stock ? { stock: old.stock } : {}), ...(old?.from || st.from ? { from: old?.from || st.from } : {}) };
+  // the form rounds: numbers you didn't touch stay exactly what they were
+  const src = old ? F.asFood(old) : st.src, was = src && toDraft(src);
+  if (was && was.vol === !!st.draft.vol && ['weight', ...FIELDS.map(([x]) => x)].every((x) => String(st.draft[x] ?? '') === was[x])) { f.n = { ...F.zero(), ...src.n }; f.base = src.base || 100; f.sv[0].g = src.sv?.[0]?.g || f.base; }
   if (!f.n.kcal && !f.n.p && !f.n.c && !f.n.f && !(await confirmBox('This food has no calories or macros. Save it anyway?', 'Save'))) return;
+  const late = (old || f.from ? F.outdated(f) : []).length;
+  const all = late && await modal(`<b>Use the new numbers on ${late === 1 ? 'the entry' : `the ${late} entries`} already logged or planned?</b><p class="muted small">Those days' totals will change.</p><div class="btns col2"><button data-m="no">Only from now on</button><button class="primary" data-m="yes">Update ${late === 1 ? 'it' : 'them'} too</button></div>`);
+  if (late && !all) return; // closed without choosing: still editing
   await S.put('foods', f);
   if (!old && f.from) await F.moveName(f.from, f);
+  const fix = await F.syncFoods([f], all === 'yes');
+  plate = plate.map(fix); savePlate();
   ui.stack.pop();
   const below = top(), log = logger();
   if (below?.type === 'fooditem' && below.mode === 'new') { below.food = f; below.u = f.sv[0].l; if (!old) below.qty = '1'; } // edited from its page: show the new numbers
+  else if (below?.type === 'fooditem') { const e = below.mode === 'entry' && S.get('foodlog', below.id), x = e || fix({ food: below.food, qty: dec(below.qty), u: below.u }); below.food = x.food; below.u = x.u; }
   else if (!old && log) push({ type: 'fooditem', mode: 'new', from: log, food: f, qty: '1', u: f.sv[0].l });
   render(); toast('Saved');
 };
@@ -695,8 +713,11 @@ A.recipesave = async () => {
   const id = d.id || 'my:' + S.uid();
   const r = { ...d, id, kind: 'recipe', name: d.name.trim(), serves: dec(d.serves) || 1, weight: dec(d.weight), notes: (d.notes || '').trim() };
   await S.put('foods', r);
+  const fix = await F.syncFoods([r]);
+  plate = plate.map(fix); savePlate();
   ui.stack.pop();
   const below = top();
+  if (below?.type === 'fooditem' && below.mode !== 'new') below.food = fix({ food: below.food }).food;
   if (below?.type === 'fooditem' && below.food.ref === id && below.mode === 'new') below.food = F.recipeFood(r);
   st0.sel.clear(); render(); toast('Recipe saved');
 };
@@ -710,6 +731,7 @@ document.addEventListener('input', (ev) => {
   if (k === 'code') st.code = v;
   if (k === 'note') st.note = v;
   if (k === 'text') st.text = v;
+  if (k === 'dose') { st.cal = v; $('#fi-out').innerHTML = itemOut(st); }
   if (k === 'qty') { st.qty = v; const o = $('#fi-out'); if (o) o.innerHTML = itemOut(st); }
   if (k === 'quick') { st.quick[el.dataset.f] = el.dataset.f === 'name' ? v : dec(v) ? v : ''; const c = $('#fq-kcal'); if (c && el !== c) c.placeholder = r0(F.kcalOf(Object.fromEntries(['p', 'c', 'f', 'al'].map((x) => [x, dec(st.quick[x])])))); }
   if (k === 'target') { st.t[el.dataset.f] = dec(v); const o = $('#ft-out'), t = st.t; if (o) o.textContent = targetNote(t); }
