@@ -1907,22 +1907,22 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wcard > b { font: 700 19px/23px 'Roboto Condensed', var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wcard > small { font-size: 12px; line-height: 16px; color: rgba(255,255,255,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wmac { width: 134px; height: 186px; border-radius: 28px; background: rgba(0,0,0,.8); color: #fff; padding: 11px; display: flex; flex-direction: column; box-sizing: border-box; flex: none; }
-.whome .wmain { position: relative; flex: 1; min-height: 0; background: none; padding: 0; display: flex; flex-direction: column; text-align: left; color: #fff; border-radius: 0; font-weight: 400; }
+.whome .wmain { flex: 1; min-height: 0; background: none; padding: 0 4px; display: flex; flex-direction: column; text-align: left; color: #fff; border-radius: 0; font-weight: 400; }
 .wk { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .wk b { font: 700 30px/30px 'Roboto Condensed', var(--display); } .wk small { font-size: 12px; color: rgba(255,255,255,.7); }
 .wmain u { display: block; height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; margin-top: 2px; }
-.wbody { flex: 1; min-height: 0; padding: 0 4px; display: flex; flex-direction: column; transition: opacity .5s; } .wbody > u { height: 5px; flex: none; }
+.wmain > u { height: 5px; flex: none; }
 .wmain u i { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .wmain u.over i { background: #ffb340; }
-.wgrid { flex: 1; display: grid; grid-template-columns: 34fr 30fr 28fr; gap: 0 6px; align-items: center; }
+.wgrid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: center; padding: 3px 0 5px; }
 .wgrid > span { display: block; min-width: 0; } .wgrid b { display: block; font: 700 17px/18px 'Roboto Condensed', var(--display); white-space: nowrap; } .wgrid small { display: block; font-size: 10px; line-height: 11px; color: rgba(255,255,255,.6); }
 .wgrid .met b { color: var(--accent); } .wgrid .over b, .wk.over b { color: #ffb340; }
-.wlong { position: relative; flex: none; height: 26px; margin: 2px 0 7px; border-radius: 10px; background: rgba(255,255,255,.16); overflow: hidden; display: grid; place-items: center; }
-.wlong i { position: absolute; inset: 0 auto 0 0; border-radius: 10px; background: var(--accent); opacity: .65; } .wlong.open i { background: #fff; opacity: .3; }
-.wlong b { position: relative; font: 700 12.5px/1 'Roboto Condensed', var(--display); white-space: nowrap; }
-.wmac.done .wbody, .wmac.done.nofast .wlong { opacity: .16; }
-.wdayok { position: absolute; left: 50%; top: calc((100% - 35px) / 2); width: 76px; height: 76px; transform: translate(-50%, -50%); fill: none; stroke: var(--accent); animation: wdayok .5s; }
-@keyframes wdayok { from { opacity: 0; transform: translate(-50%, -50%) scale(.8); } }
 .wbtns { display: flex; gap: 6px; height: 36px; flex: none; }
+.wfast > span { position: relative; display: grid; place-items: center; height: 22px; margin-bottom: 1px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; }
+.wfast i { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: var(--accent); opacity: .65; } .wfast.open i { background: #fff; opacity: .3; }
+.wgrid .wfast b { position: relative; font-size: 12px; line-height: 1; }
+.wmac { position: relative; } .wmac > * { transition: opacity .6s; } .wmac.closed > :not(.wover) { opacity: .14; }
+.whome .wover { position: absolute; inset: 0; padding: 0; background: none; display: grid; place-items: center; }
+.wring { width: 108px; height: 108px; fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; } .wring .to { stroke: rgba(255,255,255,.28); }
 .whome .wbtns button { flex: 1; min-width: 0; padding: 0; border-radius: 16px; background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center; }
 .whome .wbtns button.log { background: var(--accent); color: var(--accent-fg); } .whome .wbtns button.took { background: #2fbf71; }
 .wbtns svg { width: 20px; height: 20px; flex: none; } .wbtns small { font-size: 10px; font-weight: 700; }

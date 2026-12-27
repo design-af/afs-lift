@@ -67,8 +67,8 @@ async def steps(b, w, h, errs):
 
     # the previews in Settings, and the supplement button
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-settings')
-    m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24', '127', '✓')), m)
-    check('with fasting off the tall bar shows fiber', (await txt('.wlong')) == '20 g fiber left' and (await data())['fast'] is None, await txt('.wlong'))
+    m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24 g', '127 g', '✓', '20 g')), m)
+    check('with fasting off fiber is where it was', 'Fiber' in m and (await data())['fast'] is None and await pg.locator('.wfast').count() == 0, m)
     check('the old four-row widget is gone', await pg.locator('.widgetprev').count() == 0)
     over = await pg.evaluate("() => [...document.querySelectorAll('.whome, .wmac *, .whbar *')].filter((e) => e.getBoundingClientRect().right > innerWidth || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis' && e.clientWidth)).map((e) => e.className || e.tagName)")
     check(f'{w}x{h}: widgets fit', not over, over)
@@ -80,13 +80,14 @@ async def steps(b, w, h, errs):
 
     go = lambda g: pg.evaluate('(g) => window.__afsQuick.openFromWidget(g)', g)
     # closing the day
-    await go('food'); await T(); await pg.click('.npday [data-v=full]'); await T(); f = (await data())['food']
-    check('closing the day reaches the widget, for that day only', f[days[0]].get('done') is True and 'done' not in f[days[1]])
+    await go('food'); await T(); await pg.click('.npday [data-v=full]'); await T(); c = (await data())['closed']
+    check('closing the day reaches the widget, whole until midnight without a fast', c and c['from'] == 0 and 0 < c['to'] - await pg.evaluate('() => Date.now()') <= 25 * 36e5, c)
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await T(600)
-    check('its text fades under a check', await pg.locator('.wmac.done .wdayok').count() == 1 and float(await pg.evaluate("() => getComputedStyle(document.querySelector('.wbody')).opacity")) < .2); await shot('w3-done')
+    await T(300); check('everything fades under the ring', await pg.locator('.wmac.closed .wring circle').count() == 1 and max(await pg.evaluate("() => ['.wmain', '.wbtns'].map((s) => +getComputedStyle(document.querySelector(s)).opacity)")) < .2); await shot('w3-done')
+    await pg.click('.wbtns .log', force=True); await T(); check('and a tap on it only opens the Macros tab', await pg.locator('#food-q').count() == 0 and await pg.locator('[data-tab=food].on').count() == 1)
     await go('food'); await T(); await pg.click('.npday [data-v=part], .npday [data-v=""]'); await T()
     if await pg.locator('.npday [data-v=part]').count(): await pg.click('.npday [data-v=part]'); await T()
-    check('a partly logged day gets no check', 'done' not in (await data())['food'][days[0]]); await pg.click('.npday [data-v=""]'); await T()
+    check('a partly logged day gets no check', (await data())['closed'] is None); await pg.click('.npday [data-v=""]'); await T()
 
     # ticks made on the Home Screen while the app was closed
     log = lambda: pg.evaluate("async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction('supplog').objectStore('supplog').getAll(); q.onsuccess = () => r(q.result); }); }")
