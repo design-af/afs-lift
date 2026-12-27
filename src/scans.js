@@ -3,6 +3,7 @@
 // Collection `scans`: { id, date, kg, fat (kg), pct, bone (kg) or null, visc (kg) or null, src }
 // "Lean" here is everything that isn't fat, bone included: weight minus fat. DEXA reports print a slightly
 // smaller lean mass because they list bone on its own.
+import { askClaude } from './claude.js';
 import * as S from './store.js';
 import * as C from './calc.js';
 
@@ -97,16 +98,9 @@ const TOOL = { name: 'body_scan', description: 'The numbers printed on a body co
   date: { type: 'string', description: 'Date the scan was taken, YYYY-MM-DD' }, unit: { type: 'string', enum: ['lb', 'kg'] }, weight: { ...FIELD, description: 'Total mass' }, pct: { ...FIELD, description: 'Total body fat %' },
   fat: { ...FIELD, description: 'Total fat mass; prefer the most precise figure printed' }, lean: { ...FIELD, description: 'Total lean mass as printed' }, bone: { ...FIELD, description: 'Bone mineral content, in the same unit' }, visceral: { ...FIELD, description: 'Visceral fat mass, in the same unit' }, source: { type: 'string', description: 'The scan provider, never a person\'s name' } } } };
 export async function readReport(data, type) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 2000, tools: [TOOL], tool_choice: { type: 'tool', name: 'body_scan' }, messages: [{ role: 'user', content: [
-      { type: type === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: type, data } },
-      { type: 'text', text: 'Read the newest scan in this report. Copy the whole-body totals exactly as printed, in one unit. Use null for anything not printed; never work a number out. Targets, peer averages and changes are not the measurements.' }] }] }),
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j?.error?.message || `Claude API returned ${res.status}`);
-  const x = (j.content || []).find((c) => c.type === 'tool_use')?.input;
+  const x = await askClaude(TOOL, [
+    { type: type === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: type, data } },
+    { type: 'text', text: 'Read the newest scan in this report. Copy the whole-body totals exactly as printed, in one unit. Use null for anything not printed; never work a number out. Targets, peer averages and changes are not the measurements.' }]);
   if (!x) throw new Error('Claude couldn\'t find the scan\'s numbers. Type them in instead.');
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v ?? '']));
 }

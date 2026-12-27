@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as B from '../backup.js';
 import * as W_ from './widget.js';
+import { widgetPreview } from './widget-preview.js';
 import * as T_ from './theme.js';
 import { hcAvailable, hcPerms, isNative } from '../native.js';
 import * as C from '../calc.js';
@@ -12,7 +13,6 @@ import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDat
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
 import * as T3 from '../ttf3d.js';
-import APP_ICON from './app-icon.png';
 
 // ---- import / export
 // Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
@@ -157,12 +157,12 @@ export function sheetSettings(st) {
       <div class="btns"><button class="ghost" data-act="t3all">Download all (${T3.t3Sex()} body)</button><button class="ghost" data-act="t3del">Delete downloaded 3D</button></div>` : ''}
       <label class="check"><input type="checkbox" id="st-gv" data-setting ${s.gvAnimations !== false ? 'checked' : ''}> Show GIF animations where there's no 3D <span class="muted small">&nbsp;© Gym visual, load when online</span></label>
       <label class="lab">Effort per set</label>${sel('st-effort', [['rpe', 'RPE (6–10)'], ['rir', 'Reps in reserve'], ['off', 'Off']], s.effort)}`)}
-      ${sec('', 'Home Screen widget', 'What it shows', `
-      <p class="muted small">Long-press your Home Screen, choose Widgets, and add AFS Lift. It shows up to four of these, in this order, and opens the app to the page above.</p>
-      ${(() => { const on = s.widgetItems?.length ? s.widgetItems : W_.DEFAULT_WIDGET; return W_.INSIGHTS.map(([k, l]) => `<label class="check"><input type="checkbox" data-widget="${k}" ${on.includes(k) ? 'checked' : ''}> ${l}${on.includes(k) ? ` <span class="muted small">#${on.indexOf(k) + 1}</span>` : ''}</label>`).join(''); })()}
-      <p class="muted small">Two widgets: the <b>AFS Lift bar</b> (4×1, the app icon with today's workout and this week, to put in place of the app icon) and the bigger insights widget. Long-press your Home screen → Widgets → AFS Lift. Both show what you pick here.</p>
-      ${(() => { let b = null; try { b = W_.widgetBar(); } catch {} const dd = b?.days?.[today()] || { k: 'AFS LIFT', t: 'Open AFS Lift', s: '' }; const ws = C.weekStartOf(today(), s.weekStart); const names = ['S', 'M', 'T', 'W', 'T', 'F', 'S']; const dots = Array.from({ length: 7 }, (_, i) => { const d = C.addDays(ws, i); const st = b?.dots?.[d] || ''; return `<i class="${st} ${d === today() ? 'now' : ''}">${st === 'done' ? '●' : st === 'plan' ? '○' : '•'}</i>`; }).join(''); return `<div class="barprev" aria-label="Bar widget preview"><img src="${APP_ICON}" alt=""><div class="bpmain"><em>${esc(dd.k)}</em><b>${esc(dd.t)}</b>${dd.s ? `<span>${esc(dd.s)}</span>` : ''}</div><div class="bpweek"><small>WEEK</small><span>${dots}</span><small>${Array.from({ length: 7 }, (_, i) => names[(s.weekStart + i) % 7]).join('')}</small></div></div>`; })()}
-      <div class="widgetprev" aria-label="Widget preview"><span>AFS Lift</span>${W_.widgetRows().map((r) => `<div><em>${esc(r.label)}</em><b>${esc(r.value)}</b></div>`).join('') || '<p class="muted small">Nothing to show yet</p>'}</div>`)}
+      ${sec('', 'Home Screen widgets', 'Today\'s workout, calories and macros', `
+      ${widgetPreview()}
+      <p class="muted small">Long-press your Home Screen, choose Widgets, then AFS Lift. The buttons above work the same way here.</p>
+      <label class="lab">App icon on the</label>${sel('st-wicon', [['left', 'Left'], ['right', 'Right']], s.widgetIcon || 'left')}
+      <label class="lab">Under today's workout, up to two</label>
+      ${(() => { const on = W_.widgetPick(); return W_.INSIGHTS.map(([k, l]) => `<label class="check"><input type="checkbox" data-widget="${k}" ${on.includes(k) ? 'checked' : ''}> ${l}${on.includes(k) ? ` <span class="muted small">#${on.indexOf(k) + 1}</span>` : ''}</label>`).join(''); })()}`)}
       ${sec('warmups', 'Warm-ups', 'Schemes by number of warm-up sets', `
       <p class="muted small">Each line is one warm-up scheme, as % of your heaviest working set for that exercise today, rounded to your plates. Use <b>bar</b> for the empty bar. A program's warm-up count picks the line (a "2–3" uses the ${s.warmupRange === 'low' ? 'low' : 'high'} end); with no count, you choose when you tap + Warm-up.</p>
       ${[1, 2, 3, 4].map((c) => `<label class="lab">${c} set${c === 1 ? '' : 's'}</label><input id="st-wu${c}" data-setting value="${esc(C.formatWarmupTemplate(P.warmupTemplate(c)))}" placeholder="e.g. 50% x5, 75% x3">`).join('')}

@@ -17,11 +17,11 @@ export function dueOn(date) {
   const gone = F.suppsOn(date).filter((l) => !due.some((s) => s.id === l.supp)).map((l) => ({ ...l, id: l.supp }));
   return [...due, ...gone];
 }
-export async function toggle(date, id, min = F.nowMin()) {
+export async function toggle(date, id, min = F.nowMin(), extra = {}) {
   const l = taken(date, id);
   if (l) return S.del('supplog', l.id);
   const s = S.get('supps', id);
-  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n } });
+  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...extra });
 }
 
 // ---- caffeine

@@ -8,7 +8,7 @@ import './style.css';
 import { applyAccent } from './ui/theme.js';
 import { backupIfDue, backupNow } from './backup.js';
 import { assignMuscles } from './muscles.js';
-import { applyStartPage, scheduleWidgetUpdate } from './ui/widget.js';
+import { applyStartPage, listenToWidgets, openFromWidget, scheduleWidgetUpdate, applyTaps, widgetData } from './ui/widget.js';
 import { sheetPdfImport } from './ui/sheets-pdf.js';
 import { sheetWorkoutTime } from './ui/sheets-workout.js';
 import './ui/log.js';
@@ -180,7 +180,8 @@ App.addListener('appStateChange', ({ isActive }) => {
   render();
   Timer.onTimer(renderTimer);
   setTimeout(() => backupIfDue(), 4000); // after the first screen is up
-  if (!isNative) window.__afsQuick = { quickLog, quickAction }; // browser tests press the notification button through this
+  if (!isNative) window.__afsQuick = { quickLog, quickAction, openFromWidget, applyTaps, widgetData }; // browser tests press the notification button through this
+  listenToWidgets();
   onNotificationLog((id) => quickLog(id)); // "Log 200×6" pressed on a notification (now or while closed)
   if (isNative) document.body.classList.add('native');
 })();

@@ -28,7 +28,8 @@ export const DEFAULT_SETTINGS = {
   warmups: null, // {1: [[pct, reps]...], 2: ..., 3: ..., 4: ...}; null = defaults
   accent: 'blue', // a name from ui/theme.js ACCENTS, or a #rrggbb colour
   startPage: 'home', // tab or sheet the app opens to (and the widget opens)
-  widgetItems: null, // Home Screen widget rows; null = defaults
+  widgetItems: null, // the two stats under today's workout on the Home Screen bar; null = defaults
+  widgetIcon: 'left', // which end of that bar the app icon is on
   liveTimers: true, // workout + rest timers in the notification bar
   backupEvery: 'daily', // daily | weekly | off
   backupKeep: 14,

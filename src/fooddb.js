@@ -3,6 +3,7 @@
 // supplements, the NIH Dietary Supplement Label Database.
 import { CapacitorHttp } from '@capacitor/core';
 import * as S from './store.js';
+import { askClaude } from './claude.js';
 import { isNative } from './native.js';
 import { normCode, rank, words, zero } from './food.js';
 
@@ -144,14 +145,37 @@ export function fromDescribed(x) {
   return { food, ...(food.sv.length ? { qty: count, u: food.sv[0].l } : { qty: Math.round(g), u: 'g' }) };
 }
 export async function describe(text) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 3000, tools: [DESCRIBE_TOOL], tool_choice: { type: 'tool', name: 'log_foods' }, messages: [{ role: 'user', content: `Split this meal into foods and estimate each one's amount and nutrition. Use the amounts given; where there are none, assume an ordinary adult portion. Cooking fat counts only if it's mentioned or the dish always has it.\n\nMeal: ${text}` }] }),
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j?.error?.message || `Claude API returned ${res.status}`);
-  const list = ((j.content || []).find((c) => c.type === 'tool_use')?.input?.foods || []).map(fromDescribed).filter(Boolean);
+  const r = await askClaude(DESCRIBE_TOOL, `Split this meal into foods and estimate each one's amount and nutrition. Use the amounts given; where there are none, assume an ordinary adult portion. Cooking fat counts only if it's mentioned or the dish always has it.\n\nMeal: ${text}`);
+  const list = (r?.foods || []).map(fromDescribed).filter(Boolean);
   if (!list.length) throw new Error('Claude didn\'t find any foods in that. Try adding more detail.');
   return list;
+}
+
+// ---- a picture of a meal, a nutrition label or a barcode
+const N = { type: 'number' };
+const PHOTO_TOOL = {
+  name: 'read_food_photo', description: 'What the photo shows and the numbers from it.',
+  input_schema: { type: 'object', required: ['kind'], properties: {
+    kind: { type: 'string', enum: ['meal', 'label', 'barcode', 'none'], description: 'label: a nutrition facts panel is readable. barcode: the digits under a barcode are readable and there is no readable panel. meal: food or drink to estimate. none: nothing to log.' },
+    barcode: { type: 'string', description: 'The digits printed under a barcode, if every one is readable.' },
+    label: { type: 'object', description: 'For kind label: what is printed for one serving. Leave out anything not printed; never work a number out.', properties: { name: { type: 'string' }, brand: { type: 'string' }, serving: { type: 'string', description: 'The household measure for one serving, e.g. "bar", "2 cookies", "cup".' }, weight: { ...N, description: 'Weight of one serving in g, or ml for drinks.' }, ml: { type: 'boolean', description: 'true when that weight is in ml.' }, kcal: N, protein: N, carbs: N, fat: N, fiber: N, sugar: N, saturated: N, sodium: { ...N, description: 'mg' }, caffeine: { ...N, description: 'mg' } } },
+    foods: { ...DESCRIBE_TOOL.input_schema.properties.foods, description: 'For kind meal: one entry per food.' } } },
+};
+// → { kind: 'barcode', code } | { kind: 'label', draft } for the food form | { kind: 'meal', items }
+export function fromPhoto(r) {
+  const code = String(r?.barcode || '').replace(/\D/g, ''), good = code.length >= 8 && code.length <= 14 ? code : '';
+  const l = r?.label, s = (v) => (v == null || v === '' || !(Number(v) >= 0) ? '' : String(Number(v)));
+  if (r?.kind === 'label' && l && [l.kcal, l.protein, l.carbs, l.fat].some((v) => v != null)) {
+    return { kind: 'label', draft: { name: String(l.name || '').slice(0, 80), brand: String(l.brand || '').slice(0, 60), serving: String(l.serving || '').slice(0, 28), weight: s(l.weight), vol: !!l.ml, code: good, kcal: s(l.kcal), p: s(l.protein), c: s(l.carbs), f: s(l.fat), fi: s(l.fiber), su: s(l.sugar), sf: s(l.saturated), na: s(l.sodium), caf: s(l.caffeine) } };
+  }
+  if (r?.kind === 'barcode' && good) return { kind: 'barcode', code: good };
+  const items = (r?.foods || []).map(fromDescribed).filter(Boolean);
+  if (items.length) return { kind: 'meal', items };
+  throw new Error(r?.kind === 'barcode' ? 'The numbers under the barcode aren\'t clear. Try closer, or type them in.' : 'Claude didn\'t find any food in that picture. Try another angle.');
+}
+export async function readPhoto(data, type, note = '') {
+  return fromPhoto(await askClaude(PHOTO_TOOL, [
+    { type: 'image', source: { type: 'base64', media_type: type, data } },
+    { type: 'text', text: `This is a photo of something I'm logging in my food diary. For a meal, split it into foods and estimate how much of each is there from the plate, cutlery and packaging, then its nutrition; count cooking fat you can see or that the dish always has. For a nutrition label, copy one serving's numbers exactly.${note.trim() ? `\n\nMy note about it: ${note.trim()}` : ''}` },
+  ]));
 }

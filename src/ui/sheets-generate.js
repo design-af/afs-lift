@@ -1,5 +1,6 @@
 // AFS Lift UI: sheets-generate. Split from main.js; see src/main.js for boot.
 import * as S from '../store.js';
+import { askClaude } from '../claude.js';
 import * as P from '../programs.js';
 import * as C from '../calc.js';
 import * as X from '../exlib.js';
@@ -128,16 +129,9 @@ How the app works, so use its features properly:
 - Phases scale planned weights (intensity_pct, 100 = no change) and can set reps for their weeks. Deload weeks drop weights automatically.
 - Supersets: give exercises in the same day the same letter.
 Keep each session realistic for the time given. Call create_program with the full program.`;
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 12000, tools: [GEN_TOOL], tool_choice: { type: 'tool', name: 'create_program' }, messages: [{ role: 'user', content: prompt }] }),
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j?.error?.message || `Claude API returned ${res.status}`);
-  const tool = (j.content || []).find((c) => c.type === 'tool_use');
-  if (!tool?.input?.days?.length) throw new Error('Claude did not return a program. Try again.');
-  return tool.input;
+  const r = await askClaude(GEN_TOOL, prompt, 32000);
+  if (!r?.days?.length) throw new Error('Claude did not return a program. Try again.');
+  return r;
 }
 export async function saveGenerated(r) {
   const days = [];

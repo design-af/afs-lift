@@ -210,7 +210,7 @@ A.ftbuffer = (d) => S.saveSettings({ foodBuffer: d.checked });
 A.ftsave = async () => { const st = top(); if (!Object.values(st.t).some((x) => x > 0)) return toast('Enter at least one target'); const { shift, days, prog } = F.baseTarget(st.from) || {}; await F.setTarget({ ...st.t, ...(shift ? { shift, days } : {}), ...(prog ? { prog } : {}) }, st.from); pop(); toast('Targets saved'); };
 
 // ---------------------------------------------------------------- the logger
-const TABS = [['search', 'Search'], ['scan', 'Scan'], ['quick', 'Quick add'], ['library', 'Library'], ['describe', 'Describe']];
+const TABS = [['search', 'Search'], ['scan', 'Camera'], ['quick', 'Quick add'], ['library', 'Library'], ['describe', 'Describe']];
 const add = (st, food, amt) => {
   if (st.staple) return L.setStaple(food, { qty: amt.qty, u: amt.u });
   if (st.supp) return X.addDaily(food, { qty: amt.qty, u: amt.u });
@@ -225,7 +225,7 @@ A.foodadd = (d) => {
   usePlate(plan ? 'plan' : 'log');
   const min = d.min != null ? Number(d.min) : plan ? nextTime(st0.date) : F.nowMin();
   push({ type: 'foodadd', plan, repeat: null, tab: d.tab || 'search', q: '', date: st0.date, min, lib: 'fav', quick: {}, text: '' });
-  if (d.tab === 'scan' && isNative) A.foodscan();
+  if (d.tab === 'scan' && isNative && !d.pick) A.foodscan();
 };
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
@@ -304,7 +304,13 @@ function libraryTab(st) {
     <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>`;
 }
 function scanTab(st) {
-  return `<div class="form">${isNative ? `<button class="primary wide" data-act="foodscan">Scan a barcode</button>` : '<p class="muted small">The camera scanner works in the phone app. Here you can type the number.</p>'}
+  const key = !!S.settings.apiKey, pics = !(st.supp || st.staple), off = st.reading || !key ? 'disabled' : '';
+  const pick = (id, cls, inner, extra = '') => `<label class="filebtn ${cls} ${off}">${inner}<input type="file" id="${id}" accept="image/*" ${extra} hidden ${off}></label>`;
+  return `<div class="form"><div class="fcam">${isNative ? `<button data-act="foodscan">${icon('scan')}<b>Barcode</b><small>A packaged food</small></button>` : ''}${pics ? pick('food-photo', 'fcambtn', `${icon('camera')}<b>${st.reading ? 'Reading it…' : 'Photo'}</b><small>A meal or a nutrition label</small>`, 'capture="environment"') : ''}</div>
+    ${isNative ? '' : '<p class="muted small">The barcode scanner works in the phone app. Here you can type the number.</p>'}
+    ${pics ? `${key ? `<label class="lab" for="fp-note">Anything the picture can't show (optional)</label><input id="fp-note" data-fin="note" value="${esc(st.note || '')}" placeholder="e.g. cooked in butter, I ate half">${pick('food-photo2', 'wide', 'Choose a picture I already took')}` : ''}
+    ${st.photoErr ? `<p class="small fwarn">${esc(st.photoErr)}</p>` : ''}
+    <p class="muted small">${key ? 'The picture goes to Claude with your API key. A meal comes back as estimates to check on your plate. A label comes back as a food to check and save.' : 'Photos need your Claude API key: More → Settings → Claude.'}</p>` : ''}
     <label class="lab" for="fs-code">Barcode number</label><div class="frowin"><input id="fs-code" data-fin="code" inputmode="numeric" autocomplete="off" value="${esc(st.code || '')}" placeholder="Under the bars"><button data-act="foodcode" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Looking…' : 'Look up'}</button></div>
     ${st.scanMsg ? `<div class="card"><p>${esc(st.scanMsg)}</p>${st.code ? '<button class="wide" data-act="foodnew" data-code="1">Create it from the label</button>' : ''}</div>` : ''}
     <p class="muted small">Your own foods are checked first, then Open Food Facts and USDA.</p></div>`;
@@ -333,7 +339,7 @@ export function sheetFoodAdd(st) {
     <div class="scroll flogger">${body}</div>${foot ? `<div class="ffoot">${foot}</div>` : ''}`;
 }
 const fill = (st) => { const el = $('#food-res'); if (el) el.innerHTML = results(st); };
-A.foodtab = (d) => { const st = top(); st.tab = d.t; renderLayer(); if (d.t === 'scan' && isNative) A.foodscan(); };
+A.foodtab = (d) => { const st = top(); st.tab = d.t; renderLayer(); };
 A.foodlib = (d) => { top().lib = d.v; renderLayer(); };
 A.foodwhen = async () => {
   const st = top();
@@ -384,6 +390,34 @@ A.foodscan = async () => {
   try { const code = await scanBarcode(); if (!code || top() !== st) return; st.tab = 'scan'; st.code = code; await A.foodcode(); }
   catch (e) { toast(`Scanner: ${e.message || e}`); }
 };
+// a photo, shrunk to what Claude can use, then straight to the plate, the food form or the barcode lookup
+async function shrink(file, max = 1568) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url;
+    await img.decode().catch(() => { throw new Error('That picture could not be opened.'); });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+document.addEventListener('change', async (ev) => {
+  const el = ev.target, st = top();
+  if (!['food-photo', 'food-photo2'].includes(el.id) || !el.files?.[0] || st?.type !== 'foodadd') return;
+  const file = el.files[0];
+  st.photoErr = ''; st.reading = true; renderLayer();
+  let r = null;
+  try { r = await D.readPhoto(await shrink(file), 'image/jpeg', st.note); } catch (e) { st.photoErr = navigator.onLine === false ? 'You\'re offline. Reading a photo needs a connection.' : e.message || String(e); }
+  st.reading = false;
+  if (!ui.stack.includes(st)) return;
+  if (r?.kind === 'meal') { for (const x of r.items) add(st, x.food, x); st.note = ''; }
+  if (top() !== st) return;
+  if (r?.kind === 'meal') return st.into ? pop() : push({ type: 'foodplate', from: st });
+  if (r?.kind === 'label') return push({ type: 'foodedit', draft: r.draft });
+  if (r?.kind === 'barcode') { st.code = r.code; return A.foodcode(); }
+  renderLayer();
+});
 A.fooddescribe = async () => {
   const st = top();
   if (!st.text.trim()) return toast('Write what you had first');
@@ -582,6 +616,7 @@ document.addEventListener('input', (ev) => {
   const v = el.value;
   if (k === 'q') { st.q = v; st.more = false; fill(st); $('#layer .flogger')?.scrollTo(0, 0); }
   if (k === 'code') st.code = v;
+  if (k === 'note') st.note = v;
   if (k === 'text') st.text = v;
   if (k === 'qty') { st.qty = v; const o = $('#fi-out'); if (o) o.innerHTML = itemOut(st); }
   if (k === 'quick') { st.quick[el.dataset.f] = el.dataset.f === 'name' ? v : dec(v) ? v : ''; const c = $('#fq-kcal'); if (c && el !== c) c.placeholder = r0(F.kcalOf(Object.fromEntries(['p', 'c', 'f', 'al'].map((x) => [x, dec(st.quick[x])])))); }

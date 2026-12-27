@@ -12,7 +12,7 @@ import { setEditorLive } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
 import { applyValues, fillEmpty, refreshNext, rowValues } from './actions-workout.js';
 import { resyncLive, refreshPlates } from './log.js';
-import { DEFAULT_WIDGET } from './widget.js';
+import { widgetPick } from './widget.js';
 import { applyAccent } from './theme.js';
 import { pickPdf } from './sheets-pdf.js';
 import { assignMuscles } from '../muscles.js';
@@ -247,9 +247,9 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.id === 'st-accent') { await S.saveSettings({ accent: el.value }); applyAccent(); render(); return; }
   if (el.dataset.widget !== undefined) {
-    const cur = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).filter((k) => k !== el.dataset.widget);
+    const cur = widgetPick().filter((k) => k !== el.dataset.widget);
     const next = el.checked ? [...cur, el.dataset.widget] : cur;
-    if (next.length > 4) { el.checked = false; toast('The widget shows up to four. Untick one first.'); return; }
+    if (next.length > 2) { el.checked = false; toast('There\'s room for two. Untick one first.'); return; }
     await S.saveSettings({ widgetItems: next });
     renderLayer();
     return;
@@ -268,6 +268,7 @@ document.addEventListener('change', async (ev) => {
     if (el.id === 'st-t3') patch.t3Animations = el.checked;
     if (el.id === 'st-fb') patch.fbSurvey = el.checked;
     if (el.id === 'st-start') patch.startPage = el.value;
+    if (el.id === 'st-wicon') patch.widgetIcon = el.value;
     if (el.id === 'st-bar') patch.bar = C.fromUnit(parseFloat(el.value) || 0, oldUnit);
     if (el.id === 'st-week') patch.weekStart = Number(el.value);
     if (el.id === 'st-effort') patch.effort = el.value;
@@ -293,6 +294,7 @@ document.addEventListener('change', async (ev) => {
       patch.plates = { ...s.plates, [oldUnit]: list };
     }
     await S.saveSettings(patch);
+    if (patch.widgetIcon) renderLayer();
     if (patch.unit) {
       // keep the bar sensible when switching units
       if (patch.unit === 'lb' && Math.abs(s.bar - 20) < 0.01) await S.saveSettings({ bar: 45 * C.KG_PER_LB });

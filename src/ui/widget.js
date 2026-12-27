@@ -1,13 +1,16 @@
-// AFS Lift UI: what the Home Screen widget shows, and the app's start page.
-// The widget is native (InsightsWidget.kt); the app works out the rows and hands them over as JSON.
+// AFS Lift UI: the two Home Screen widgets (native: LiftBarWidget.kt and MacroWidget.kt), and the app's start page.
+// The app works out what they show and hands it over as JSON; they hand back button taps.
 import { registerPlugin } from '@capacitor/core';
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { isNative } from '../native.js';
-import { accentHex } from './theme.js';
-import { ui } from './state.js';
-import { today, unit } from './core.js';
+import * as F from '../food.js';
+import * as L from '../foodplan.js';
+import * as X from '../supps.js';
+import { accentHex, onAccent } from './theme.js';
+import { A, ui } from './state.js';
+import { modal, render, today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
 import { recoveryData } from './sore.js';
 import * as K from '../calories.js';
@@ -17,13 +20,6 @@ const WidgetData = registerPlugin('WidgetData');
 // Each insight: [key, label shown in Settings, (ctx) => {label, value} | null]
 const Wr = (kg) => C.num(C.toUnit(kg, unit()), unit() === 'lb' ? 0 : 1);
 export const INSIGHTS = [
-  ['next', 'Next workout', () => {
-    const p = P.active();
-    if (!p) return { label: 'Next workout', value: 'No program running' };
-    const st = P.status(p);
-    if (!st.next) return { label: p.name, value: 'Program complete' };
-    return { label: `Next · week ${st.next.wk}`, value: p.days[st.next.dy]?.name || `Day ${st.next.dy + 1}` };
-  }],
   ['streak', 'Week streak', () => {
     const dates = [...new Set(S.data.sets.filter(C.isDone).map((s) => s.date))];
     const n = C.weekStreak(dates, today(), S.settings.weekStart);
@@ -69,13 +65,9 @@ export const INSIGHTS = [
     return { label: 'Last workout', value: days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago` };
   }],
 ];
-export const DEFAULT_WIDGET = ['next', 'streak', 'week', 'club'];
-
-export const widgetBar = () => barData();
-export function widgetRows() {
-  const pick = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).slice(0, 4);
-  return pick.map((k) => INSIGHTS.find((x) => x[0] === k)).filter(Boolean).map(([, , fn]) => { try { return fn(); } catch { return null; } }).filter(Boolean);
-}
+export const DEFAULT_WIDGET = ['streak', 'week'];
+// up to two; anything picked for the widget that used to show four rows is cut to that
+export const widgetPick = () => { const l = (S.settings.widgetItems || []).filter((k) => INSIGHTS.some((x) => x[0] === k)); return (l.length ? l : DEFAULT_WIDGET).slice(0, 2); };
 
 // ---- the one-row bar widget (LiftBarWidget.kt): an entry per day for the next week, keyed by date, as it
 // should read on that day, plus this week's and next week's dots.
@@ -84,19 +76,18 @@ const short = (k) => {
   const r = f && (() => { try { return f[2](); } catch { return null; } })();
   if (!r) return '';
   if (k === 'streak') return `${r.value.replace(' wk', '')}-wk streak`;
-  if (k === 'week') return `${r.value.split(' · ')[0]} this week`;
+  if (k === 'week') return `${parseInt(r.value, 10)} this week`;
   if (k === 'club') return `${r.value} lb`;
   return r.value;
 };
-function barData() {
+export function barData() {
   const t = today();
   const p = P.active();
   const fc = P.forecast(C.addDays(t, 14));
   // past where the plan is built out, a day isn't a rest day: it shows the program day that's up next
   const until = P.builtUntil();
   const loose = [...P.forecast(C.addDays(t, 14), { all: true })].find(([d]) => d > until && !fc.has(d))?.[1];
-  const pick = (S.settings.widgetItems?.length ? S.settings.widgetItems : DEFAULT_WIDGET).filter((k) => k !== 'next');
-  const stats = pick.map(short).filter(Boolean).slice(0, 2).join(' · ');
+  const stats = widgetPick().map(short).filter(Boolean).join(' · ');
   const dayName = (f) => (p && p.days[f.dy]?.name) || 'Workout';
   const whenOf = (d, from) => (d === from ? 'today' : d === C.addDays(from, 1) ? 'tomorrow' : C.parseIso(d).toLocaleDateString(undefined, { weekday: 'long' }));
   const days = {};
@@ -132,22 +123,82 @@ function barData() {
   return { days, dots, weekStart: S.settings.weekStart || 0 };
 }
 
+// ---- the calories and macros widget (MacroWidget.kt): a week of days keyed by date. Each has the targets (t), how
+// many supplements are due (s), and what's eaten (n) and ticked (k) now, with every supplement ticked (on) and
+// with them unticked (off), so its supplement button can move the numbers without the app.
+const KEYS = ['kcal', 'p', 'c', 'f', 'fi'];
+const slim = (n) => Object.fromEntries(KEYS.map((k) => [k, Math.round(n[k] || 0)]));
+// unticking takes back what the widget ticked, or everything when the ticks were made in the app
+const untick = (date) => { const l = F.suppsOn(date), w = l.filter((x) => x.widget); return w.length ? w : l; };
+export function macroDay(date) {
+  const t = F.targetOn(date), n = F.dayTotal(date), due = X.dueOn(date), k = due.filter((s) => X.taken(date, s.id)).length;
+  const moved = (list, by) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += by * (x.n?.[key] || 0); return slim(o); };
+  const off = untick(date);
+  return {
+    t: { ...(t ? { kcal: t.kcal || 0, p: t.p || 0, c: t.c || 0, f: t.f || 0 } : {}), fi: t ? F.fiberGoal(t.kcal) : 0, spare: L.buffer(date)?.kcal || 0 },
+    s: { due: due.length },
+    now: { n: slim(n), k }, on: { n: moved(due.filter((s) => !X.taken(date, s.id)), 1), k: due.length }, off: { n: moved(off, -1), k: k - off.length },
+  };
+}
+const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => [d, macroDay(d)]));
+// Every supplement due that day, ticked or unticked at once.
+export async function suppsAll(date, on, min = F.nowMin()) {
+  if (!on) return S.delMany('supplog', untick(date).map((l) => l.id));
+  for (const s of X.dueOn(date)) if (!X.taken(date, s.id)) await X.toggle(date, s.id, min, { widget: true });
+}
+
 let last = '';
 let timer = null;
+const attempt = (fn) => { try { return fn(); } catch { return null; } };
+export const widgetData = () => ({ accent: accentHex(), accentFg: onAccent(accentHex()), iconSide: S.settings.widgetIcon || 'left', bar: attempt(barData), food: attempt(macroData) });
+async function send() {
+  clearTimeout(timer);
+  const json = JSON.stringify(widgetData());
+  if (json === last) return;
+  last = json;
+  await WidgetData.update({ json }).catch(() => { last = ''; });
+}
 // Called after every render; sends new content at most every 2 s, and only when it changed.
 export function scheduleWidgetUpdate() {
   if (!isNative) return;
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    const rows = widgetRows();
-    let bar = null;
-    try { bar = barData(); } catch { bar = null; }
-    const body = JSON.stringify({ title: 'AFS Lift', rows, accent: accentHex(), bar });
-    if (body === last) return;
-    last = body;
-    const updated = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    WidgetData.update({ json: JSON.stringify({ title: 'AFS Lift', rows, updated, accent: accentHex(), bar }) }).catch(() => { last = ''; });
-  }, 2000);
+  timer = setTimeout(send, 2000);
+}
+
+// ---- what comes back from them
+// Supplement ticks made on the Home Screen: { date: { on, min } }. The widget keeps them until they're logged here.
+export async function applyTaps(taps) {
+  const days = Object.entries(taps || {});
+  for (const [date, t] of days) await suppsAll(date, !!t.on, t.min);
+  return days.length;
+}
+async function drainTaps() {
+  try {
+    const { taps } = await WidgetData.taps();
+    if (!(await applyTaps(JSON.parse(taps || '{}')))) return;
+    await send();
+    await WidgetData.clearTaps({ taps });
+    if (ui.tab === 'food' && !ui.stack.length) render();
+  } catch (e) { console.warn('widget taps', e); }
+}
+// The page a widget button asks for.
+export function openFromWidget(go) {
+  if (document.querySelector('.modal')) modal.close?.();
+  ui.stack = [];
+  if (go === 'workout') { ui.tab = 'log'; ui.date = today(); return render(); }
+  ui.tab = 'food'; ui.food.date = today(); ui.food.sel.clear();
+  render();
+  if (go === 'log') A.foodadd({});
+  if (go === 'camera') A.foodadd({ tab: 'scan', pick: 1 });
+  if (go === 'supps') A.supps();
+}
+async function takeGo() { try { const { go } = await WidgetData.takeGo(); if (go) openFromWidget(go); } catch (e) { console.warn('widget page', e); } }
+// call once the first screen is up
+export function listenToWidgets() {
+  if (!isNative) return;
+  WidgetData.addListener('go', takeGo).catch?.(() => {});
+  WidgetData.addListener('supps', drainTaps).catch?.(() => {});
+  takeGo(); drainTaps();
 }
 
 // ---- start page

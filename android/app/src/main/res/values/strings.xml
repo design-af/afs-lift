@@ -4,6 +4,6 @@
     <string name="title_activity_main">AFS Lift</string>
     <string name="package_name">af.design.lift</string>
     <string name="custom_url_scheme">af.design.lift</string>
-    <string name="widget_description">Your training at a glance: pick what it shows in AFS Lift settings</string>
-    <string name="widget_bar_description">AFS Lift in one row: the app icon, today\'s workout and this week</string>
+    <string name="widget_bar_description">The app icon in your grid, with today\'s workout and this week beside it</string>
+    <string name="widget_macros_description">Calories and macros left today, with buttons to log food, log a picture and tick your supplements</string>
 </resources>
