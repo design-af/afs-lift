@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Headless checks for the Food tab (npm run test:food). Sample data only.
-SHOTS=<folder> also saves screenshots at three phone sizes."""
+SHOTS=<folder> also saves screenshots at three phone sizes; ONLY=search runs just the food search."""
 import asyncio, datetime, os, signal, subprocess, sys, time
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,7 +114,7 @@ async def steps(b, w, h, full, errs):
     await shot('05-logger')
     await pg.fill('#food-q', 'egg'); await T(300)
     check('common foods are found', 'Egg, whole' in await txt('#food-res'), (await txt('#food-res'))[:200]); await shot('06-search')
-    await pg.locator('.ffood:has-text("Egg, whole") [data-act=foodquickadd]').first.click(); await T()
+    await pg.locator('.ffood:has-text("Egg, whole") [data-act=foodpick]').first.click(); await T(); await pg.click('[data-act=fiadd]'); await T()
     await pg.fill('#food-q', 'chicken breast grill'); await T(300); await pg.locator('#food-res [data-act=foodpick]').first.click(); await T()
     await pg.select_option('#layer select', 'g'); await T(); await pg.fill('#fi-qty', '200'); await T(); await shot('07-food')
     await pg.click('[data-act=fiadd]'); await T()
@@ -166,7 +167,7 @@ async def steps(b, w, h, full, errs):
     while await pg.locator('[data-act=foodhad]').count(): await pg.locator('[data-act=foodhad]').first.click(); await T(100)
     # plan ahead, repeating
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('a day ahead is only for planning', await pg.locator('.ffoot [data-act=foodadd].primary').inner_text() in ('PLAN FOOD', 'Plan food')); await shot('18c-tomorrow')
-    await pg.click('.ffoot [data-act=foodadd].primary'); await T(300); await pg.fill('#food-q', 'oats rolled'); await T(300); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T(); await shot('18d-planner')
+    await pg.click('.ffoot [data-act=foodadd].primary'); await T(300); await pg.fill('#food-q', 'oats rolled'); await T(300); await pg.locator('#food-res [data-act=foodpick]').first.click(); await T(); await pg.click('[data-act=fiadd]'); await T(); await shot('18d-planner')
     await pg.click('[data-act=foodplate]'); await T(); await pg.click('[data-act=foodrepeat][data-v=daily]'); await T(); await shot('18e-repeat'); await pg.click('#layer .ffoot [data-act=foodlogplate]'); await T(300)
     check('planned for tomorrow, not logged', await pg.locator('.frow.plan').count() == 1 and await pg.locator('.frow:not(.plan)').count() == 0); await shot('18f-planned')
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('and it repeats the day after', await pg.locator('.frow.plan').count() == 1)
@@ -199,10 +200,82 @@ async def steps(b, w, h, full, errs):
     check(f'{w}x{h}: no page errors', not errs, '; '.join(errs))
     await ctx.close()
 
+NUT = lambda **k: [{'number': n[1:], 'amount': v} for n, v in k.items()]
+BASIC = {'Foundation': [{'fdcId': 1, 'dataType': 'Foundation', 'description': 'Chicken, breast, boneless, skinless, raw', 'foodNutrients': NUT(_957=112, _203=22.5, _204=1.9, _205=0)}],
+  'Survey (FNDDS)': [{'fdcId': 2, 'foodCode': '27510220', 'dataType': 'Survey (FNDDS)', 'description': 'Cheeseburger, from fast food', 'foodNutrients': NUT(_208=262, _203=14, _204=13, _205=21)}, {'fdcId': 3, 'foodCode': '58106210', 'dataType': 'Survey (FNDDS)', 'description': 'Burrito bowl, chicken', 'foodNutrients': NUT(_208=130, _203=9, _204=4, _205=14)}]}
+BRANDED = [{'fdcId': 9, 'description': 'VANILLA GREEK YOGURT', 'brandOwner': 'CHOBANI', 'gtinUpc': '00818290010001', 'servingSize': 150, 'servingSizeUnit': 'g', 'foodNutrients': [{'nutrientId': 1008, 'value': 73}, {'nutrientId': 1003, 'value': 8}, {'nutrientId': 1005, 'value': 9}]}]
+
+# food search with your own USDA key (made-up answers), one-tap logging, what fits, the keyboard, corrections
+async def search(b, w, h):
+    errs, asked = [], []
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, timezone_id='America/New_York')
+    await ctx.clock.install(time=datetime.datetime.combine(datetime.date.today(), datetime.time(18, 0), datetime.timezone.utc))
+    async def usda(route):
+        u = urlparse(route.request.url); q = parse_qs(u.query); asked.append((u.path, q)); cors = {'Access-Control-Allow-Origin': '*'}
+        if q['api_key'] == ['bad']: return await route.fulfill(status=403, json={}, headers=cors)
+        if u.path.endswith('/foods/list'): body = BASIC[q['dataType'][0]] if q['pageNumber'] == ['1'] else []
+        elif u.path.endswith('/foods/search'): body = {'foods': BRANDED if q['query'][0].split()[0] in ('chobani', '00818290010001', '818290010001') else []}
+        else: body = {'fdcId': 2, 'foodPortions': [{'portionDescription': '1 cheeseburger', 'gramWeight': 120, 'sequenceNumber': 1}]}
+        await route.fulfill(json=body, headers=cors)
+    await ctx.route('**/api.nal.usda.gov/**', usda); await ctx.route('**/world.openfoodfacts.org/**', lambda r: r.abort())
+    pg = await ctx.new_page(); pg.set_default_timeout(5000); pg.on('pageerror', lambda e: errs.append(str(e)))
+    T = lambda ms=200: pg.wait_for_timeout(ms); txt = lambda s: pg.inner_text(s)
+    async def shot(n):
+        await T(300)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/{n}_{w}x{h}.png')
+    async def find(q, ms=350): await pg.fill('#food-q', q); await T(ms); return await txt('#food-res')
+    await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector('#nav button')
+    await pg.click('[data-tab=more]'); await T(); await pg.click('button.listbtn:has-text("Settings")'); await T(300)
+    await pg.evaluate("() => { document.querySelectorAll('#layer details').forEach((d) => d.open = d.innerText.includes('USDA') || !!d.querySelector('#st-usda')); }")
+    await pg.fill('#st-usda', 'bad'); await pg.press('#st-usda', 'Tab'); await T(400); check('a wrong key says so', "accept that key" in await txt('#usda-state'), await txt('#usda-state'))
+    await pg.fill('#st-usda', 'mine'); await pg.press('#st-usda', 'Tab'); await T(500); check('the key downloads the USDA foods', '3 USDA foods on this phone' in await txt('#usda-state'), await txt('#usda-state')); await pg.locator('#usda-state').scroll_into_view_if_needed(); await shot('30-key')
+    await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await pg.click('[data-tab=food]'); await T(); await pg.click('[data-act=foodfill]'); await T(); await pg.click('[data-act=foodtargets]'); await T()
+    for k, v in (('kcal', '1000'), ('p', '120'), ('c', '80'), ('f', '30')): await pg.fill(f'[data-fin=target][data-f={k}]', v)
+    await pg.click('[data-act=ftsave]'); await T(); await pg.locator('#layer.open [data-act=back]').first.click(); await T(); await pg.click('.ffoot [data-act=foodadd]'); await T(500)
+    # keyboard: a shorter page is what Android gives the app
+    before = await pg.evaluate("() => document.querySelector('#food-res').getBoundingClientRect().top"); await find('chiken breast'); await shot('31-search')
+    await pg.set_viewport_size({'width': w, 'height': int(h * 0.55)}); await T(300); at = await pg.evaluate("() => document.querySelector('#food-res').getBoundingClientRect().top")
+    check('with the keyboard up the results start near the top', at < 80 < before, f'{before} {at}'); seen = await pg.evaluate("() => [...document.querySelectorAll('#food-res .ffood')].filter((e) => e.getBoundingClientRect().bottom <= innerHeight).length"); check('and several fit', seen >= 4, seen); await shot('32-keyboard')
+    check('a typo still finds it', 'Showing' in await txt('#food-res') and 'Chicken breast' in await txt('#food-res'))
+    await pg.focus('#food-q'); n0 = len(asked); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
+    check('+ logs it and the search stays open, box still in use', 'Logged' in await txt('#toast') and await pg.evaluate("() => document.activeElement.id") == 'food-q'); await shot('33-logged')
+    await pg.click('#toast button'); await T(300); r = await find('chicken breast'); check('undo takes it back', "You've had" not in r and "YOU'VE HAD" not in r, r[:200])
+    r = await find('cheeseburger'); check('downloaded dishes are found', 'Cheeseburger, from fast food' in r, r[:200])
+    await pg.locator('.ffood:has-text("from fast food") [data-act=foodpick]').click(); await T(400); check('its measure is looked up', 'cheeseburger (120 g)' in await txt('#layer select') and await pg.input_value('#fi-qty') == '1', await txt('#layer select')); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await pg.set_viewport_size({'width': w, 'height': h}); await T()
+    r = await find('chobani vanilla', 1200); check('a brand comes up as you type, first', r.lower().find('brands') >= 0 and 'Vanilla Greek Yogurt' in r and (r.lower().find('common foods') < 0 or r.lower().find('brands') < r.lower().find('common foods')), r[:300]); await shot('34-brand')
+    # correct it
+    await pg.locator('.ffood:has-text("Vanilla Greek") [data-act=foodpick]').click(); await T(); await pg.click('[data-act=foodcopyown]'); await T(); await pg.fill('#fe-p', '15'); await shot('35-fix'); await pg.click('[data-act=foodownsave]'); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    r = await find('chobani vanilla', 1200); check('the corrected one replaces it', r.count('Vanilla Greek Yogurt') == 1 and '15 P' in r, r[:300])
+    # what fits
+    await find(''); await pg.click('[data-act=foodfit]'); await T(); r = await txt('#food-res'); check('everyday foods that fit, before you have a history', 'that fit' in r.lower() and 'Olive oil' not in r, r[:200]); await shot('36-fits')
+    k = await pg.locator('#food-res .ffood').first.inner_text(); await find('cheese'); ok = await pg.evaluate("() => [...document.querySelectorAll('#food-res .fnum b')].every((e) => Number(e.textContent) <= 1000)"); check('the filter works on a search', ok and await pg.locator('#food-res .ffood').count() > 0); await shot('37-fits-search')
+    await pg.click('[data-t=scan]'); await T(); await pg.fill('#fs-code', '0818290010001'); await pg.click('[data-act=foodcode]'); await T(500); check('your correction is used for the barcode too', '15' in await txt('#fi-out') and 'Your food' in await txt('#layer .sheet'), await txt('#fi-out'))
+    await pg.locator('#layer [data-act=back]').first.click(); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    # short names, and the day bar under a phone's status bar
+    long = 'Complete Daily Multivitamin and Multimineral Supplement'
+    await pg.click('.fsupadd'); await T(300); await find('zzqx'); await pg.click('[data-act=suppown]'); await T(); await pg.fill('#sp-name', long); await pg.click('[data-act=suppsave]'); await T(300)
+    while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
+    top = "(q) => Math.round(document.querySelector(q).getBoundingClientRect().top)"
+    check('a long name leaves the pencil on its line', await pg.evaluate(top, '.fsupps .edit') == await pg.evaluate(top, '.fsupps [data-act=supptick]'))
+    await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppopen]'); await T(); await pg.fill('#sp-short', 'Multi'); await shot('38-short'); await pg.click('[data-act=suppsave]'); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    check('its short name is on the day', (await txt('.fsupps [data-act=supptick]')).strip() == 'Multi')
+    await pg.click('.ffoot [data-act=foodadd]'); await T(400); await find('banana'); await pg.locator('.ffood:has-text("Banana") [data-act=foodquickadd]').first.click(); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await pg.locator('[data-act=foodedit1]').first.click(); await T(); await pg.click('[data-act=fishort]'); await T(); await pg.fill('#fsn', 'Nana'); await pg.click('.modal [data-m=set]'); await T(); await shot('39-food-name'); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    check('a food shows its short name in the log', 'Nana' in await txt('.fhour .frow'))
+    await pg.click('.ffoot [data-act=foodadd]'); await T(400); r = await find('nana'); check('either name finds it', 'Nana' in r and 'Nana' in await find('banana'), r[:150]); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await pg.evaluate("() => document.documentElement.style.setProperty('--safe-t', '34px')"); await T(); check('the day bar clears the status bar', await pg.evaluate(top, '.daybar .icon') >= 34, await pg.evaluate(top, '.daybar .icon')); await shot('40-day')
+    check('search: no page errors', not errs, '; '.join(errs)); await ctx.close()
+async def search_safe(b, w, h):
+    try: await search(b, w, h)
+    except Exception as e: check(f'search {w}x{h}: ran to the end', False, str(e)[:600])
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
-        await asyncio.gather(*[flow(b, w, h, w == 412 and h == 780) for w, h in ((412, 780), (360, 740), (412, 915))])
+        sizes = () if os.environ.get('ONLY') == 'search' else ((412, 780), (360, 740), (412, 915))
+        await asyncio.gather(*[flow(b, w, h, w == 412 and h == 780) for w, h in sizes], search_safe(b, 412, 915))
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)

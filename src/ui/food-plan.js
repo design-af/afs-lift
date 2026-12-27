@@ -20,7 +20,7 @@ export function sheetFoodFill(st) {
   const card = (p, i) => {
     const o = (k, u) => (rem[k] == null ? '' : `${r0(Math.abs(rem[k] - p.n[k]))} ${u} ${rem[k] - p.n[k] >= 0 ? 'left' : 'over'}`);
     return `<div class="card ffill"><header><b>${r0(p.n.kcal)} kcal</b><span>${r0(p.n.p)} P · ${r0(p.n.c)} C · ${r0(p.n.f)} F</span></header>
-      ${p.items.map((e) => `<p><span>${esc(e.food.name)}</span><b>${esc(F.amountText(e))}</b></p>`).join('')}
+      ${p.items.map((e) => `<p><span>${esc(F.nameOf(e.food))}</span><b>${esc(F.amountText(e))}</b></p>`).join('')}
       <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">Plan it</button></footer></div>`;
   };
   const why = !rem ? '<p class="muted center fhint">Start a nutrition program or set targets first, so there\'s something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button>'
@@ -43,7 +43,7 @@ export function sheetStaples() {
   const list = L.staples();
   return `${sheetHead('Staples')}<div class="scroll flogger">
     ${list.length ? '<p class="muted small">Untick what you\'ve run out of. Tap a food to change its portion.</p>' : '<p class="muted center fhint">Foods you usually have at home, each with the portion you\'d normally eat.</p>'}
-    ${list.map((f) => `<div class="ffood ${f.stock.out ? 'dim' : ''}"><button class="fck" data-act="stapleout" data-id="${esc(f.id)}" role="checkbox" aria-checked="${!f.stock.out}" aria-label="${esc(f.name)} on hand">${f.stock.out ? '' : icon('check')}</button><button class="fmain" data-act="stapleopen" data-id="${esc(f.id)}"><span><b>${esc(f.name)}</b><small>${esc(F.amountText({ food: F.asFood(f), ...f.stock }))}, up to ${C.num(f.stock.max, 1)} a day</small></span></button></div>`).join('')}
+    ${list.map((f) => `<div class="ffood ${f.stock.out ? 'dim' : ''}"><button class="fck" data-act="stapleout" data-id="${esc(f.id)}" role="checkbox" aria-checked="${!f.stock.out}" aria-label="${esc(f.name)} on hand">${f.stock.out ? '' : icon('check')}</button><button class="fmain" data-act="stapleopen" data-id="${esc(f.id)}"><span><b>${esc(F.nameOf(f))}</b><small>${esc(F.amountText({ food: F.asFood(f), ...f.stock }))}, up to ${C.num(f.stock.max, 1)} a day</small></span></button></div>`).join('')}
     <button class="wide" data-act="stapleadd">Add a staple</button></div>`;
 }
 A.staples = () => push({ type: 'staples' });
@@ -52,7 +52,7 @@ A.stapleout = async (d) => { const f = S.get('foods', d.id); await S.put('foods'
 A.stapleopen = (d) => { const f = S.get('foods', d.id); push({ type: 'staple', food: F.asFood(f), qty: String(f.stock.qty), u: f.stock.u, max: f.stock.max }); };
 export function sheetStaple(st) {
   const us = F.unitsOf(st.food);
-  return `${sheetHead('Staple')}<div class="scroll form"><h3 class="fname">${esc(st.food.name)}</h3>
+  return `${sheetHead('Staple')}<div class="scroll form"><h3 class="fname">${esc(F.nameOf(st.food))}</h3>
     <label class="lab">One portion</label><div class="famt"><input data-fin="qty" inputmode="decimal" value="${esc(st.qty)}" aria-label="Amount"><select data-chg="fiunit" aria-label="Unit">${us.map((x) => `<option value="${esc(x.u)}" ${x.u === st.u ? 'selected' : ''}>${esc(x.u)}</option>`).join('')}</select></div>
     <label class="lab">Most portions in a day</label>${chips('staplemax', [1, 2, 3, 4, 5].map((n) => [n, n]), st.max)}
     <button class="danger wide" data-act="staplegone">Take off my staples</button></div><div class="ffoot"><button class="primary" data-act="staplesave">Save</button></div>`;
@@ -69,12 +69,12 @@ const gives = (n) => SUPP.filter(([k]) => n?.[k] > 0).map(([k, l]) => { const m 
 export function suppChips(date) {
   const list = X.dueOn(date);
   if (!list.length) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Supplements'}</span></button>`;
-  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span>${esc(s.name)}${s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
+  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span><em>${esc(X.shortOf(s))}</em>${s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
 }
 A.supptick = async (d) => { if (d.date > today()) return toast('You can tick this off on the day'); await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : 540); if (ui.stack.length) renderLayer(); else render(); };
 export function sheetSupps() {
   const act = X.active(), off = S.data.supps.filter((s) => s.off);
-  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(s.name)}</b><small>${esc([s.brand, s.dose, s.at != null ? clockName(s.at) : '', s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
+  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(X.shortOf(s))}</b><small>${esc([X.shortOf(s) === s.name ? '' : s.name, s.brand, s.dose, s.at != null ? clockName(s.at) : '', s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button></div>`;
   return `${sheetHead('Supplements')}<div class="scroll flogger">${act.map(rowOf).join('') || '<p class="muted center fhint">Add what you take now. Each one gets a tick on the day, and what\'s in it counts toward that day\'s nutrients.</p>'}
     <button class="wide" data-act="suppnew">Add a supplement</button>${off.length ? `<h2>Stopped</h2>${off.map(rowOf).join('')}` : ''}</div>`;
 }
@@ -88,6 +88,7 @@ export function sheetSupp(st) {
   const pairs = (l) => { const o = []; for (let i = 0; i < l.length; i += 2) o.push(`<div class="row2">${f(l[i])}${l[i + 1] ? f(l[i + 1]) : '<div></div>'}</div>`); return o.join(''); };
   return `${sheetHead(d.id ? 'Supplement' : 'New supplement')}<div class="scroll form">
     <label class="lab" for="sp-name">Name</label><input id="sp-name" data-fin="suppt" data-f="name" value="${esc(d.name)}">
+    <label class="lab" for="sp-short">Short name (optional)</label><input id="sp-short" data-fin="suppt" data-f="short" maxlength="30" value="${esc(d.short || '')}" placeholder="e.g. Multi. Shown on the day">
     <label class="lab" for="sp-dose">Dose (optional)</label><input id="sp-dose" data-fin="suppt" data-f="dose" value="${esc(d.dose || '')}" placeholder="e.g. 1 scoop, 2 capsules">
     <label class="lab" for="sp-at">Time (optional)</label><div class="frowin"><input id="sp-at" type="time" data-chg="suppat" value="${d.at != null ? `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}` : ''}">${d.at != null ? '<button data-act="suppat" data-value="">Any time</button>' : ''}</div>
     <label class="lab">Days</label><div class="fdays">${DAYS.map((l, i) => `<button class="${!d.days.length || d.days.includes(i) ? 'on' : ''}" data-act="suppday" data-v="${i}" aria-label="${C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'long' })}">${l}</button>`).join('')}</div>
@@ -98,7 +99,7 @@ export function sheetSupp(st) {
 }
 A.suppat = (d) => { const m = /^(\d+):(\d+)/.exec(d.value || ''); top().d.at = m ? Number(m[1]) * 60 + Number(m[2]) : null; renderLayer(); };
 A.suppday = (d) => { const x = top().d, i = Number(d.v), all = [0, 1, 2, 3, 4, 5, 6]; const on = x.days.length ? x.days : all; const next = on.includes(i) ? on.filter((y) => y !== i) : [...on, i].sort(); if (!next.length) return toast('Pick at least one day'); x.days = next.length === 7 ? [] : next; renderLayer(); };
-const suppRec = (d) => ({ ...d, name: d.name.trim(), dose: (d.dose || '').trim(), n: { ...F.zero(), ...Object.fromEntries(Object.entries(d.n).map(([k, v]) => [k, dec(v)])) } });
+const suppRec = (d) => ({ ...d, name: d.name.trim(), short: (d.short || '').trim(), dose: (d.dose || '').trim(), n: { ...F.zero(), ...Object.fromEntries(Object.entries(d.n).map(([k, v]) => [k, dec(v)])) } });
 A.suppsave = async () => {
   const d = top().d;
   if (!d.name.trim()) return toast('Give it a name');
@@ -119,7 +120,7 @@ export function sheetCaffeine(st) {
   return `${sheetHead('Caffeine')}<div class="scroll form">
     <div class="ftwo"><div class="fbig"><span class="flab">${esc(dateLabel(st.date))}</span><b>${r0(mg)}<small>mg${s.cafLimit ? ` of ${s.cafLimit}` : ''}</small></b></div><div class="fbig"><span class="flab">Still in you at ${clockName(bm)}</span><b>${r0(X.caffeineLeft(st.date, at))}<small>mg</small></b></div></div>
     ${s.cafLimit && mg > s.cafLimit ? `<p class="small fwarn">${r0(mg - s.cafLimit)} mg over your limit.</p>` : ''}
-    <h2>Log one</h2><div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button data-act="cafadd" data-i="${i}"><span>${esc(f.name)}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
+    <h2>Log one</h2><div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button data-act="cafadd" data-i="${i}"><span>${esc(F.nameOf(f))}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
     <div class="fcaf"><input id="cf-name" placeholder="Something else" aria-label="Name"><input id="cf-mg" inputmode="numeric" placeholder="mg" aria-label="Caffeine in mg"><button data-act="cafown">Log</button></div>
     ${list.length ? `<h2>Logged</h2>${list.map((x) => `<${x.id ? `button data-act="foodedit1" data-id="${x.id}"` : 'div'} class="fcrow"><span>${clockName(x.min)}</span><b>${esc(x.name)}</b><em class="${by != null && x.min > by ? 'late' : ''}">${r0(x.mg)} mg${by != null && x.min > by ? ', late' : ''}</em></${x.id ? 'button' : 'div'}>`).join('')}` : ''}
     <h2>Last seven days</h2><div class="fweek tall">${days.map((d, i) => `<div class="${d === st.date ? 'on' : ''}"><small>${tot[i] ? r0(tot[i]) : '–'}</small><i>${tot[i] ? `<b style="height:${(tot[i] / max) * 100}%"></b>` : ''}${s.cafLimit ? `<em style="bottom:${(s.cafLimit / max) * 100}%"></em>` : ''}</i><span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span></div>`).join('')}</div>

@@ -1,11 +1,12 @@
-// AFS Lift: where foods come from. Common foods ship with the app (USDA SR28, public domain, works offline).
+// AFS Lift: where foods come from. Common foods ship with the app (USDA SR28, public domain, works offline);
+// src/usda.js adds the USDA's current ones once you have a key.
 // Brands and barcodes are looked up online: Open Food Facts (ODbL), USDA FoodData Central (CC0) and, for
 // supplements, the NIH Dietary Supplement Label Database.
 import { CapacitorHttp } from '@capacitor/core';
 import * as S from './store.js';
 import { askClaude } from './claude.js';
 import { isNative } from './native.js';
-import { normCode, rank, words, zero } from './food.js';
+import { kcalOf, latest, nameOf, normCode, rank, respell, searchRow, words, zero } from './food.js';
 
 let rows = null, loading = null;
 const PLAIN = /, (raw|fresh|cooked|plain)\b/;
@@ -17,27 +18,59 @@ export function toRow([id, name, also, kcal, p, c, f, fi, su, sf, na, sv, micro,
   const food = { ref: 'sr:' + id, name: tidy(name), brand: '', base: 100, n: { kcal, p, c, f, fi, su, sf, na, al: 0, caf, ...Object.fromEntries(MICRO.map((k, i) => [k, micro[i] || 0])) }, sv: sv.map(([g, l, q]) => ({ l, g, ...(q ? { q } : {}) })) };
   // how likely it's what you mean: plain foods up; brands, commodity and odd entries down
   const b = everyday ? 12 : (PLAIN.test(name) ? 1.5 : 0) + (sv.length ? 1 : 0) - (BRAND.test(name.replace(/\bUSDA\b/, 'XXXXX')) ? 5 : 0) - (/frozen|canned|dried|dehydrated|imitation|babyfood|restaurant|separable|with salt|sauce|powder/i.test(name) ? 2 : 0);
-  return { t: words(name), o: words(also), b, food };
+  return { t: words(name), o: words(also), b, food, brand: !everyday && BRAND.test(name.replace(/\bUSDA\b/, '')) };
 }
 export function loadCommon() {
-  return (loading ||= import('./data/foods.json').then((m) => { rows = m.default.map(toRow); return rows; }));
+  return (loading ||= import('./data/foods.json', { with: { type: 'json' } }).then((m) => { rows = m.default.map(toRow); return rows; }));
 }
 export const commonReady = () => !!rows;
-export const searchCommon = (q, limit = 30) => (rows ? rank(rows, q, limit) : []);
+// the USDA's current foods, downloaded by src/usda.js
+let extra = [];
+const same = (f) => `${f.name}|${Math.round(f.n.kcal / 8)}`.toLowerCase();
+export const baseId = (f) => f.fc || f.ref;
+export function setExtra(foods) {
+  extra = (foods || []).map((food) => ({ t: words(food.name), o: [], b: (food.fc ? 0 : 1) - (/\bNS as to\b|babyfood|baby food|infant/i.test(food.name) ? 4 : 0) - (/frozen|canned|dried|imitation|with salt|powder/i.test(food.name) ? 2 : 0), food }));
+}
+// plain words foods are known by, for putting typos right and telling a brand from a food
+let vocab = null, vocabOf = null, vocabRows = null;
+function plainWords() {
+  if (vocab && vocabOf === extra && vocabRows === rows) return vocab;
+  vocab = new Map(); vocabOf = extra; vocabRows = rows;
+  for (const r of [...(rows || []), ...extra]) if (!r.brand) for (const w of new Set([...r.t, ...r.o])) vocab.set(w, (vocab.get(w) || 0) + 1);
+  return vocab;
+}
+export function respelled(q) {
+  if (!rows) return null;
+  const v = new Map(plainWords());
+  for (const f of [...S.data.foods, ...latest(400)]) for (const w of words(`${f.name} ${nameOf(f)} ${f.brand || ''}`)) v.set(w, (v.get(w) || 0) + 1);
+  return respell(q, v);
+}
+// true when a word you typed is one of these foods' brands and not simply a kind of food
+export const typedBrand = (q, foods) => { const v = plainWords(), qs = words(q).filter((w) => w.length > 2 && !v.has(w)); return foods.some((f) => { const b = words(f.brand); return qs.some((w) => b.some((x) => x.startsWith(w))); }); };
+export const everyday = () => (rows || []).filter((r) => r.b >= 12).map((r) => r.food);
+export function searchCommon(q, limit = 30) {
+  if (!rows) return [];
+  const seen = new Set();
+  return rank(extra.length ? [...rows, ...extra] : rows, q, limit * 2).filter((f) => { const k = same(f); return !seen.has(k) && seen.add(k); }).slice(0, limit);
+}
 
 // ---- online
-async function getJson(url) {
+const badKey = () => new Error('The USDA didn\'t accept that key. Check it in Settings, under Macros.');
+export async function getJson(url) {
+  const usda = url.includes('api.nal.usda.gov');
   if (isNative) {
     // through Android, so sites that don't allow web pages to call them still answer
     const r = await CapacitorHttp.get({ url, headers: { 'User-Agent': 'WorkoutFoodLog/1.0', Accept: 'application/json' }, connectTimeout: 10000, readTimeout: 15000 });
     if (r.status === 404) return null;
     if (r.status === 429) throw new Error('Too many lookups for now. Try again in a while.');
+    if (usda && r.status === 403) throw badKey();
     if (r.status >= 400) throw new Error(`The food database answered ${r.status}`);
     return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
   }
   const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (r.status === 404) return null;
   if (r.status === 429) throw new Error('Too many lookups for now. Try again in a while.');
+  if (usda && r.status === 403) throw badKey();
   if (!r.ok) throw new Error(`The food database answered ${r.status}`);
   return r.json();
 }
@@ -61,10 +94,49 @@ export function fromOff(p) {
   };
 }
 const FDC = { 1008: 'kcal', 1003: 'p', 1005: 'c', 1004: 'f', 1079: 'fi', 2000: 'su', 1258: 'sf', 1093: 'na', 1018: 'al', 1057: 'caf', 1092: 'k', 1087: 'ca', 1089: 'fe', 1090: 'mg', 1095: 'zn', 1106: 'va', 1162: 'vc', 1114: 'vd', 1109: 've', 1185: 'vk', 1175: 'b6', 1177: 'fo', 1178: 'b12' };
+// Foundation foods often give these under another method's number instead: energy (Atwater, specific then general),
+// carbs by summation, fiber (AOAC 2011.25), total sugars
+const FDC_ELSE = { kcal: [2048, 2047], c: [1050], fi: [2033], su: [1063] };
+// the list of basic foods names nutrients by the older table's numbers
+const OLD_NO = { 208: 1008, 958: 2048, 957: 2047, 203: 1003, 205: 1005, '205.2': 1050, 204: 1004, 291: 1079, 293: 2033, 269: 2000, '269.3': 1063, 606: 1258, 307: 1093, 221: 1018, 262: 1057, 306: 1092, 301: 1087, 303: 1089, 304: 1090, 309: 1095, 320: 1106, 401: 1162, 328: 1114, 323: 1109, 430: 1185, 415: 1175, 417: 1177, 418: 1178 };
+const plainName = (s) => String(s).replace(/, NFS$/i, '').replace(/, (enriched|unenriched)\b/g, '').trim();
+// a basic food from the USDA's list; fc is its survey code, which outlives the id it gets in each release
+export function fromAbridged(x) {
+  const nut = (x?.foodNutrients || []).map((y) => ({ nutrientId: OLD_NO[y.number ?? y.nutrientNumber], value: y.amount ?? y.value })).filter((y) => y.nutrientId);
+  const f = x?.fdcId && fromFdc({ ...x, foodNutrients: nut });
+  // some lab entries measure only a few minerals: no use in a food log
+  if (!f || !nut.some((y) => [1008, 2047, 2048].includes(y.nutrientId)) && !(f.n.p || f.n.c || f.n.f)) return null;
+  if (!f.n.kcal) f.n.kcal = kcalOf(f.n);
+  for (const k of Object.keys(f.n)) f.n[k] = Number(f.n[k].toFixed(k === 'kcal' ? 0 : 2));
+  return { ref: f.ref, name: plainName(x.description), brand: '', base: 100, n: f.n, sv: [], ...(x.foodCode ? { fc: String(x.foodCode) } : {}) };
+}
+// household measures: "1 cup, sliced" of 150 g, or 0.5 "cup"
+export function measures(list) {
+  const out = [];
+  for (const p of [...(list || [])].sort((a, b) => (a.sequenceNumber ?? a.rank ?? 99) - (b.sequenceNumber ?? b.rank ?? 99))) {
+    const g = num(p.gramWeight), unit = p.measureUnit?.name || p.measureUnitName || '', mod = /^\d+$/.test(p.modifier || '') ? '' : p.modifier || '';
+    const text = p.portionDescription || p.disseminationText || [p.amount || 1, unit === 'undetermined' ? '' : unit === 'RACC' ? 'usual serving' : unit, mod].filter(Boolean).join(' ');
+    if (!(g > 0) || /quantity not specified/i.test(text)) continue;
+    const m = /^([\d.]+)\s+(.+)$/.exec(text.trim()), count = m && Number(m[1]) > 0 ? Number(m[1]) : 1;
+    const l = (m ? m[2] : text).replace(/tablespoon/g, 'tbsp').replace(/teaspoon/g, 'tsp').replace(/\s*\([^)]*\)?/g, '').trim().slice(0, 28);
+    if (!l || /^[\d.]+$/.test(l) || /^(g|gram|oz|ounce|lb)s?$/i.test(l) || out.some((o) => o.l === l)) continue;
+    out.push({ l, g: Number((g / count).toFixed(2)), ...(count > 1 ? { q: count } : {}) });
+    if (out.length === 8) break;
+  }
+  return out;
+}
+// the list leaves measures out, so they're looked up when you open the food
+export async function withMeasures(food) {
+  const j = await getJson(`https://api.nal.usda.gov/fdc/v1/food/${encodeURIComponent(food.ref.slice(4))}?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}`);
+  return { ...food, sv: measures(j?.foodPortions) };
+}
 export function fromFdc(x) {
   if (!x?.description) return null;
   const n = zero();
-  for (const y of x.foodNutrients || []) { const k = FDC[y.nutrientId]; if (k) n[k] = num(y.value); }
+  const got = {};
+  for (const y of x.foodNutrients || []) { const id = y.nutrientId ?? y.nutrient?.id, v = y.value ?? y.amount; if (id && v != null) got[id] = v; }
+  for (const [id, k] of Object.entries(FDC)) if (got[id] != null) n[k] = num(got[id]);
+  for (const [k, ids] of Object.entries(FDC_ELSE)) if (!n[k]) n[k] = num(got[ids.find((i) => got[i] != null)]);
   const unit = String(x.servingSizeUnit || '').toLowerCase();
   const vol = /^ml/.test(unit), g = num(x.servingSize);
   const label = String(x.householdServingFullText || '').toLowerCase().trim();
@@ -73,28 +145,40 @@ export function fromFdc(x) {
   const sv = g > 0 && (vol || /^gr?m?$/.test(unit)) ? [{ l: 'serving', g }, ...(m && !/^(g|oz|onz|grm|ml|serving)\b/.test(m[2]) ? [{ l: m[2].slice(0, 28), g: g / count, ...(count !== 1 ? { q: count } : {}) }] : [])] : [];
   return { ref: 'fdc:' + x.fdcId, code: x.gtinUpc || '', name: cased(x.description), brand: cased(x.brandName || x.brandOwner || ''), base: 100, ...(vol ? { vol: true } : {}), n, sv };
 }
-const fdcUrl = (q, size) => `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}&query=${encodeURIComponent(q)}&dataType=Branded&pageSize=${size}`;
+const fdcUrl = (q, size) => `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(S.settings.usdaKey || 'DEMO_KEY')}&query=${encodeURIComponent(q)}&dataType=Branded&pageSize=${size}&requireAllWords=true`;
 const OFF_FIELDS = 'code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit';
 
 export async function searchBrands(q) {
-  const j = await getJson(fdcUrl(q, 25));
+  const j = await getJson(fdcUrl(q, 40));
   // the same product is often listed again under each package size
   const seen = new Set();
-  return (j?.foods || []).map(fromFdc).filter((f) => {
+  const list = (j?.foods || []).map(fromFdc).filter((f) => {
     if (!f) return false;
     const k = `${f.name}|${f.brand}|${Math.round(f.n.kcal)}|${Math.round(f.n.p)}`.toLowerCase();
     return seen.has(k) ? false : seen.add(k);
   });
+  // closest names first; whatever only matched on its ingredients goes last
+  const best = rank(list.map((f) => searchRow(f)), q, 40), top = new Set(best);
+  return [...best, ...list.filter((f) => !top.has(f))].slice(0, 25);
 }
 // → a food, or null when neither database knows it; throws when neither could be reached
+// With your own key the USDA's label data, which manufacturers send in, goes first and Open Food Facts fills the gaps.
 export async function lookupCode(code) {
+  const off = async () => { const j = await getJson(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`); return (j?.status === 1 && fromOff(j.product)) || null; };
+  const usda = async () => {
+    // the USDA lists codes at different lengths, padded with zeros
+    const bare = normCode(code), asks = [...new Set([code, bare.padStart(12, '0'), bare.padStart(14, '0')])];
+    for (const c of asks) {
+      const hit = ((await getJson(fdcUrl(c, 10)))?.foods || []).find((x) => normCode(x.gtinUpc) === bare);
+      if (hit) return { ...fromFdc(hit), code };
+      if (!S.settings.usdaKey) break; // the shared key has few lookups to spend
+    }
+    return null;
+  };
   let failed = null;
-  try { const j = await getJson(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`); const f = j?.status === 1 && fromOff(j.product); if (f) return f; } catch (e) { failed = e; }
-  try {
-    const j = await getJson(fdcUrl(code, 10));
-    const hit = (j?.foods || []).find((x) => normCode(x.gtinUpc) === normCode(code));
-    if (hit) return { ...fromFdc(hit), code };
-  } catch (e) { failed ||= e; }
+  for (const ask of S.settings.usdaKey ? [usda, off] : [off, usda]) {
+    try { const f = await ask(); if (f) return f; } catch (e) { failed ||= e; }
+  }
   if (failed) throw failed;
   return null;
 }

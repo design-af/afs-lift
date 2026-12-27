@@ -294,6 +294,7 @@ document.addEventListener('change', async (ev) => {
       patch.plates = { ...s.plates, [oldUnit]: list };
     }
     await S.saveSettings(patch);
+    if (el.id === 'st-usda') { const b = document.querySelector('[data-act=usdaget]'); if (b) b.disabled = !patch.usdaKey; if (patch.usdaKey) A.usdaget(); }
     if (patch.widgetIcon) renderLayer();
     if (patch.unit) {
       // keep the bar sensible when switching units

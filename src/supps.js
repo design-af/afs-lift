@@ -10,6 +10,8 @@ import * as F from './food.js';
 
 export const active = () => S.data.supps.filter((s) => !s.off).sort((a, b) => (a.at ?? 1440) - (b.at ?? 1440) || (a.order || 0) - (b.order || 0));
 export const taken = (date, id) => S.get('supplog', `${date}|${id}`);
+// what to call it on screen: your short name for it, if you gave one
+export const shortOf = (s) => (S.get('supps', s.supp || s.id) || s).short || s.name;
 // the day's checklist: what's due, plus anything ticked that day that has since been stopped or changed
 export function dueOn(date) {
   const wd = C.parseIso(date).getDay();
@@ -28,8 +30,8 @@ export async function toggle(date, id, min = F.nowMin(), extra = {}) {
 // everything with caffeine on a day: [{ min, mg, name, id? }] (id when it's a food entry you can edit)
 export function caffeineOn(date) {
   return [
-    ...F.onDay(date).map((e) => ({ min: e.min, mg: F.nutrition(e).caf, name: e.food.name, id: e.id })),
-    ...F.suppsOn(date).map((l) => ({ min: l.min, mg: l.n.caf || 0, name: l.name })),
+    ...F.onDay(date).map((e) => ({ min: e.min, mg: F.nutrition(e).caf, name: F.nameOf(e.food), id: e.id })),
+    ...F.suppsOn(date).map((l) => ({ min: l.min, mg: l.n.caf || 0, name: shortOf(l) })),
   ].filter((x) => x.mg >= 1).sort((a, b) => a.min - b.min);
 }
 // Still in you at a time (minutes since midnight of `date`, can run past 1440), halving every 5 hours, which is
@@ -50,7 +52,7 @@ export function drinks() {
 // A food or product, in an amount, kept as a daily.
 export async function addDaily(food, amt) {
   const n = F.nutrition({ food, ...amt });
-  const rec = { id: S.uid(), name: food.name, brand: food.brand || '', dose: F.amountText({ food, ...amt }), n: Object.fromEntries(F.NUTS.map((k) => [k, Number((n[k] || 0).toFixed(2))])), days: [], at: null, order: Date.now() };
+  const rec = { id: S.uid(), name: food.name, short: F.nameOf(food) === food.name ? '' : F.nameOf(food), brand: food.brand || '', dose: F.amountText({ food, ...amt }), n: Object.fromEntries(F.NUTS.map((k) => [k, Number((n[k] || 0).toFixed(2))])), days: [], at: null, order: Date.now() };
   await S.put('supps', rec);
   return rec;
 }

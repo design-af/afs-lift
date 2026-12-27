@@ -143,6 +143,40 @@ await t('lookups: Open Food Facts, USDA brands and described meals', () => {
   near(F.nutrition(x).kcal, 143); assert.equal(x.u, 'egg');
   assert.equal(F.normCode('0012345'), F.normCode('12345'));
 });
+await t('USDA lists: older nutrient numbers, survey codes, energy under another method, measures', () => {
+  const nut = (o) => Object.entries(o).map(([number, amount]) => ({ number, amount }));
+  const s = D.fromAbridged({ fdcId: 5, foodCode: 27510220, dataType: 'Survey (FNDDS)', description: 'Cheeseburger, NFS', foodNutrients: nut({ 208: 262, 203: 14.2, 204: 13.1, 205: 21.5, 291: 1.1, 307: 480, 301: 95 }) });
+  assert.equal(s.name, 'Cheeseburger'); assert.equal(s.fc, '27510220'); assert.equal(s.ref, 'fdc:5'); near(s.n.kcal, 262); near(s.n.ca, 95); near(s.n.na, 480);
+  const f = D.fromAbridged({ fdcId: 6, description: 'Beans, dry', foodNutrients: nut({ 957: 340, 958: 335, 203: 22, 204: 1.5, '205.2': 60, '269.3': 2 }) });
+  near(f.n.kcal, 335); near(f.n.c, 60); near(f.n.su, 2);
+  assert.equal(D.fromAbridged({ fdcId: 7, description: 'Salt sample', foodNutrients: nut({ 303: 1 }) }), null);
+  assert.deepEqual(D.measures([{ portionDescription: 'Quantity not specified', gramWeight: 90, sequenceNumber: 9 }, { portionDescription: '1 cup, sliced', gramWeight: 150, sequenceNumber: 2 }, { amount: 2, measureUnit: { name: 'tablespoon' }, gramWeight: 32, sequenceNumber: 1 }, { amount: 1, measureUnit: { name: 'undetermined' }, modifier: '10205', gramWeight: 5 }]), [{ l: 'tbsp', g: 16, q: 2 }, { l: 'cup, sliced', g: 150 }]);
+});
+await t('search: typos and word order, brands told from foods', async () => {
+  await D.loadCommon();
+  const first = (q) => D.searchCommon(D.respelled(q) || q, 1)[0]?.name || '';
+  for (const [q, re] of [['chiken breast', /^Chicken breast/], ['brocoli', /^Broccoli/], ['bananna', /^Banana/], ['yougrt greek', /^Greek yogurt/], ['breast chicken', /^Chicken breast/], ['avacado', /^Avocado/], ['blueberies', /^Blueberries/]]) assert.match(first(q), re, q);
+  for (const q of ['chicken', 'chick', 'rice', 'egg']) assert.equal(D.respelled(q), null, q);
+  const brand = (name, b) => ({ name, brand: b });
+  assert.equal(D.typedBrand('chobani vanilla', [brand('Greek Yogurt', 'Chobani')]), true);
+  assert.equal(D.typedBrand('chicken', [brand('Tuna', 'Chicken of the Sea')]), false);
+  assert.equal(F.slips('chiken', 'chicken'), 1); assert.equal(F.slips('yougrt', 'yogurt'), 1);
+});
+await t('fits what\'s left: usual portion within calories, carbs and fat; protein first while it\'s short', () => {
+  const l = [food('rice', 130, 2.7, 28, 0.3), food('chicken', 165, 31, 0, 3.6), food('butter', 717, 1, 0, 81), food('nuts', 600, 20, 20, 55)].map((f, i) => ({ ...f, ref: 'fit:' + i }));
+  const names = (left) => F.fitting(l, left, 700).map((f) => f.name);
+  assert.deepEqual(names({ kcal: 400, p: 50, c: 60, f: 10 }), ['chicken', 'rice']);
+  assert.deepEqual(names({ kcal: 150, p: 0, c: 60, f: 10 }), ['rice']);
+  assert.deepEqual(names({ kcal: 0, p: 20, c: 60, f: 10 }), []);
+});
+await t('a corrected food stands in for the original', async () => {
+  const o = { ...food('Fix me bar', 400, 20, 40, 15), ref: 'fdc:77' };
+  await F.log([{ food: o, qty: 50, u: 'g' }], '2025-01-02', 600);
+  await S.put('foods', { ...o, id: 'my:fx', ref: 'my:fx', kind: 'custom', from: 'fdc:77', n: { ...o.n, p: 30 } });
+  assert.equal(F.fixed(o).ref, 'my:fx'); const m = F.searchMine('fix me'); assert.equal(m.history.length, 0); assert.equal(m.own[0].n.p, 30);
+  assert.ok(!F.latest(400).some((f) => f.ref === 'fdc:77'));
+  await S.del('foods', 'my:fx'); assert.ok(F.latest(400).some((f) => f.ref === 'fdc:77'));
+});
 const cut = { id: 'p1', name: 'Cut', start: '2026-09-07', phases: [{ rate: -0.5, weeks: 2 }, { rate: 0, weeks: 1 }], burn: 2600, kg: 80, protein: 2, fat: 0.3, shift: 0, checkins: [] };
 await t('program: weeks, phases, when a check-in is due, and the end', () => {
   const s = (d, p = cut) => N.status(p, d);

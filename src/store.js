@@ -33,13 +33,14 @@ export const DEFAULT_SETTINGS = {
   liveTimers: true, // workout + rest timers in the notification bar
   backupEvery: 'daily', // daily | weekly | off
   backupKeep: 14,
-  usdaKey: '', // FoodData Central key for brand search; empty = its shared demo key (30 lookups an hour)
+  usdaKey: '', // your FoodData Central key (1,000 lookups an hour); empty = its shared demo key, for brand search only
   foodTargets: [], // [{ from, kcal, p, c, f }]
   foodDays: {}, // what you said about a day's log: 'full' or 'part' (part days stay out of averages)
   foodTrain: {}, // days you marked as training (1) or not (0) for the food target
   foodAllHours: false,
   foodBuffer: true, // show the workout's calories as spare room
   foodPlan: {}, // the last program set-up's answers: { act, how, burn, cm, per, protein, lean, fat, shift }
+  foodNames: {}, // your short names for foods: { ref: { s, food } }
   cafLimit: 0, // mg a day; 0 = none
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',
@@ -152,6 +153,14 @@ export async function clear(colls) {
     index[c] = new Map();
   }
   version++;
+  await done(tx);
+}
+
+// one-off values that aren't part of a backup (they can be downloaded again)
+export const kvGet = (k) => req(db.transaction('kv', 'readonly').objectStore('kv').get(k));
+export async function kvPut(k, v) {
+  const tx = db.transaction('kv', 'readwrite');
+  tx.objectStore('kv').put(v, k);
   await done(tx);
 }
 

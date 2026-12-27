@@ -47,6 +47,16 @@ export function amountText(e) {
   return `${q} ${un.u}${w}`;
 }
 export const keyOf = (food) => food.ref || `q:${(food.name || '').toLowerCase()}`;
+// Your own short names (settings.foodNames: ref → { s, food }). Looked up when shown, so past days follow along
+// and the original name is never lost. The food is kept so a search for the short name finds it.
+export const nameOf = (food) => S.settings.foodNames?.[food.ref]?.s || food.name;
+export async function setName(food, short) {
+  const m = { ...(S.settings.foodNames || {}) }, s = (short || '').trim();
+  if (s && s !== food.name) m[food.ref] = { s, food: bare(food) }; else delete m[food.ref];
+  await S.saveSettings({ foodNames: m });
+}
+// a corrected copy keeps the short name
+export async function moveName(ref, food) { const was = S.settings.foodNames?.[ref]; if (was) await setName(food, was.s); }
 // what's worth keeping of a food on a log entry
 export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}) });
 
@@ -167,6 +177,9 @@ export function usualAmount(food, min = nowMin()) {
   if (hit && units.some((x) => x.u === hit.u)) return { qty: hit.qty, u: hit.u };
   return { qty: units[0].q, u: units[0].u };
 }
+// Your corrected version of a food from a database stands in for it from then on.
+export const fixed = (food) => { const f = food.ref && S.data.foods.find((x) => x.from === food.ref); return f ? asFood(f) : food; };
+const once = (list) => { const seen = new Set(); return list.map(fixed).filter((f) => { const k = keyOf(f); return !seen.has(k) && seen.add(k); }); };
 // Foods you've logged, newest first, one row each.
 export function latest(limit = 40) {
   const seen = new Map();
@@ -176,7 +189,7 @@ export function latest(limit = 40) {
     if (!seen.has(k)) seen.set(k, e.food);
     if (seen.size >= limit) break;
   }
-  return [...seen.values()];
+  return once([...seen.values()]);
 }
 // Your usual foods at this hour: how often and how recently you had each within a couple of hours of it.
 // One time isn't a habit, so a food needs two different days.
@@ -195,7 +208,7 @@ export function usuals(min = nowMin(), today = C.isoDate(new Date()), limit = 6)
     if ((e.i || 0) > r.i) { r.i = e.i; r.food = e.food; }
     by.set(k, r);
   }
-  return [...by.values()].filter((r) => r.days.size >= 2).sort((a, b) => b.w - a.w).slice(0, limit).map((r) => r.food);
+  return once([...by.values()].filter((r) => r.days.size >= 2).sort((a, b) => b.w - a.w).map((r) => r.food)).slice(0, limit);
 }
 
 // ---- your foods, recipes and favourites
@@ -242,6 +255,55 @@ export const words = (s) => String(s || '').toLowerCase().normalize('NFD').repla
 // what people call it → the words the USDA table uses
 const SAY = { oatmeal: 'oat', yoghurt: 'yogurt', fries: 'french', soda: 'carbonated', coke: 'cola', mince: 'ground', prawn: 'shrimp', aubergine: 'eggplant', courgette: 'zucchini', skim: 'nonfat', shake: 'shake' };
 const NOISE = new Set(['and', 'with', 'of', 'the', 'a', 'in', 'or', 'without']);
+// How many slips apart two words are (a letter missing, extra, wrong, or two swapped), giving up past `max`.
+export function slips(a, b, max = 2) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p2 = [], p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(p[j] + 1, row[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], p2[j - 2] + 1);
+    }
+    if (Math.min(...row) > max) return max + 1;
+    p2 = p; p = row;
+  }
+  return p[b.length];
+}
+// A query with its misspelled words put right from words foods are known by (vocab: word → how many foods have
+// it). null when there's nothing to put right.
+export function respell(q, vocab) {
+  let hit = false;
+  const all = [...vocab.keys()];
+  const out = words(q).map((w, i, l) => {
+    if (w.length < 4 || /\d/.test(w) || NOISE.has(w) || SAY[w] || vocab.has(w) || (i === l.length - 1 && all.some((v) => v.startsWith(w)))) return w;
+    const max = w.length > 7 ? 2 : 1;
+    let best = null, bs = Infinity;
+    for (const v of all) {
+      // the first letter is rarely the wrong one, and a common word is likelier than a rare one
+      const s = v.length < 3 ? 9 : slips(w, v, max), x = s + (v[0] === w[0] ? 0 : 0.6) - Math.min(0.4, Math.log10(vocab.get(v)) / 6);
+      if (s <= max && x < bs) { bs = x; best = v; }
+    }
+    if (best) hit = true;
+    return best || w;
+  });
+  return hit ? out.join(' ') : null;
+}
+// What's left of a day's target once `also` is counted; null without a target.
+export function leftOn(date, also = []) {
+  const t = targetOn(date);
+  if (!t?.kcal) return null;
+  const d = dayTotal(date), n = sum(also);
+  return Object.fromEntries(['kcal', 'p', 'c', 'f'].map((k) => [k, t[k] ? t[k] - d[k] - n[k] : null]));
+}
+// Foods whose usual portion fits in what's left (a couple of grams over is fine). While protein is still short,
+// the ones that give the most of it for their calories come first.
+export function fitting(foods, left, min) {
+  const l = foods.map((food) => ({ food, n: nutrition({ food, ...usualAmount(food, min) }) }))
+    .filter(({ n }) => n.kcal >= 5 && n.kcal <= left.kcal && ['c', 'f'].every((k) => left[k] == null || n[k] <= Math.max(0, left[k]) + 2));
+  if (left.p > 0) l.sort((a, b) => b.n.p / b.n.kcal - a.n.p / a.n.kcal);
+  return l.map((x) => x.food);
+}
 // Ranks rows of { t: words of the name, o: words of its other names, food } for a query: every word has to match
 // (the last one can be half typed). Plain foods come before products and long preparations.
 export function rank(rows, q, limit = 30) {
@@ -266,11 +328,12 @@ export function rank(rows, q, limit = 30) {
   }
   return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, r]) => r.food);
 }
-export const searchRow = (food, extra = '') => ({ t: words(`${food.name} ${food.brand || ''}`), o: words(extra), food });
+export const searchRow = (food, extra = '') => ({ t: words(`${nameOf(food) === food.name ? '' : nameOf(food) + ' '}${food.name} ${food.brand || ''}`), o: words(extra), food });
 export function searchMine(q) {
   const own = S.data.foods.filter((f) => f.kind !== 'saved').map((f) => searchRow(asFood(f)));
   const ids = new Set(own.map((r) => r.food.ref));
-  const hist = latest(400).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
+  const named = Object.values(S.settings.foodNames || {}).map((x) => x.food);
+  const hist = once([...latest(400), ...named]).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
   return { own: rank(own, q, 8), history: rank(hist, q, 8) };
 }
 // recommended fiber: 14 g for every 1,000 kcal (US dietary reference intakes); 28 g, the label's daily value, without a target

@@ -1810,7 +1810,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 
 /* the day at a glance: five equal macros, one slim line for the program */
 .food { gap: 8px; }
-.daybar { padding-top: 6px; padding-bottom: 6px; }
+.daybar { padding-top: calc(6px + var(--safe-t)); padding-bottom: 6px; }
 .fweek i { height: 22px; width: 22px; }
 .fweek button { padding: 4px 0 5px; }
 .fsum { display: block; width: 100%; text-align: left; padding: 10px 12px; font-weight: 500; }
@@ -1913,3 +1913,24 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wbtns svg { width: 20px; height: 20px; flex: none; } .wbtns small { font-size: 10px; font-weight: 700; }
 @media (max-width: 419px) { .whome { zoom: .88; } }
 @media (max-width: 379px) { .whome { zoom: .76; } }
+
+/* food search: with the keyboard up only the search box and the results stay */
+.fsearch > .icon { display: none; }
+.ffit { align-items: center; gap: 10px; margin: 10px 0 2px; }
+.fmore { display: block; margin: 4px auto; padding: 10px; }
+.fsay { margin: 10px 0 0; }
+.kb .sheet:has(.fsearch) > :is(header.top, #food-ban, .ftabs) { display: none; }
+.kb .fsearch { display: flex; align-items: center; gap: 8px; padding: calc(8px + var(--safe-t, 0px)) 16px 6px 8px; }
+.kb .fsearch > .icon { display: grid; flex: none; }
+.kb .fsearch input { flex: 1; min-width: 0; padding-block: 10px; }
+.kb .sheet:has(.fsearch) .ffoot { padding: 6px 12px; }
+.kb .sheet:has(.fsearch) .ffoot button { min-height: 42px; }
+.kb .flogger h2 { margin: 8px 0 4px; }
+.kb .ffoot .fplate span { display: none; }
+.kb #toast { bottom: 10px; }
+.kb .sheet:has(.fsearch) .scroll { padding-top: 0; }
+.kb .ffit { margin-top: 2px; }
+/* a long supplement name is cut short so the row, pencil included, stays compact; its short name replaces it */
+.fsupps button { max-width: 64%; }
+.fsupps button span { min-width: 0; }
+.fsupps em { display: block; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

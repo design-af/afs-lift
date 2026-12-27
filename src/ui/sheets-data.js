@@ -9,10 +9,11 @@ import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { currentBuild } from '../updater.js';
 import { A, top, ui } from './state.js';
-import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, today } from './core.js';
+import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, toast, today } from './core.js';
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
 import * as T3 from '../ttf3d.js';
+import * as U from '../usda.js';
 
 // ---- import / export
 // Step 1: pick a file. Step 2: review what's in it by category and exercise, choose, then import.
@@ -117,11 +118,21 @@ export function sheetExport(st) {
 }
 
 // ---- settings
+// where the USDA's downloaded foods stand
+function usdaLine() {
+  const i = U.info(), when = i && new Date(i.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (U.state.busy) return `Downloading… ${C.num(U.state.done, 0)} foods so far`;
+  if (U.state.err) return `<span class="fwarn">${esc(U.state.err)}</span>${i ? ` The ${when} download is still here.` : ''}`;
+  return i ? `${C.num(i.count, 0)} USDA foods on this phone, updated ${when}.` : 'Using the foods that came with the app.';
+}
+const usdaTick = () => { const el = $('#usda-state'); if (el) el.innerHTML = usdaLine(); };
+A.usdaget = async () => { try { const r = await U.refresh(usdaTick); if (r) toast(`${C.num(r.foods.length, 0)} USDA foods saved`); } catch { /* the line says why */ } usdaTick(); };
 export function sheetSettings(st) {
   const s = S.settings;
   st.after = async (layer) => {
     if (st.focus === 'warmups') { const d = $('#warmups', layer); if (d) { d.open = true; d.scrollIntoView(); } st.focus = null; }
     aboutAfter(st, layer);
+    U.load().then(usdaTick);
     const el = $('#hc-status', layer);
     if (!el) return;
     const a = await Promise.race([hcAvailable(), new Promise((r) => setTimeout(() => r({ available: false, reason: 'Health Connect didn\'t answer. Is it installed and up to date?' }), 6000))]);
@@ -173,9 +184,10 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
       <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
       <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
-      ${sec('', 'Macros', 'Brand search', `
-      <label class="lab">USDA key <span class="muted small">optional; stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
-      <p class="muted small">Brand search works without one, up to about 30 searches an hour. A free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button> lifts that to 1,000.</p>`)}
+      ${sec('', 'Macros', 'Food search', `
+      <label class="lab">USDA key <span class="muted small">stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
+      <p class="small" id="usda-state">${usdaLine()}</p><button class="wide" data-act="usdaget" ${s.usdaKey ? '' : 'disabled'}>Download USDA foods now</button>
+      <p class="muted small">With a free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button>, brands come up as you type, and the USDA's current basic foods and dishes are kept on this phone and checked for updates every month.</p>`)}
       ${sec('', 'Claude', 'API key for programs and described meals', `
       <label class="lab">API key <span class="muted small">for generating programs and describing meals; stays on this phone</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}
