@@ -29,7 +29,6 @@ class MacroWidget : AppWidgetProvider() {
         const val ACTION_SUPPS = "af.design.lift.WIDGET_SUPPS"
         private val OVER = Color.parseColor("#FFB340")
         private val TAKEN = Color.parseColor("#2FBF71")
-        private val IDLE = Color.parseColor("#26282E")
         private class Cell(val key: String, val name: String, val value: Int, val label: Int, val bar: Int)
         private val CELLS = arrayOf(
             Cell("p", "Protein", R.id.mac_p, R.id.mac_p_label, R.id.mac_p_bar),
@@ -82,7 +81,8 @@ class MacroWidget : AppWidgetProvider() {
             val due = day?.optJSONObject("s")?.optInt("due") ?: 0
             val ticked = now?.optInt("k") ?: 0
             val all = due > 0 && ticked >= due
-            views.setInt(R.id.mac_supp_bg, "setColorFilter", if (all) TAKEN else IDLE)
+            views.setImageViewResource(R.id.mac_supp_bg, if (all) R.drawable.widget_btn else R.drawable.widget_btn_idle)
+            views.setInt(R.id.mac_supp_bg, "setColorFilter", if (all) TAKEN else Color.TRANSPARENT)
             views.setImageViewResource(R.id.mac_supp, if (all) R.drawable.ic_w_check else R.drawable.ic_w_pill)
             views.setTextViewText(R.id.mac_supp_count, "$ticked/$due")
             views.setViewVisibility(R.id.mac_supp_count, if (ticked in 1 until due) View.VISIBLE else View.GONE)
