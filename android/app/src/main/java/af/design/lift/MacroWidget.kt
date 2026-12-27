@@ -147,33 +147,28 @@ class MacroWidget : AppWidgetProvider() {
             time(views, at, (if (fast) "Fast ends " else "Eat until ") + at)
             bar(views, R.id.mac_fast_bar, ((now - from) / 1000).toInt(), ((to - from) / 1000).toInt(), if (fast) soft(accent) else EATING)
         }
-        /** The time large, with AM or PM small under it. The colour says fast or eating; the words are for TalkBack. */
+        /** The colour says fast or eating; the words are for TalkBack. */
         private fun time(views: RemoteViews, at: String, said: String) {
-            val parts = at.split(' ', '\u00A0', '\u202F')
-            views.setTextViewText(R.id.mac_fast_time, parts[0])
-            views.setTextViewText(R.id.mac_fast_half, parts.getOrElse(1) { "" })
-            views.setViewVisibility(R.id.mac_fast_half, if (parts.size > 1) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.mac_fast_time, at)
             views.setContentDescription(R.id.mac_fast_cell, said)
         }
         // see-through, so white text reads on any accent colour
         private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
 
-        /** Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a check. Black on a light disc, since the widget is near black. */
+        /** Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a check. */
         private fun ring(ctx: Context, closed: JSONObject): Bitmap {
             val u = ctx.resources.displayMetrics.density
             val bmp = Bitmap.createBitmap((108 * u).roundToInt(), (108 * u).roundToInt(), Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp)
             cv.scale(u, u)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = Color.parseColor("#F1F3F5")
-            cv.drawCircle(54f, 54f, 54f, p)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
             p.strokeWidth = 8f
             p.color = Color.BLACK
             val from = closed.optLong("from")
-            val r = 45f
+            val r = 49f
             if (from <= 0) cv.drawCircle(54f, 54f, r, p)
             else {
                 val part = ((System.currentTimeMillis() - from).toFloat() / (closed.optLong("to") - from)).coerceIn(0f, 1f)
@@ -181,7 +176,7 @@ class MacroWidget : AppWidgetProvider() {
                 val room = 360 - 4 * pad
                 val box = RectF(54 - r, 54 - r, 54 + r, 54 + r)
                 cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
-                p.color = Color.parseColor("#C3C7CE")
+                p.color = Color.argb(72, 255, 255, 255)
                 cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
                 p.color = Color.BLACK
             }

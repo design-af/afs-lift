@@ -25,16 +25,15 @@ const bar = (v, t, over) => `<u class="${over ? 'over' : ''}"><i style="width:${
 export function fastCell(fast, now = Date.now()) {
   const s = fast.find((x) => now >= x.from && now < x.to), over = !s && fast.length > 0 && now >= fast.at(-1).to;
   const [time, label, part] = s ? [new Date(s.to).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }), s.k === 'fast' ? 'Fast ends' : 'Eat until', (now - s.from) / (s.to - s.from)] : over ? ['✓', 'Fast done', 1] : ['–', 'Fasting', 0];
-  const [clock, half] = time.split(/\s/);
-  return `<span class="wfast ${s?.k || ''}" role="img" aria-label="${label} ${s ? time : ''}"><i style="width:${part * 100}%"></i><b>${clock}</b>${half ? `<small>${half}</small>` : ''}</span>`;
+  return `<span class="wfast ${s?.k || ''}" role="img" aria-label="${label} ${s ? time : ''}"><i style="width:${part * 100}%"></i><b>${time}</b></span>`;
 }
 // Over a closed day: what's done of the fast and what's to go, as two arcs with round ends and a gap between them,
-// clockwise from the top, around a check; black on a light disc, since the widget itself is near black.
+// clockwise from the top, around a check.
 export function ring(closed, now = Date.now()) {
-  const r = 45, w = 8, pad = (w + 5) / 2 / r, room = 2 * Math.PI - 4 * pad, part = closed.from ? Math.min(1, Math.max(0, (now - closed.from) / (closed.to - closed.from))) : 1;
+  const r = 49, w = 8, pad = (w + 5) / 2 / r, room = 2 * Math.PI - 4 * pad, part = closed.from ? Math.min(1, Math.max(0, (now - closed.from) / (closed.to - closed.from))) : 1;
   const at = (a) => `${(54 + r * Math.sin(a)).toFixed(2)} ${(54 - r * Math.cos(a)).toFixed(2)}`;
   const arc = (from, len, c) => `<path class="${c}" d="M${at(from)}A${r} ${r} 0 ${len > Math.PI ? 1 : 0} 1 ${at(from + Math.max(len, .002))}"/>`;
-  return `<svg class="wring" viewBox="0 0 108 108" role="img" aria-label="Day closed"><circle class="disc" cx="54" cy="54" r="54"/>${closed.from ? arc(3 * pad + room * part, room * (1 - part), 'to') + arc(pad, room * part, 'done') : `<circle class="done" cx="54" cy="54" r="${r}"/>`}<path d="M36 56l12.5 12.5L73 41.5"/></svg>`;
+  return `<svg class="wring" viewBox="0 0 108 108" role="img" aria-label="Day closed">${closed.from ? arc(3 * pad + room * part, room * (1 - part), 'to') + arc(pad, room * part, 'done') : `<circle cx="54" cy="54" r="${r}"/>`}<path d="M36 56l12.5 12.5L73 41.5"/></svg>`;
 }
 export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed = closedNow()) {
   const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;

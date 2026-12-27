@@ -1910,12 +1910,12 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wgrid > span { display: block; min-width: 0; } .wgrid b { display: block; font: 700 17px/18px 'Roboto Condensed', var(--display); white-space: nowrap; } .wgrid small { display: block; font-size: 10px; line-height: 11px; color: rgba(255,255,255,.6); }
 .wgrid .met b { color: var(--accent); } .wgrid .over b, .wk.over b { color: #ffb340; }
 .wbtns { display: flex; gap: 6px; height: 36px; flex: none; }
-.wgrid > .wfast { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 34px; border-radius: 9px; background: rgba(255,255,255,.16); overflow: hidden; }
-.wfast i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--accent); opacity: .65; } .wfast.open i { background: #fff; opacity: .3; }
-.wgrid .wfast b { position: relative; line-height: 17px; } .wgrid .wfast small { position: relative; font-weight: 700; line-height: 10px; color: rgba(255,255,255,.85); }
+.wgrid > .wfast { position: relative; display: grid; place-items: center; height: 34px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; }
+.wfast i { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: var(--accent); opacity: .65; } .wfast.open i { background: #fff; opacity: .3; }
+.wgrid .wfast b { position: relative; font-size: 12px; line-height: 1; }
 .wmac { position: relative; } .wmac > * { transition: opacity .6s; } .wmac.closed > :not(.wover) { opacity: .14; }
 .whome .wover { position: absolute; inset: 0; padding: 0; background: none; display: grid; place-items: center; }
-.wring { width: 108px; height: 108px; fill: none; stroke: #000; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; } .wring .to { stroke: #c3c7ce; } .wring .disc { fill: #f1f3f5; stroke: none; }
+.wring { width: 108px; height: 108px; fill: none; stroke: #000; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; } .wring .to { stroke: rgba(255,255,255,.28); }
 .whome .wbtns button { flex: 1; min-width: 0; padding: 0; border-radius: 16px; background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center; }
 .whome .wbtns button.log { background: var(--accent); color: var(--accent-fg); } .whome .wbtns button.took { background: #2fbf71; }
 .wbtns svg { width: 20px; height: 20px; flex: none; } .wbtns small { font-size: 10px; font-weight: 700; }

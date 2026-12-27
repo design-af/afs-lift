@@ -136,21 +136,17 @@
                         android:layout_height="match_parent"
                         android:layout_marginTop="0dp"
                         android:progressDrawable="@drawable/widget_progress_tall" />
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/mac_fast_time"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
+                        android:fontFamily="sans-serif-condensed"
                         android:gravity="center"
-                        android:orientation="vertical">
-                        <TextView
-                            android:id="@+id/mac_fast_time"
-                            style="@style/WidgetMacroValue" />
-                        <TextView
-                            android:id="@+id/mac_fast_half"
-                            style="@style/WidgetMacroLabel"
-                            android:layout_marginTop="-2dp"
-                            android:textColor="#D9FFFFFF"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="12dp"
+                        android:textStyle="bold" />
                 </FrameLayout>
             </LinearLayout>
         </LinearLayout>
