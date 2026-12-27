@@ -1,6 +1,7 @@
 // AFS Lift: supplements and caffeine.
 // `supps`: { id, name, brand, dose, n (nutrients in one dose), days: [0–6] or [] for every day, at (minutes since
-//   midnight, or null for any time), off (stopped), order }
+//   midnight, or null for any time), off (stopped), order, some (taken now and then, like a pre-workout: never due,
+//   logged when you take it; without it a supplement is a daily) }
 // `supplog`: { id: 'date|supp', date, min, supp, name, dose, n }: what you ticked, with its own copy of the numbers,
 // so changing or stopping a supplement leaves past days alone. Caffeine has no log of its own: it's whatever
 // foods, drinks and supplements with caffeine you logged.
@@ -12,18 +13,33 @@ export const active = () => S.data.supps.filter((s) => !s.off).sort((a, b) => (a
 export const taken = (date, id) => S.get('supplog', `${date}|${id}`);
 // what to call it on screen: your short name for it, if you gave one
 export const shortOf = (s) => (S.get('supps', s.supp || s.id) || s).short || s.name;
-// the day's checklist: what's due, plus anything ticked that day that has since been stopped or changed
+// the ones you take now and then that aren't logged on this day yet
+export const sometimes = (date) => active().filter((s) => s.some && !taken(date, s.id));
+// the day's checklist: the dailies due, plus anything ticked that day that has since been stopped or changed
 export function dueOn(date) {
   const wd = C.parseIso(date).getDay();
-  const due = active().filter((s) => !s.days?.length || s.days.includes(wd) || taken(date, s.id));
+  const due = active().filter((s) => (!s.some && (!s.days?.length || s.days.includes(wd))) || taken(date, s.id));
   const gone = F.suppsOn(date).filter((l) => !due.some((s) => s.id === l.supp)).map((l) => ({ ...l, id: l.supp }));
   return [...due, ...gone];
+}
+// what one tap ticks off (the widget's button): the dailies alone
+export const dailiesOn = (date) => dueOn(date).filter((s) => !s.some);
+export const isDaily = (l) => !(S.get('supps', l.supp) || l).some;
+export async function setSome(id, some) {
+  const { some: _, ...s } = S.get('supps', id);
+  return S.put('supps', some ? { ...s, some: true } : s);
+}
+// everything saved before the two were told apart was a daily; a pre-workout with no days of its own isn't one
+export async function sortSaved() {
+  if (S.settings.suppsSorted) return;
+  for (const s of S.data.supps.filter((y) => !y.some && !y.days?.length && /pre[- ]?work ?out/i.test(`${y.name} ${y.short || ''}`))) await setSome(s.id, true);
+  await S.saveSettings({ suppsSorted: true });
 }
 export async function toggle(date, id, min = F.nowMin(), extra = {}) {
   const l = taken(date, id);
   if (l) return S.del('supplog', l.id);
   const s = S.get('supps', id);
-  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...(s.per100 ? { per100: s.per100 } : {}), ...extra });
+  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...(s.per100 ? { per100: s.per100 } : {}), ...(s.some ? { some: true } : {}), ...extra });
 }
 
 // ---- doses saved wrong by builds up to 15, put right once when the app opens
@@ -77,10 +93,10 @@ export function drinks() {
   return [...mine, ...DRINKS.map(([l, u, mg]) => drink(l, mg, u)).filter((f) => !have.has(f.ref))].slice(0, 8);
 }
 
-// A food or product, in an amount, kept as a daily.
-export async function addDaily(food, amt) {
+// A food or product, in an amount, kept as a daily (or as one you take sometimes).
+export async function addDaily(food, amt, some = false) {
   const n = F.nutrition({ food, ...amt });
-  const rec = { id: S.uid(), name: food.name, short: F.nameOf(food) === food.name ? '' : F.nameOf(food), brand: food.brand || '', dose: F.amountText({ food, ...amt }), n: Object.fromEntries(F.NUTS.map((k) => [k, Number((n[k] || 0).toFixed(2))])), days: [], at: null, order: Date.now() };
+  const rec = { id: S.uid(), name: food.name, short: F.nameOf(food) === food.name ? '' : F.nameOf(food), brand: food.brand || '', dose: F.amountText({ food, ...amt }), n: Object.fromEntries(F.NUTS.map((k) => [k, Number((n[k] || 0).toFixed(2))])), days: [], at: null, order: Date.now(), ...(some ? { some: true } : {}) };
   await S.put('supps', rec);
   return rec;
 }

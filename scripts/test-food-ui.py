@@ -171,6 +171,16 @@ async def steps(b, w, h, full, errs):
     if full: await pg.click('.fsupps .edit'); await T(); await shot('12b-supplements'); await back()
     await pg.click('[data-act=supptick]:has-text("Multi")'); await T()
     check('a ticked supplement counts', await pg.locator('.fsupps .on').count() == 1)
+    # one taken now and then: off the list, logged with + when it's taken
+    n0 = await pg.locator('[data-act=supptick]').count(); caf = lambda: txt('[data-act=caffeine]'); c0 = await caf()
+    await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppnew]'); await T(); await pg.click('[data-act=suppadds][data-v="1"]'); await pg.fill('#food-q', 'preworkout'); await T(300); await shot('12c-supp-sometimes'); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
+    check('it says which kind it became', 'added to Sometimes' in await txt('#toast'), await txt('#toast')); await back(); t = await txt('#layer .sheet'); check('the page keeps the two apart', t.lower().index('daily') < t.lower().index('sometimes') and 'Logged only when you take one' in t, t); await shot('12d-supp-kinds'); await back()
+    check('it waits behind a +, uncounted', await pg.locator('.fsupps .more:has-text("Pre-workout")').count() == 1 and await caf() == c0, await caf()); await shot('12e-supp-day')
+    await pg.click('.fsupps .more'); await T(); check('taking it logs it and its caffeine', await pg.locator('.fsupps .on:has-text("Pre-workout")').count() == 1 and await caf() != c0 and 'Logged Pre-workout' in await txt('#toast'), await caf()); await shot('12f-supp-taken')
+    await pg.click('#toast .tact'); await T(300); check('and Undo takes it back', await caf() == c0 and await pg.locator('.fsupps .more').count() == 1)
+    await pg.click('.fsupps .edit'); await T(); row = pg.locator('.ffood:has-text("Creatine")'); await row.locator('[data-act=suppkind][data-v="1"]').click(); await T(); await back(); check('with two, + asks which', 'Sometimes' in await txt('.fsupps .more')); await pg.click('.fsupps .more'); await T(); await shot('12g-supp-which'); await pg.click('.modal button:has-text("Creatine"), #modal button:has-text("Creatine")'); await T(); check('and logs that one', await pg.locator('.fsupps .on:has-text("Creatine")').count() == 1); await pg.click('.fsupps .on:has-text("Creatine")'); await T()
+    await pg.click('.fsupps .edit'); await T(); await row.locator('[data-act=suppkind][data-v=""]').click(); await T(); await pg.locator('[data-act=suppopen]:has-text("Pre-workout")').click(); await T(); check('a sometimes one has no days or time', await pg.locator('#sp-at').count() == 0); await shot('12h-supp-form'); await pg.click('[data-act=suppdel]'); await T(); await pg.locator('.modal button:has-text("Delete"), #modal button:has-text("Delete")').first.click(); await T(300); await back()
+    check('switching back makes it a daily again', await pg.locator('[data-act=supptick]').count() == n0, await pg.locator('[data-act=supptick]').count())
 
     # caffeine
     await pg.click('[data-act=caffeine]'); await T(); await pg.locator('.fdrinks button').first.click(); await T()

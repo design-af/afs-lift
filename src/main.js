@@ -21,7 +21,7 @@ import * as Timer from './timer.js';
 import * as C from './calc.js';
 import { App } from '@capacitor/app';
 import * as S from './store.js';
-import { mendSaved } from './supps.js';
+import { mendSaved, sortSaved } from './supps.js';
 import { seedIfEmpty } from './seed.js';
 import { isNative, onNotificationLog } from './native.js';
 import { quickAction, quickLog } from './ui/actions-workout.js';
@@ -173,6 +173,7 @@ App.addListener('appStateChange', ({ isActive }) => {
     if (await S.resetIfAsked(import.meta.env.VITE_RESET_EPOCH)) setTimeout(() => toast('Fresh start: all data cleared'), 600);
     await seedIfEmpty();
     await mendSaved();
+    await sortSaved();
   } catch (e) {
     document.body.innerHTML = `<p style="padding:24px;color:#fff">Storage failed to open: ${esc(e.message)}</p>`;
     return;

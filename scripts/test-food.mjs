@@ -291,6 +291,19 @@ await t('supplements: found by name, kept as a daily, in the order of the day', 
   await S.put('supps', { ...r, at: 480 }); await X.addDaily(X.searchCommon('creatine')[0], { qty: 5, u: 'g' });
   assert.equal(X.dueOn('2026-11-02')[0].id, r.id);
 });
+await t('supplements taken sometimes stay off the day until logged', async () => {
+  const d = '2026-11-03', was = X.dueOn(d).length, next = X.dueOn('2026-11-04').length, pre = await X.addDaily(X.searchCommon('preworkout')[0], { qty: 1, u: 'scoop' }, true);
+  assert.equal(X.dueOn(d).length, was); assert.deepEqual(X.sometimes(d).map((s) => s.id), [pre.id]); assert.equal(F.dayTotal(d).caf, 0);
+  await X.toggle(d, pre.id, 1000); assert.equal(X.dueOn(d).length, was + 1); assert.equal(X.dailiesOn(d).length, was); assert.equal(X.sometimes(d).length, 0); assert.equal(F.dayTotal(d).caf, 200);
+  assert.equal(X.dueOn('2026-11-04').length, next); // and only that day
+  await X.setSome(pre.id, false); assert.equal(X.dueOn('2026-11-04').length, next + 1); // a daily now
+  // ones saved before: only a pre-workout without days of its own is moved
+  const { some, ...old } = pre; await S.put('supps', { ...old, id: 'pw2', days: [1] }); await S.saveSettings({ suppsSorted: false }); await X.sortSaved();
+  assert.equal(S.get('supps', pre.id).some, true); assert.ok(!S.get('supps', 'pw2').some); assert.ok(X.active().filter((s) => s.some).length === 1);
+  await X.setSome(pre.id, false); await X.sortSaved(); assert.ok(!S.get('supps', pre.id).some); // once
+  await X.setSome(pre.id, true); await S.del('supps', pre.id); assert.equal(X.dailiesOn(d).length, was); assert.equal(X.isDaily(F.suppsOn(d)[0]), false); // deleted, still not a daily
+  await X.toggle(d, pre.id); await S.del('supps', 'pw2');
+});
 await t('supplement labels: units, serving count and nested rows', () => {
   const x = D.fromDsld({ id: 7, fullName: 'DAILY CAPS', brandName: 'ACME', upcSku: '0 12345 67890 5', ingredientRows: [
     { name: 'Vitamin D3', quantity: [{ quantity: 2000, unit: 'IU', servingSizeQuantity: 2, servingSizeUnit: 'Capsule(s)' }] }, { name: 'Magnesium', quantity: [{ quantity: 200, unit: 'mg' }] }, { name: 'Vitamin B-12', quantity: [{ quantity: 6, unit: 'mcg' }] },

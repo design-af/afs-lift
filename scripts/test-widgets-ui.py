@@ -22,6 +22,7 @@ SEED = """async () => {
   const n = { kcal: 100, p: 10, c: 8, f: 3, fi: 1 };
   tx.objectStore('foodlog').put({ id: 'a', date: iso(0), min: 1, i: 1, food: { ref: 'my:x', name: 'Chicken and rice', brand: '', base: 100, n, sv: [] }, qty: 800, u: 'g' });
   [['Creatine', {}], ['Whey protein', { kcal: 120, p: 24, c: 3, f: 1.5 }], ['Vitamin D3', { vd: 50 }]].forEach(([name, n], i) => tx.objectStore('supps').put({ id: 's' + i, name, brand: '', dose: '1', n, days: [], at: null, order: i }));
+  tx.objectStore('supps').put({ id: 'pre', name: 'Pre-workout', brand: '', dose: '1', n: { caf: 200, kcal: 15 }, days: [], at: null, order: 9, some: true }); // not a daily: the button leaves it alone
     await new Promise((r) => { tx.oncomplete = r; });
   return [iso(0), iso(1)];
 }"""

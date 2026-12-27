@@ -1934,6 +1934,12 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .kb #toast { bottom: 10px; }
 .kb .sheet:has(.fsearch) .scroll { padding-top: 0; }
 .kb .ffit { margin-top: 2px; }
+/* daily or sometimes */
+.suppseg { flex: none; }
+.flogger .suppseg { align-self: center; margin-right: 10px; }
+.flogger .suppseg button { padding: 9px 8px; font-size: 12.5px; }
+.form .suppseg button { flex: 1; min-height: 44px; font-size: 15px; }
+.fsupps .more .ic { width: 16px; height: 16px; color: var(--accent); }
 /* a long supplement name is cut short so the row, pencil included, stays compact; its short name replaces it */
 .fsupps button { max-width: 64%; }
 .fsupps button span { min-width: 0; }

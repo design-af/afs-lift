@@ -225,7 +225,7 @@ A.ftsave = async () => { const st = top(); if (!Object.values(st.t).some((x) => 
 const TABS = [['search', 'Search'], ['scan', 'Camera'], ['quick', 'Quick add'], ['library', 'Library'], ['describe', 'Describe']];
 const add = (st, food, amt) => {
   if (st.staple) return L.setStaple(food, { qty: amt.qty, u: amt.u });
-  if (st.supp) return X.addDaily(food, { qty: amt.qty, u: amt.u });
+  if (st.supp) return X.addDaily(food, { qty: amt.qty, u: amt.u }, st.some);
   const it = { food: F.bare(food), qty: amt.qty, u: amt.u };
   if (st.into) st.into.draft.items.push(it); else { plate.push(it); savePlate(); }
 };
@@ -243,7 +243,7 @@ A.foodadd = (d) => {
 const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.plan ? F.planOn(st.date) : [])]);
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
-  if (st.supp) return '<div class="fban"><span>+ adds one serving as a daily. Tap a name to change the amount.</span></div>';
+  if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'On your list every day to tick off.'}</span></div>`;
   if (st.into) { const n = F.sum(st.into.draft.items); return `<div class="fban"><span>Adding to <b>${esc(st.into.draft.name || 'your recipe')}</b></span><span>${r0(n.kcal)} kcal · ${r0(n.p)} P</span></div>`; }
   const t = F.targetOn(st.date), day = F.dayTotal(st.date), n = F.sum([...plate, ...(st.plan ? F.planOn(st.date) : [])]);
   const left = t?.kcal ? `${r0(t.kcal - day.kcal - n.kcal)} kcal` : null, pl = t?.p ? `${r0(Math.max(0, t.p - day.p - n.p))} P` : null;
@@ -283,7 +283,7 @@ function results(st) {
   const chip = room ? `<div class="chips ffit"><button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left</button><span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '';
   const swapped = new Set(S.data.foods.map((f) => f.from).filter(Boolean));
   const keep = (l) => (left ? F.fitting(l, left, st.min) : l);
-  if (!q && st.supp) return '<p class="muted center fhint">Search by name or brand, or scan the barcode. Whatever you add shows up every day to tick off.</p><button class="wide" data-act="suppown">Enter one myself</button>';
+  if (!q && st.supp) return '<p class="muted center fhint">Search by name or brand, or scan the barcode. Tap + to add one serving, or a name to change the amount.</p><button class="wide" data-act="suppown">Enter one myself</button>';
   if (!q) {
     const us = F.usuals(st.min), have = new Set(us.map(F.keyOf));
     const fav = S.data.foods.filter((f) => f.fav && !have.has(f.id)).map(F.asFood);
@@ -413,7 +413,7 @@ async function moreMeasures(it) {
 }
 // + logs (or plans) your usual amount at the time shown and leaves the search open for the next one
 A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i], a = F.usualAmount(food, st.min); 
-  if (st.into || st.staple || st.supp) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} is now a daily` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
+  if (st.into || st.staple || st.supp) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
   const it = [{ food: F.bare(food), qty: a.qty, u: a.u }], s = st.plan && st.repeat ? await F.repeat(it, st.date, st.min, st.repeat) : null;
   const rows = s ? [] : await F.log(it, st.date, st.min, st.plan);
   refill(st);
@@ -591,7 +591,7 @@ A.fishort = async () => {
   render(); toast(v === 'clear' || !name.trim() ? 'Back to its full name' : 'Renamed');
 };
 A.fistaple = async () => { const st = top(), a = amount(st); if (!a) return; const had = S.get('foods', st.food.ref)?.stock; await L.setStaple(st.food, had ? null : a); renderLayer(); toast(had ? 'Removed from staples' : `Staple saved: ${F.amountText({ food: st.food, ...a })} a portion`); };
-A.fiadd = async () => { const st = top(), a = amount(st); if (!a) return; await add(st.from, st.food, a); pop(); toast(st.from.supp ? `${st.food.name} is now a daily` : 'Added'); };
+A.fiadd = async () => { const st = top(), a = amount(st); if (!a) return; await add(st.from, st.food, a); pop(); toast(st.from.supp ? `${st.food.name} added to ${st.from.some ? 'Sometimes' : 'Daily'}` : 'Added'); };
 A.filog = async () => { const st = top(), a = amount(st); if (!a) return; add(st.from, st.food, a); await logPlate(st.from); };
 A.fisave = async () => {
   const st = top(), a = amount(st);
