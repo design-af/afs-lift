@@ -148,7 +148,7 @@ export function scheduleWidgetUpdate() {
 
 // ---- start page
 export const START_PAGES = [
-  ['home', 'Home'], ['log', 'Workout (today)'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Food'], ['prog', 'Progress'],
+  ['home', 'Home'], ['log', 'Workout (today)'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Macros'], ['prog', 'Progress'],
   ['club', 'Lifting clubs'], ['maxes', 'My maxes'], ['report', 'Weekly report'], ['strength', 'Strength score'],
 ];
 const TABS = new Set(['home', 'log', 'cal', 'programs', 'food', 'more']);

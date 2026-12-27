@@ -44,7 +44,7 @@ async def steps(b, w, h, full, errs):
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/{n}_{w}x{h}.png')
         # nothing may stick out sideways
         wide = await pg.evaluate("() => [...document.querySelectorAll('.food *, .fsum *, #layer .sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.ftabs'); }).map((e) => e.className || e.tagName).slice(0, 4)")
-        cut = await pg.evaluate("() => [...document.querySelectorAll('.fbig > b, .fminor, .ftiles b, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
+        cut = await pg.evaluate("() => [...document.querySelectorAll('.fbig > b, .fm > b, .fm > span, .fm > small, .fsumh, .npstrip.slim > button, .fban, .fplate span, .fitem b, .fbuf')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className||e.tagName}:${e.textContent.slice(0, 40)}`)")
         check(f'{w}x{h} {n}: fits across', not wide and not cut, f'{wide} {cut}')
     async def back(n=1):
         for _ in range(n): await pg.locator('#layer.open [data-act=back]').first.click(); await T(150)
@@ -103,7 +103,8 @@ async def steps(b, w, h, full, errs):
     check('the Food tab follows the program', 'week 2 of 8' in (await txt('.npstrip')).lower())
     await pg.click('[data-tab=programs]'); await T(); check('it is on the Programs page too', 'week 2 of 8' in (await txt('#main')).lower()); await shot('04e-programs'); await pg.click('[data-tab=food]'); await T()
     head = await txt('.fsum')
-    check('buffer uses the lower number', '+90 kcal' in head and 'watch 90' in head, head)
+    check('all five show what is left', await pg.locator('.fm').count() == 5 and 'Fiber' in head and 'Left today' in head, head); top = await pg.evaluate("() => document.querySelector('.fhour').getBoundingClientRect().top"); check('the food log starts in the top half', top < h * 0.6, top)
+    check('buffer uses the lower number', '+90 kcal' in head and 'watch' in head, head)
 
     # search, plate, log
     await pg.click('.ffoot [data-act=foodadd]'); await T(700)
@@ -155,10 +156,10 @@ async def steps(b, w, h, full, errs):
     await pg.locator('[data-act=fillpick]').first.click(); await T(300)
     check('a suggestion lands on the plate', await pg.locator('[data-act=foodplateitem]').count() >= 1)
     await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
-    await pg.locator('.scroll.food').evaluate('(e) => e.scrollTo(0, 0)'); await T(); plan = await pg.locator('.frow.plan').count(); eaten = await pg.locator('.fbig >> nth=0').inner_text()
-    check('filled food is planned, not eaten', plan >= 1 and 'plan' in eaten and 'with the plan' in (await txt('.fsum')).lower(), eaten); await shot('18-day')
+    await pg.locator('.scroll.food').evaluate('(e) => e.scrollTo(0, 0)'); await T(); plan = await pg.locator('.frow.plan').count(); eaten = await pg.locator('.fms').inner_text()
+    check('filled food is planned, not eaten', plan >= 1 and await pg.locator('.fms .fbar .plan').count() >= 3 and 'with the plan' in (await txt('.fsum')).lower(), eaten); await shot('18-day')
     await pg.locator('.frow.plan').first.scroll_into_view_if_needed(); await shot('18b-planned')
-    await pg.locator('[data-act=foodhad]').first.click(); await T(); check('ticking one logs it', await pg.locator('.frow.plan').count() == plan - 1 and await pg.locator('.fbig >> nth=0').inner_text() != eaten)
+    await pg.locator('[data-act=foodhad]').first.click(); await T(); check('ticking one logs it', await pg.locator('.frow.plan').count() == plan - 1 and await pg.locator('.fms').inner_text() != eaten)
     while await pg.locator('[data-act=foodhad]').count(): await pg.locator('[data-act=foodhad]').first.click(); await T(100)
     # plan ahead, repeating
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('a day ahead is only for planning', await pg.locator('.ffoot [data-act=foodadd].primary').inner_text() in ('PLAN FOOD', 'Plan food')); await shot('18c-tomorrow')

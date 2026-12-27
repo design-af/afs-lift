@@ -133,7 +133,7 @@ export const I = {
   cal: '<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>',
   programs: '<path d="M5 6h3M5 12h3M5 18h3M11 6h8M11 12h8M11 18h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  food: '<path d="M12 8c-1.5-2-6.5-2.2-7.5 2C3.5 14.5 7 21 9.5 21c1 0 1.5-.6 2.5-.6s1.5.6 2.5.6c2.5 0 6-6.5 5-11-1-4.2-6-4-7.5-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 8c0-2.5 1-4.5 3.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  food: '<path d="M12 2.8c.4 3.6 5.9 5.9 5.9 11.4a5.9 5.9 0 0 1-11.8 0c0-2 .9-3.5 2.1-4.7.2 1.5.9 2.4 1.8 2.8-.5-3.6.3-7 2-9.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 20.1c-1.5 0-2.5-1.1-2.5-2.5 0-1.5 1.3-2.2 2.5-3.8 1.2 1.6 2.5 2.3 2.5 3.8 0 1.4-1 2.5-2.5 2.5z" fill="currentColor"/>',
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8.5v7M12 8.5v7M16 8.5v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   prog: '<path d="M4 19h16" stroke="currentColor" stroke-width="2"/><path d="M5 15l4-5 4 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>',
   more: '<circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/>',
@@ -166,7 +166,7 @@ export const I = {
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 // ---------------------------------------------------------------- nav + tabs
-export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Food'], ['more', 'More']];
+export const TABS = [['home', 'Home'], ['log', 'Workout'], ['cal', 'Calendar'], ['programs', 'Programs'], ['food', 'Macros'], ['more', 'More']];
 
 export function renderNav() {
   $('#nav').innerHTML = TABS.map(([k, label]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(k)}<span>${label}</span></button>`).join('');

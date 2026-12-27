@@ -1,7 +1,7 @@
 // AFS Lift: food logging. Foods, amounts, the day's log and what to suggest.
 //
 // A food: { ref, name, brand, base, n, sv, vol, code }
-//   n     nutrients (kcal, p, c, f, fi fibre, su sugar, sf saturated fat, na sodium mg, al alcohol, and MICROS)
+//   n     nutrients (kcal, p, c, f, fi fiber, su sugar, sf saturated fat, na sodium mg, al alcohol, and MICROS)
 //   base  what n is for: 100 (grams, or ml when vol) or 1 (one serving, for foods with no known weight)
 //   sv    its own measures: [{ l: 'large', g: 50, q: 1 }], g in base units, q the usual count
 //   ref   where it came from: sr:01123 (USDA), my:… (your food or recipe), off:… / fdc:… (looked up), '' (quick add)
@@ -273,3 +273,5 @@ export function searchMine(q) {
   const hist = latest(400).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
   return { own: rank(own, q, 8), history: rank(hist, q, 8) };
 }
+// recommended fiber: 14 g for every 1,000 kcal (US dietary reference intakes); 28 g, the label's daily value, without a target
+export const fiberGoal = (kcal) => (kcal > 0 ? Math.round((kcal * 14) / 1000) : 28);

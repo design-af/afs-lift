@@ -41,23 +41,23 @@ export const plateAdd = (food, amt) => { plate.push({ food: F.bare(food), qty: a
 
 // ---------------------------------------------------------------- the day
 const bar = (v, t, plan = 0) => { const a = t > 0 ? Math.min(100, (v / t) * 100) : 0; return `<div class="fbar"><i style="width:${a}%"></i>${plan > 0 && t > 0 ? `<i class="plan" style="width:${Math.min(100 - a, (plan / t) * 100)}%"></i>` : ''}</div>`; };
-function headline(label, unit, v, t, isToday, spare = 0, plan = 0) {
-  const sub = plan > 0 ? `${r0(v)} eaten + ${r0(plan)} plan` : `${r0(v)} of ${r0(t)}`;
-  if (!t) return `<div class="fbig"><span class="flab">${label}</span><b>${r0(v)}<small>${unit}</small></b><span class="fsub">${plan > 0 ? `+ ${r0(plan)} planned` : isToday ? 'so far' : 'eaten'}</span></div>`;
-  const left = t - v;
-  if (spare > 0 && left < 0 && -left <= spare) return `<div class="fbig"><span class="flab">${label}</span><b>${r0(spare + left)}<small>buffer left</small></b>${bar(v, t + spare)}<span class="fsub">${r0(v)} of ${r0(t)} + ${r0(spare)}</span></div>`;
-  return `<div class="fbig"><span class="flab">${label}</span><b>${r0(Math.abs(left))}<small>${unit} ${left >= 0 ? (isToday ? 'left' : 'under') : 'over'}</small></b>${bar(v, t, plan)}<span class="fsub">${sub}</span></div>`;
+// one of the five: what's still to go, a bar (eaten, then planned), and the numbers behind it
+function need(k, label, v, t, { spare = 0, plan = 0, floor = false, ahead = false } = {}) {
+  if (!t) return `<div class="fm"><span>${label}</span><b>${r0(ahead ? plan : v)}</b><small>${ahead ? 'planned' : k === 'kcal' ? 'eaten' : 'g eaten'}</small></div>`;
+  let left = Math.round(t) - Math.round(v) - (ahead ? Math.round(plan) : 0), sub = `${r0(ahead ? plan : v)}/${r0(t)}`, top = t;
+  if (spare > 0 && left < 0 && -left <= spare) { left += spare; top = t + spare; sub = 'of buffer'; }
+  const over = left < 0 && !floor;
+  return `<div class="fm ${over ? 'over' : left <= 0 ? 'met' : ''}"><span>${label}</span><b>${over ? `+${r0(-left)}` : left <= 0 ? icon('check') : r0(left)}</b>${bar(v, top, plan)}<small>${sub}</small></div>`;
 }
 const ends = (d, u) => `${r0(Math.abs(d))} ${u} ${d >= 0 ? 'left' : 'over'}`;
 function summary(date) {
   const n = F.dayTotal(date), t = F.targetOn(date), now = date >= today(), b = L.buffer(date), pl = F.sum(F.planOn(date));
-  const small = (l, v, g) => `<span>${l} <b>${r0(v)}</b>${g ? ` / ${r0(g)}` : ''} g</span>`;
-  return `<section class="card fsum">
-    <div class="ftwo">${headline('Calories', '', n.kcal, t?.kcal, now, b?.kcal, pl.kcal)}${headline('Protein', 'g', n.p, t?.p, now, 0, pl.p)}</div>
-    ${pl.kcal && t ? `<p class="fplanend">With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b></p>` : ''}
-    <div class="fminor">${small('Carbs', n.c, t?.c)}${small('Fat', n.f, t?.f)}${small('Fibre', n.fi)}<button data-act="nutrients" aria-label="All nutrients">All</button></div>
-    ${b ? `<p class="fbuf"><b>+${r0(b.kcal)} kcal</b> exercise buffer <span>${b.app != null && b.watch != null ? `app ${r0(b.app)}, watch ${r0(b.watch)}` : b.from === 'watch' ? 'from your watch' : S.settings.hcCalories ? 'from the app, no watch data yet' : 'from the app'}</span></p>` : ''}
-  </section>`;
+  const ahead = date > today(), one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : t?.[k], { plan: pl[k], ahead, ...o });
+  return `<button class="card fsum" data-act="nutrients" aria-label="All nutrients">
+    <span class="fsumh"><b>${!t ? (now ? 'So far' : 'Eaten') : ahead ? 'Left to plan' : now ? 'Left today' : 'Under target'}</b>${b ? `<span class="fbuf"><b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}</span>` : '<span>All nutrients</span>'}</span>
+    <span class="fms">${one('kcal', 'Calories', { spare: b?.kcal })}${one('p', 'Protein', { floor: true })}${one('c', 'Carbs')}${one('f', 'Fat')}${one('fi', 'Fiber', { floor: true })}</span>
+    ${pl.kcal && t && !ahead ? `<span class="fplanend">With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b></span>` : ''}
+  </button>`;
 }
 // the seven days up to the one on screen's week; days with nothing logged say so instead of showing 0
 function week(date) {
@@ -70,7 +70,7 @@ function week(date) {
   return `<div class="fweek">${days.map((d, i) => {
     const t = F.targetOn(d)?.kcal;
     return `<button class="${d === date ? 'on' : ''} ${d === today() ? 'today' : ''} ${half(d) && d !== today() ? 'part' : ''}" data-act="foodgo" data-date="${d}" aria-label="${esc(dateLabel(d, true))}: ${plan[i] ? `${r0(plan[i])} planned, ` : ''}${tot[i] == null ? 'nothing logged' : `${r0(tot[i])} calories${half(d) ? ', partly logged' : ''}`}">
-      <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${plan[i] ? `<b class="plan" style="height:${Math.max(6, (plan[i] / max) * 100)}%;bottom:${((tot[i] || 0) / max) * 100}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i><small class="${tot[i] == null && plan[i] ? 'plan' : ''}">${tot[i] != null ? r0(tot[i]) : plan[i] ? r0(plan[i]) : '–'}</small></button>`;
+      <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${plan[i] ? `<b class="plan" style="height:${Math.max(6, (plan[i] / max) * 100)}%;bottom:${((tot[i] || 0) / max) * 100}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i></button>`;
   }).join('')}</div>`;
 }
 const rowMain = (e, n) => `<button class="fmain" data-act="foodedit1" data-id="${e.id}"><span><b>${esc(e.food.name)}</b><small>${e.plan ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span><span class="fnum">${n.kcal < 1 && n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small>`}</span></button>`;
@@ -115,8 +115,7 @@ export function viewFood() {
     </header>
     <div class="scroll food">
       ${progStrip(date)}${week(date)}${summary(date)}
-      ${suppChips(date)}
-      <div class="ftiles"><button data-act="caffeine"><span>Caffeine</span><b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}<small> mg${S.settings.cafLimit ? ` of ${S.settings.cafLimit}` : ''}</small></b></button><button data-act="foodfill"><span>From my staples</span><b>Fill my day</b></button></div>
+      <div class="fquick"><button data-act="caffeine">Caffeine <b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}${S.settings.cafLimit ? `/${S.settings.cafLimit}` : ''} mg</b></button><button data-act="foodfill">Fill my day</button>${suppChips(date)}</div>
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'Nothing logged on this day.' : ahead ? 'Nothing planned yet.' : 'Nothing logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
       ${timeline(date)}${dayClose(date)}
@@ -415,7 +414,7 @@ A.foodplateitem = (d) => { const e = plate[d.i]; push({ type: 'fooditem', mode: 
 A.foodplaterecipe = () => push({ type: 'recipe', draft: { name: '', serves: 1, items: structuredClone(plate) } });
 
 // ---------------------------------------------------------------- one food
-const nutTable = (n) => `<dl class="fnut">${[['Calories', n.kcal, 'kcal', 0], ['Protein', n.p, 'g', 1], ['Carbs', n.c, 'g', 1], ['Fibre', n.fi, 'g', 1], ['Sugar', n.su, 'g', 1], ['Fat', n.f, 'g', 1], ['Saturated fat', n.sf, 'g', 1], ['Sodium', n.na, 'mg', 0], ...(n.al ? [['Alcohol', n.al, 'g', 1]] : []), ...(n.caf >= 1 ? [['Caffeine', n.caf, 'mg', 0]] : [])].map(([l, v, u, d]) => `<div><dt>${l}</dt><dd>${C.num(v, d)} ${u}</dd></div>`).join('')}</dl>`;
+const nutTable = (n) => `<dl class="fnut">${[['Calories', n.kcal, 'kcal', 0], ['Protein', n.p, 'g', 1], ['Carbs', n.c, 'g', 1], ['Fiber', n.fi, 'g', 1], ['Sugar', n.su, 'g', 1], ['Fat', n.f, 'g', 1], ['Saturated fat', n.sf, 'g', 1], ['Sodium', n.na, 'mg', 0], ...(n.al ? [['Alcohol', n.al, 'g', 1]] : []), ...(n.caf >= 1 ? [['Caffeine', n.caf, 'mg', 0]] : [])].map(([l, v, u, d]) => `<div><dt>${l}</dt><dd>${C.num(v, d)} ${u}</dd></div>`).join('')}</dl>`;
 function itemOut(st) {
   const e = { food: st.food, qty: dec(st.qty), u: st.u }, n = F.nutrition(e);
   const date = st.date || st.from?.date;
@@ -486,7 +485,7 @@ A.foodexplode = async () => {
 };
 
 // ---------------------------------------------------------------- your own foods
-const FIELDS = [['kcal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)'], ['fi', 'Fibre (g)'], ['su', 'Sugar (g)'], ['sf', 'Saturated fat (g)'], ['na', 'Sodium (mg)'], ['caf', 'Caffeine (mg)'], ...F.MICROS.slice(1).map(([k, l, u]) => [k, `${l} (${u})`])];
+const FIELDS = [['kcal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)'], ['fi', 'Fiber (g)'], ['su', 'Sugar (g)'], ['sf', 'Saturated fat (g)'], ['na', 'Sodium (mg)'], ['caf', 'Caffeine (mg)'], ...F.MICROS.slice(1).map(([k, l, u]) => [k, `${l} (${u})`])];
 // the form works per serving, as on a label
 const toDraft = (f) => {
   const s = f.sv?.[0] || { l: f.vol ? '100 ml' : f.base === 1 ? 'serving' : '100 g', g: f.base === 1 ? 1 : 100 }, k = s.g / (f.base || 100);

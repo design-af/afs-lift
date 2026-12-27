@@ -173,7 +173,7 @@ export function sheetSettings(st) {
       <label class="check"><input type="checkbox" id="st-hcw" data-setting ${s.hcWeight ? 'checked' : ''}> Sync body weight both ways</label>
       <label class="check"><input type="checkbox" id="st-hcx" data-setting ${s.hcWorkouts ? 'checked' : ''}> Save workouts when I tap Finish workout</label>
       <label class="check"><input type="checkbox" id="st-hcc" data-setting ${s.hcCalories ? 'checked' : ''}> Show my watch's calories and heart rate for each workout</label>`)}
-      ${sec('', 'Food', 'Brand search', `
+      ${sec('', 'Macros', 'Brand search', `
       <label class="lab">USDA key <span class="muted small">optional; stays on this phone</span></label><input id="st-usda" data-setting autocomplete="off" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
       <p class="muted small">Brand search works without one, up to about 30 searches an hour. A free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button> lifts that to 1,000.</p>`)}
       ${sec('', 'Claude', 'API key for programs and described meals', `

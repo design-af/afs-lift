@@ -62,13 +62,13 @@ A.staplesave = async () => { const st = top(), qty = dec(st.qty); if (!(qty > 0)
 A.staplegone = async () => { await L.setStaple(top().food, null); pop(); toast('Removed from staples'); };
 
 // ---------------------------------------------------------------- supplements
-const SUPP = [['caf', 'Caffeine (mg)'], ['kcal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)'], ['fi', 'Fibre (g)'], ['na', 'Sodium (mg)'], ...F.MICROS.slice(1).map(([k, l, u]) => [k, `${l} (${u})`])];
+const SUPP = [['caf', 'Caffeine (mg)'], ['kcal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)'], ['fi', 'Fiber (g)'], ['na', 'Sodium (mg)'], ...F.MICROS.slice(1).map(([k, l, u]) => [k, `${l} (${u})`])];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const gives = (n) => SUPP.filter(([k]) => n?.[k] > 0).map(([k, l]) => { const m = /^(.*) \((.*)\)$/.exec(l); return `${m ? m[1] : l} ${C.num(n[k], 1)}${m ? ` ${m[2]}` : ''}`; });
 // the ticks on the day page
 export function suppChips(date) {
   const list = X.dueOn(date);
-  if (!list.length) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Add your supplements'}</span></button>`;
+  if (!list.length) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Supplements'}</span></button>`;
   return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span>${esc(s.name)}${s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
 }
 A.supptick = async (d) => { if (d.date > today()) return toast('You can tick this off on the day'); await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : 540); if (ui.stack.length) renderLayer(); else render(); };
@@ -145,8 +145,8 @@ export function sheetNutrients(st) {
     const v = all[k], sup = v - food[k], pc = dv ? (v / dv) * 100 : 0;
     return `<div class="fnr"><span>${l}</span><b>${C.num(v, v < 10 ? 1 : 0)} ${u}</b><em>${dv ? `${r0(pc)}%${max ? ' of max' : ''}` : ''}</em>${dv ? `<i><s style="width:${Math.min(100, (food[k] / dv) * 100)}%"></s><s class="sup" style="width:${Math.max(0, Math.min(100, pc) - Math.min(100, (food[k] / dv) * 100))}%"></s></i>` : ''}${sup > 0.05 ? `<small>${C.num(sup, sup < 10 ? 1 : 0)} from supplements</small>` : ''}</div>`;
   };
-  return `${sheetHead('Nutrients')}<div class="scroll"><p class="muted small">${esc(dateLabel(st.date))}. Percentages are of the FDA's Daily Values. Brand foods and quick adds often don't list vitamins and minerals, so treat these as at least this much.</p>
-    ${line('fi', 'Fibre', 'g', 28)}${line('su', 'Sugar', 'g', 0)}${line('sf', 'Saturated fat', 'g', 20, true)}${line('na', 'Sodium', 'mg', 2300, true)}${F.MICROS.map(([k, l, u, dv]) => line(k, l, u, dv)).join('')}</div>`;
+  return `${sheetHead('Nutrients')}<div class="scroll"><p class="muted small">${esc(dateLabel(st.date))}. Percentages are of the FDA's Daily Values, and fiber is 14 g for every 1,000 kcal. Brand foods and quick adds often don't list vitamins and minerals, so treat these as at least this much.</p>
+    ${line('fi', 'Fiber', 'g', F.fiberGoal(F.targetOn(st.date)?.kcal))}${line('su', 'Sugar', 'g', 0)}${line('sf', 'Saturated fat', 'g', 20, true)}${line('na', 'Sodium', 'mg', 2300, true)}${F.MICROS.map(([k, l, u, dv]) => line(k, l, u, dv)).join('')}</div>`;
 }
 A.nutrients = () => push({ type: 'nutrients', date: ui.food.date });
 

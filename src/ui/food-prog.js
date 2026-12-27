@@ -30,9 +30,7 @@ export function progStrip(date) {
   if (!p) return '<button class="npstrip new" data-act="npnew"><span><b>Start a nutrition program</b><small>Your log and weigh-ins set the calories, week by week</small></span></button>';
   const st = N.status(p);
   if (st.waiting) return `<button class="npstrip" data-act="npopen"><span><b>${esc(p.name)}</b><small>Starts ${day(p.start)}</small></span></button>`;
-  const wk = N.weekOf(p, st.over ? st.weeks : st.week);
-  const avg = wk.full ? `${r0(wk.kcal)} a day so far${wk.target ? `, target ${r0(wk.target)}` : ''}` : 'No full days yet this week';
-  return `<div class="npstrip"><button data-act="npopen"><span><b>${esc(p.name)}: ${st.over ? 'finished' : `week ${st.week} of ${st.weeks}`}</b><small>${st.over ? 'Time for what comes next' : `${N.paceName(st.phase.rate)} · ${avg}`}</small></span></button>${st.due ? '<button class="go" data-act="npcheck">Check in</button>' : ''}${phaseBar(p, st)}</div>`;
+  return `<div class="npstrip slim"><button data-act="npopen"><b>${esc(p.name)}</b><span>${st.over ? 'Finished' : `Week ${st.week} of ${st.weeks}`}</span>${phaseBar(p, st)}</button>${st.due ? '<button class="go" data-act="npcheck">Check in</button>' : ''}</div>`;
 }
 // closing a day: this is what the program learns from
 export function dayClose(date) {
