@@ -219,11 +219,14 @@ async def steps(b, w, h, full, errs):
 
     # select, copy, undo, recipe
     rows = await pg.locator('.fhour:last-of-type .frow').count()
-    await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await shot('19-selected')
+    async def hour(): # one food selected, then its hour takes the rest
+        await pg.locator('.fhour:last-of-type [data-act=foodsel]').first.click(); await T()
+        if rows > 1: await pg.click('.fhour:last-of-type .fh')
+    await hour(); await T(); await shot('19-selected')
     await pg.click('[data-act=foodmove][data-m=copy]'); await T(); await shot('20-copy'); await pg.click('[data-act=fmgo]'); await T()
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('foods copied to tomorrow as a plan', await pg.locator('.frow.plan').count() == rows, await pg.locator('.frow').count())
     await pg.click('#toast .tact'); await T(300); check('copy can be undone', await pg.locator('.frow').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
-    await pg.locator('[data-act=foodhour]:not([disabled])').last.click(); await T(); await pg.click('[data-act=foodtorecipe]'); await T(); await pg.fill('#rc-name', 'Dinner bowl'); await pg.fill('#rc-serves', '2'); await T(); await shot('21-recipe')
+    await hour(); await T(); await pg.click('[data-act=foodtorecipe]'); await T(); await pg.fill('#rc-name', 'Dinner bowl'); await pg.fill('#rc-serves', '2'); await T(); await shot('21-recipe')
     await pg.click('[data-act=recipesave]'); await T()
     await pg.click('.ffoot [data-act=foodadd]'); await T(); await pg.click('[data-t=library]'); await T(); await pg.click('[data-act=foodlib][data-v=recipe]'); await T()
     check('the recipe is in the library', 'Dinner bowl' in await txt('.flogger'))
@@ -354,7 +357,13 @@ async def search(b, w, h):
     for i in d0: await pg.click(f'[data-act=foodsel][data-id="{i}"]'); await T()
     await shot('50-select'); await pg.click('[data-act=foodunhad]'); await T(300); check('selected foods go back to planned', await pg.locator('.frow.plan').count() >= 2 and await pg.locator('.frow:not(.plan)').count() == n - 2 and await txt('.fsum') != kc); await shot('51-planned')
     await pg.click('#toast .tact'); await T(300); check('and undo puts them back', await pg.locator('.frow:not(.plan)').count() == n and await txt('.fsum') == kc)
-    await pg.click(f'[data-act=foodsel][data-id="{d0[0]}"]'); await T(); await pg.click('[data-act=foodunhad]'); await T(300); await pg.click(f'[data-act=foodhad][data-id="{d0[0]}"]'); await T(300); check('a tick logs one again', await pg.locator('.frow:not(.plan)').count() == n)
+    await pg.click(f'[data-act=foodsel][data-id="{d0[0]}"]'); await T(); await pg.click('[data-act=foodunhad]'); await T(300)
+    # an hour folds away what's logged and keeps what's planned
+    kc = await txt('.fsum'); box = pg.locator(f'.fhour:has([data-id="{d0[0]}"])'); logged = await box.locator('.frow:not(.plan)').count(); await shot('52-open'); await box.locator('.fh').click(); await T()
+    check('folding an hour hides its logged food only', logged >= 1 and await box.locator('.frow:not(.plan)').count() == 0 and await box.locator('.frow.plan').count() == 1 and await txt('.fsum') == kc); await shot('53-folded')
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('it stays folded', await box.locator('.frow:not(.plan)').count() == 0 and await box.locator('.frow.plan').count() == 1)
+    await box.locator('header .fcols').first.click(); await T(); check('and its totals open it again', await box.locator('.frow:not(.plan)').count() == logged)
+    await pg.click(f'[data-act=foodhad][data-id="{d0[0]}"]'); await T(300); check('a tick logs one again', await pg.locator('.frow:not(.plan)').count() == n)
     await pg.evaluate("() => document.documentElement.style.setProperty('--safe-t', '34px')"); await T(); check('the day bar clears the status bar', await pg.evaluate(top, '.daybar .icon') >= 34, await pg.evaluate(top, '.daybar .icon')); await shot('40-day')
     check('search: no page errors', not errs, '; '.join(errs)); await ctx.close()
 async def search_safe(b, w, h):

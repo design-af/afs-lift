@@ -1848,6 +1848,9 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fhour > header > .icon { justify-self: end; }
 .fhour > header > em { font-style: normal; font-size: 12px; color: var(--mute); }
 .fhour .fh { min-width: 0; font-size: 19px; white-space: nowrap; }
+.fhour .fh { display: flex; align-items: center; gap: 1px; align-self: stretch; }
+.fhour .fh svg { flex: none; width: 11px; height: 11px; color: var(--mute); }
+.fhour .fh.shut svg { transform: rotate(-90deg); }
 .fcols, .fhour > header .fcols { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); overflow: visible; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
 .fcols > *, .fhour > header .fcols > * { font-size: inherit; font-weight: 500; color: inherit; overflow: visible; }
 /* number right aligned, unit left aligned, so both line up down the page */

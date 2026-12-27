@@ -79,7 +79,12 @@ function week(date) {
   }).join('')}</div>`;
 }
 // calories, protein, carbs, fat in four columns, the same ones for a food and for its hour's totals
-const cells = (n, cls = '') => `<span class="fcols ${cls}"><b>${r0(n.kcal)}<i>kcal</i></b>${[['p', 'P'], ['c', 'C'], ['f', 'F']].map(([k, l]) => `<span>${r0(n[k])}<i>${l}</i></span>`).join('')}</span>`;
+const cells = (n, cls = '', attrs = '') => `<span class="fcols ${cls}" ${attrs}><b>${r0(n.kcal)}<i>kcal</i></b>${[['p', 'P'], ['c', 'C'], ['f', 'F']].map(([k, l]) => `<span>${r0(n[k])}<i>${l}</i></span>`).join('')}</span>`;
+// hours with their logged food folded away, as 'date|hour'; what's planned always shows
+const FOLDS = 'afs-lift-folds';
+let folds = new Set();
+try { folds = new Set(JSON.parse(localStorage.getItem(FOLDS) || '[]')); } catch {}
+const saveFolds = () => { try { localStorage.setItem(FOLDS, JSON.stringify([...folds].slice(-200))); } catch {} };
 let outs = new Map(); // planned foods that fall in a fast
 const rowMain = (e, n) => `<button class="fline" data-act="foodedit1" data-id="${e.id}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
 // a planned food has a tick to say you had it; an eaten one has a circle to select it
@@ -97,7 +102,9 @@ function timeline(date) {
   return hours.map((h) => {
     const l = by.get(h) || [], had = l.filter((e) => !e.plan), pl = l.filter((e) => e.plan), n = F.sum(had);
     const min = h === now ? F.nowMin() : h * 60;
-    return `<section class="fhour ${h === now ? 'now' : ''} ${l.length ? '' : 'none'}"><header><button class="fh" data-act="foodhour" data-h="${h}" ${l.length ? '' : 'disabled'}>${hourName(h)}</button>${had.length ? cells(n) : pl.length ? cells(F.sum(pl), 'plan') : '<span></span>'}<button class="icon sm" data-act="foodadd" data-min="${min}" ${date > today() || (now >= 0 && h > now) ? 'data-plan="1"' : ''} aria-label="Add food at ${hourName(h)}">${icon('plus')}</button>${had.length && pl.length ? `<em>plan</em>${cells(F.sum(pl), 'plan')}` : ''}</header>${pl.length > 1 && date <= today() && !st0.sel.size ? `<button class="fhad" data-act="foodhadhour" data-h="${h}">Had all ${pl.length} planned</button>` : ''}${l.map(row).join('')}</section>`;
+    // (one with something selected in it stays open)
+    const shut = had.length > 0 && folds.has(`${date}|${h}`) && !l.some((e) => st0.sel.has(e.id)), fold = had.length > 0 && !st0.sel.size, act = `data-act="foodhour" data-h="${h}"`;
+    return `<section class="fhour ${h === now ? 'now' : ''} ${l.length ? '' : 'none'}"><header><button class="fh ${shut ? 'shut' : ''}" ${act} ${l.length ? '' : 'disabled'} ${fold ? `aria-expanded="${!shut}" aria-label="${hourName(h)}, ${shut ? 'show' : 'hide'} ${had.length} logged"` : ''}>${hourName(h)}${had.length ? icon('down') : ''}</button>${had.length ? cells(n, '', act) : pl.length ? cells(F.sum(pl), 'plan') : '<span></span>'}<button class="icon sm" data-act="foodadd" data-min="${min}" ${date > today() || (now >= 0 && h > now) ? 'data-plan="1"' : ''} aria-label="Add food at ${hourName(h)}">${icon('plus')}</button>${had.length && pl.length ? `<em>plan</em>${cells(F.sum(pl), 'plan')}` : ''}</header>${pl.length > 1 && date <= today() && !st0.sel.size ? `<button class="fhad" data-act="foodhadhour" data-h="${h}">Had all ${pl.length} planned</button>` : ''}${(shut ? pl : l).map(row).join('')}</section>`;
   }).join('');
 }
 export function viewFood() {
@@ -135,7 +142,14 @@ A.foodday = (d) => goto(C.addDays(st0.date, Number(d.d)));
 A.foodgo = (d) => goto(d.date);
 A.foodsel = (d) => { st0.sel.has(d.id) ? st0.sel.delete(d.id) : st0.sel.add(d.id); render(); };
 A.foodunsel = () => { st0.sel.clear(); render(); };
+// tapping an hour folds its logged food away; while you're selecting, or when it's all planned, it selects the hour
 A.foodhour = (d) => {
+  if (!st0.sel.size && F.onDay(st0.date).some((e) => Math.floor(e.min / 60) === Number(d.h))) {
+    const k = `${st0.date}|${Number(d.h)}`;
+    if (!folds.delete(k)) folds.add(k);
+    saveFolds();
+    return render();
+  }
   const ids = F.allOn(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id);
   const all = ids.every((id) => st0.sel.has(id));
   for (const id of ids) all ? st0.sel.delete(id) : st0.sel.add(id);
