@@ -137,7 +137,7 @@ async def steps(b, w, h, full, errs):
     check('the Food tab follows the program', 'week 2 of 8' in (await txt('.npstrip')).lower())
     await pg.click('[data-tab=programs]'); await T(); check('it is on the Programs page too', 'week 2 of 8' in (await txt('#main')).lower()); await shot('04e-programs'); await pg.click('[data-tab=food]'); await T()
     head = await txt('.fsum')
-    check('all five show what is left', await pg.locator('.fm').count() == 5 and 'Fiber' in head and 'Left today' in head, head); top = await pg.evaluate("() => document.querySelector('.fhour').getBoundingClientRect().top"); check('the food log starts in the top half', top < h * 0.6, top)
+    check('all five show what is left', await pg.locator('.fm').count() == 5 and 'Fiber' in head and 'Left today' not in head and 'All nutrients' not in head, head); top = await pg.evaluate("() => document.querySelector('.fhour').getBoundingClientRect().top"); check('the food log starts in the top half', top < h * 0.5, top)
     check('buffer uses the lower number', '+90 kcal' in head and 'watch' in head, head)
 
     # search, plate, log
@@ -183,9 +183,11 @@ async def steps(b, w, h, full, errs):
 
     # caffeine
     await pg.click('[data-act=caffeine]'); await T(); await pg.locator('.fdrinks button').first.click(); await T()
-    await pg.fill('#cf-l', '300'); await pg.press('#cf-l', 'Tab'); await T()
-    check('caffeine is logged', '95' in await txt('#layer .ftwo'), await txt('#layer .ftwo')) if not full else None
-    await shot('13-caffeine'); await back()
+    card = await txt('.cafcard'); check('caffeine says okay or too much, for the day and for bed', 'okay' in card and 'Still in you at 11:00 PM' in card and '400' in card, card)
+    await shot('13-caffeine'); await pg.fill('#cf-l', '90'); await pg.press('#cf-l', 'Tab'); await T(); card = await txt('.cafcard'); check('past your line is too much', 'too much' in card and 'at your limit' in card, card)
+    await shot('13b-caffeine-over'); await back(); check('and the chip says so', 'too much' in await caf(), await caf()); await pg.click('[data-act=caffeine]'); await T(); await pg.fill('#cf-l', ''); await pg.press('#cf-l', 'Tab'); await T()
+    await pg.fill('#cf-t', '16:00'); await pg.press('#cf-t', 'Tab'); await T(); card = await txt('.cafcard'); check('an early bedtime makes the same cup borderline', 'borderline' in card and "down to 50 mg around" in card, card); await pg.fill('#cf-t', '23:00'); await pg.press('#cf-t', 'Tab'); await T()
+    await back()
     await pg.click('[data-act=nutrients]'); await T(); check('supplement shows in nutrients', '25 from supplements' in await txt('#layer .sheet')); await shot('14-nutrients'); await back()
 
     # staples and filling the day

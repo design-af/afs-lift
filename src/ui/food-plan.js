@@ -136,21 +136,46 @@ A.suppoff = async () => { const d = top().d; if (!d.name.trim()) return toast('G
 A.suppdel = async () => { if (await confirmBox('Delete this supplement? Days you ticked it stay as they are.', 'Delete', true)) { await S.del('supps', top().d.id); pop(); } };
 
 // ---------------------------------------------------------------- caffeine
+const CAFSAY = { ok: 'okay', near: 'borderline', over: 'too much' };
+// the chip on the Macros tab: a verdict, not a count to fill up. Okay covers the day and bedtime; the amount shows
+// only when it isn't
+export function cafChip(date) {
+  const list = date > today() ? X.planCaf(date) : X.caffeineOn(date), c = X.cafCheck(date, { list }), bad = c.day === 'over' ? 'over' : c.night;
+  const say = !list.length ? 'none' : c.day === 'over' ? `${CAFSAY.over}, ${r0(c.mg)} mg today` : c.night === 'ok' ? CAFSAY.ok : `${CAFSAY[c.night]}, ${r0(c.left)} mg at bed`;
+  return `<button class="cafchip ${bad}" data-act="caffeine">Caffeine <b>${say}</b></button>`;
+}
+// where you are on a line that turns into too much
+function cafLine(label, v, state, okTo, badFrom) {
+  const max = Math.max(badFrom * 1.5, v * 1.08), x = (n) => `${((n / max) * 100).toFixed(1)}%`;
+  return `<div class="cafl ${state}"><span>${label}</span><b>${r0(v)}<small> mg</small></b><em>${CAFSAY[state]}</em>
+    <i><s style="left:${x(okTo)};right:${(100 - (badFrom / max) * 100).toFixed(1)}%"></s><s class="bad" style="left:${x(badFrom)}"></s><u style="left:${x(v)}"></u></i>
+    <p><span style="left:${x(okTo)}">${r0(okTo)}</span>${badFrom > okTo ? `<span style="left:${x(badFrom)}">${r0(badFrom)}</span>` : ''}</p></div>`;
+}
+function cafSay(st, c, list) {
+  const bed = clockName(c.bed % 1440), l = X.cafLines(), out = [], five = (v) => Math.floor(v / 5) * 5;
+  if (c.room != null) out.push(c.room >= 5 ? `You could have ${five(c.room)} mg now and still be okay at ${bed}.` : c.day === 'over' || l.day - c.mg < 5 ? 'You\'re at your limit for the day.' : `Any more now and you won't be okay at ${bed}.`);
+  if (c.clear) out.push(`You're down to ${r0(l.bed)} mg around ${clockName(Math.round(c.clear / 5) * 5 % 1440)}.`);
+  const now = F.nowMin(), pl = st.date === today() ? X.planCaf(st.date).map((x) => ({ ...x, min: Math.max(x.min, now) })) : [];
+  if (pl.length) { const p = X.cafCheck(st.date, { list: [...list, ...pl] }), mg = pl.reduce((a, x) => a + x.mg, 0); out.push(`With the ${r0(mg)} mg you've planned: ${r0(p.mg)} mg today, ${CAFSAY[p.day]}, and ${r0(p.left)} mg at bedtime, ${CAFSAY[p.night]}.`); }
+  return out.map((t) => `<p class="cafsay">${t}</p>`).join('');
+}
 export function sheetCaffeine(st) {
-  const list = X.caffeineOn(st.date), mg = list.reduce((a, x) => a + x.mg, 0), s = S.settings;
-  const bed = /^(\d+):(\d+)/.exec(s.bedtime || '23:00'), bm = Number(bed[1]) * 60 + Number(bed[2]), at = bm < 720 ? bm + 1440 : bm;
+  const s = S.settings, l = X.cafLines(), list = st.date > today() ? X.planCaf(st.date).map((x) => ({ ...x, name: 'Planned' })) : X.caffeineOn(st.date);
+  const c = X.cafCheck(st.date, { list, now: st.date === today() ? F.nowMin() : null });
   st.drinks = X.drinks();
   const by = s.cafBy ? Number(s.cafBy.slice(0, 2)) * 60 + Number(s.cafBy.slice(3, 5)) : null;
-  const days = Array.from({ length: 7 }, (_, i) => C.addDays(st.date, i - 6)), tot = days.map((d) => X.caffeineOn(d).reduce((a, x) => a + x.mg, 0)), max = Math.max(...tot, s.cafLimit || 0, 1);
+  const days = Array.from({ length: 7 }, (_, i) => C.addDays(st.date, i - 6)), tot = days.map((d) => X.caffeineOn(d).reduce((a, x) => a + x.mg, 0)), max = Math.max(...tot, l.day);
+  const num = (id, act, label, v, ph) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" data-chg="${act}" inputmode="numeric" value="${v || ''}" placeholder="${ph}"></div>`;
+  const time = (id, act, label, v) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" type="time" data-chg="${act}" value="${v}"></div>`;
   return `${sheetHead('Caffeine')}<div class="scroll form">
-    <div class="ftwo"><div class="fbig"><span class="flab">${esc(dateLabel(st.date))}</span><b>${r0(mg)}<small>mg${s.cafLimit ? ` of ${s.cafLimit}` : ''}</small></b></div><div class="fbig"><span class="flab">Still in you at ${clockName(bm)}</span><b>${r0(X.caffeineLeft(st.date, at))}<small>mg</small></b></div></div>
-    ${s.cafLimit && mg > s.cafLimit ? `<p class="small fwarn">${r0(mg - s.cafLimit)} mg over your limit.</p>` : ''}
+    <div class="card cafcard">${cafLine(esc(dateLabel(st.date)), c.mg, c.day, l.day, l.day)}${cafLine(`Still in you at ${clockName(c.bed % 1440)}`, c.left, c.night, l.bed, l.bedMax)}${cafSay(st, c, list)}</div>
     <h2>Log one</h2><div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button data-act="cafadd" data-i="${i}"><span>${esc(F.nameOf(f))}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
     <div class="fcaf"><input id="cf-name" placeholder="Something else" aria-label="Name"><input id="cf-mg" inputmode="numeric" placeholder="mg" aria-label="Caffeine in mg"><button data-act="cafown">Log</button></div>
-    ${list.length ? `<h2>Logged</h2>${list.map((x) => `<${x.id ? `button data-act="foodedit1" data-id="${x.id}"` : 'div'} class="fcrow"><span>${clockName(x.min)}</span><b>${esc(x.name)}</b><em class="${by != null && x.min > by ? 'late' : ''}">${r0(x.mg)} mg${by != null && x.min > by ? ', late' : ''}</em></${x.id ? 'button' : 'div'}>`).join('')}` : ''}
-    <h2>Last seven days</h2><div class="fweek tall">${days.map((d, i) => `<div class="${d === st.date ? 'on' : ''}"><small>${tot[i] ? r0(tot[i]) : '–'}</small><i>${tot[i] ? `<b style="height:${(tot[i] / max) * 100}%"></b>` : ''}${s.cafLimit ? `<em style="bottom:${(s.cafLimit / max) * 100}%"></em>` : ''}</i><span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span></div>`).join('')}</div>
-    <div class="row3"><div><label class="lab" for="cf-l">Daily limit (mg)</label><input id="cf-l" data-chg="caflimit" inputmode="numeric" value="${s.cafLimit || ''}" placeholder="none"></div><div><label class="lab" for="cf-b">None after</label><input id="cf-b" type="time" data-chg="cafby" value="${s.cafBy || ''}"></div><div><label class="lab" for="cf-t">Bedtime</label><input id="cf-t" type="time" data-chg="cafbed" value="${s.bedtime || '23:00'}"></div></div>
-    <p class="muted small">Counts food, drinks and supplements you've logged. "Still in you" assumes half is gone every ${X.HALF_LIFE_H} hours, which varies a lot between people.</p></div>`;
+    ${list.length ? `<h2>${st.date > today() ? 'Planned' : 'Logged'}</h2>${list.map((x) => `<${x.id ? `button data-act="foodedit1" data-id="${x.id}"` : 'div'} class="fcrow"><span>${clockName(x.min)}</span><b>${esc(x.name)}</b><em class="${by != null && x.min > by ? 'late' : ''}">${r0(x.mg)} mg${by != null && x.min > by ? ', late' : ''}</em></${x.id ? 'button' : 'div'}>`).join('')}` : ''}
+    <h2>Last seven days</h2><div class="fweek tall">${days.map((d, i) => `<div class="${d === st.date ? 'on' : ''} ${tot[i] > l.day ? 'over' : ''}"><small>${tot[i] ? r0(tot[i]) : '–'}</small><i>${tot[i] ? `<b style="height:${(tot[i] / max) * 100}%"></b>` : ''}<em style="bottom:${(l.day / max) * 100}%"></em></i><span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span></div>`).join('')}</div>
+    <h2>Your lines</h2><div class="row2">${num('cf-l', 'caflimit', 'Too much in a day (mg)', s.cafLimit, 400)}${num('cf-o', 'cafokay', 'Okay at bedtime (mg)', s.cafBed, 50)}</div>
+    <div class="row2">${time('cf-t', 'cafbed', 'Bedtime', s.bedtime || '23:00')}${time('cf-b', 'cafby', 'None after (optional)', s.cafBy || '')}</div>
+    <p class="muted small">400 mg a day is the amount the FDA and Europe's food safety agency don't tie to harm in healthy adults. The bedtime line comes from a sleep trial: 100 mg four hours before bed made no difference, 400 mg twelve hours before did. At bedtime that's about 57 mg against 76, if half is gone every ${X.HALF_LIFE_H} hours. That speed varies a lot between people, so move the line if you sleep badly under it.</p></div>`;
 }
 A.caffeine = () => push({ type: 'caffeine', date: ui.food.date });
 const cafLog = async (food, a) => {
@@ -161,6 +186,7 @@ const cafLog = async (food, a) => {
 A.cafadd = (d) => { const f = top().drinks[d.i]; return cafLog(f, F.usualAmount(f)); };
 A.cafown = () => { const mg = dec($('#cf-mg').value); if (!mg) return toast('How many mg?'); return cafLog(X.drink($('#cf-name').value.trim() || 'Caffeine', mg), { qty: 1, u: 'serving' }); };
 A.caflimit = async (d) => { await S.saveSettings({ cafLimit: Math.round(dec(d.value)) }); renderLayer(); };
+A.cafokay = async (d) => { await S.saveSettings({ cafBed: Math.round(dec(d.value)) }); renderLayer(); };
 A.cafby = async (d) => { await S.saveSettings({ cafBy: d.value }); renderLayer(); };
 A.cafbed = async (d) => { if (d.value) await S.saveSettings({ bedtime: d.value }); renderLayer(); };
 

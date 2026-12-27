@@ -45,7 +45,8 @@ export const DEFAULT_SETTINGS = {
   foodNames: {}, // your short names for foods: { ref: { s, food } }
   fast: null, // fasting: { on, hours, min, down, ask, notifyOpen, notifyClose } (src/fasting.js)
   fastDays: {}, // { date: { open, close, start } }: windows opened, closed or put right by hand
-  cafLimit: 0, // mg a day; 0 = none
+  cafLimit: 0, // mg a day that's too much; 0 = the usual 400
+  cafBed: 0, // mg still in you at bedtime that's okay; 0 = the usual 50
   cafBy: '', // 'HH:MM', no caffeine after
   bedtime: '23:00',
   lastBackup: '',

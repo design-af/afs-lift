@@ -10,7 +10,7 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { hcWorkoutStats, isNative, scanBarcode } from '../native.js';
 import { A, top, ui } from './state.js';
-import { suppChips } from './food-plan.js';
+import { cafChip, suppChips } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
@@ -54,12 +54,12 @@ function need(k, label, v, t, { spare = 0, plan = 0, floor = false, ahead = fals
 }
 const ends = (d, u) => `${r0(Math.abs(d))} ${u} ${d >= 0 ? 'left' : 'over'}`;
 function summary(date) {
-  const n = F.dayTotal(date), t = F.targetOn(date), now = date >= today(), b = L.buffer(date), pl = F.sum(F.planOn(date));
+  const n = F.dayTotal(date), t = F.targetOn(date), b = L.buffer(date), pl = F.sum(F.planOn(date));
   const ahead = date > today(), seen = Object.fromEntries(F.NUTS.map((k) => [k, n[k] + (ahead ? pl[k] : 0)])), pool = F.poolOf(t, seen), m = F.moved(t, seen);
   const one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : m?.[k], { plan: pl[k], ahead, ...o });
   return `<button class="card fsum" data-act="nutrients" aria-label="All nutrients">
-    <span class="fsumh"><b>${!t ? (now ? 'So far' : 'Eaten') : ahead ? 'Left to plan' : now ? 'Left today' : 'Under target'}</b>${b ? `<span class="fbuf"><b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}</span>` : '<span>All nutrients</span>'}</span>
     <span class="fms">${one('kcal', 'Calories', { spare: b?.kcal })}${one('p', 'Protein', { floor: true })}${one('c', 'Carbs')}${one('f', 'Fat')}${one('fi', 'Fiber', { floor: true })}</span>
+    ${b ? `<span class="fplanend"><b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}</span>` : ''}
     ${pl.kcal && t && !ahead ? `<span class="fplanend">With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b></span>` : ''}
     ${pool?.over ? `<span class="fplanend">${pool.over === 'f' ? `Fat is past its soft limit of ${r0(pool.fat[1])} g. The extra comes out of carbs.` : `Carbs are past their soft limit of ${r0(pool.carbs[1])} g, which leaves little room for fat.`}</span>` : ''}
   </button>`;
@@ -124,7 +124,7 @@ export function viewFood() {
     </header>
     <div class="scroll food">
       ${progStrip(date)}${week(date)}${summary(date)}${fastStrip(date)}
-      <div class="fquick"><button data-act="caffeine">Caffeine <b>${r0(X.caffeineOn(date).reduce((a, x) => a + x.mg, 0))}${S.settings.cafLimit ? `/${S.settings.cafLimit}` : ''} mg</b></button><button data-act="foodfill">Fill my day</button>${suppChips(date)}</div>
+      <div class="fquick">${cafChip(date)}<button data-act="foodfill">Fill my day</button>${suppChips(date)}</div>
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'Nothing logged on this day.' : ahead ? 'Nothing planned yet.' : 'Nothing logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
       ${timeline(date)}${dayClose(date)}

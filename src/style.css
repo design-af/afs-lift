@@ -1663,9 +1663,6 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fnut dt { color: var(--mute); }
 .fnut dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .fbig > b { font-size: 46px; } .fminor { gap: 8px; font-size: 12px; } .ftabs button { font-size: 12px; } }
-.fbuf { margin: 8px 0 0; font-size: 13px; color: var(--mute); }
-.fbuf b { color: var(--fg); }
-.fbuf span { float: right; }
 .fsupps { display: flex; flex-wrap: wrap; gap: 6px; }
 .fsupps button { display: flex; align-items: center; gap: 7px; padding: 7px 12px 7px 8px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--bg2); min-height: 38px; }
 .fsupps i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--mute); display: grid; place-items: center; }
@@ -1823,10 +1820,6 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fweek i { height: 22px; width: 22px; }
 .fweek button { padding: 4px 0 5px; }
 .fsum { display: block; width: 100%; text-align: left; padding: 10px 12px; font-weight: 500; }
-.fsumh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--mute); white-space: nowrap; }
-.fsumh > b { font-size: 14px; color: var(--fg); }
-.fsumh .fbuf { margin: 0; font-size: 12.5px; }
-.fsumh .fbuf b { float: none; }
 .fms { display: grid; grid-template-columns: minmax(0, 1.18fr) repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 7px; }
 .fm > span, .fm > small { display: block; font-size: 12px; line-height: 1.2; color: var(--mute); white-space: nowrap; }
 .fm > small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -1980,3 +1973,44 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fedit input { width: auto; background: var(--bg3); }
 .card.fswitch { padding: 4px 14px; font-weight: 700; }
 #fastlive .flab strong { color: var(--fg); }
+
+/* the Macros tab, tightened: more of the log on screen */
+.food { gap: 6px; }
+.daybar:has([data-act=foodday]) { min-height: 0; padding-top: calc(2px + var(--safe-t)); padding-bottom: 4px; }
+.fweek button { flex-direction: row; justify-content: center; gap: 5px; padding: 0; min-height: 30px; }
+.fweek button i { width: 18px; height: 20px; }
+.fsum { padding: 8px 12px; }
+.fms { margin-top: 0; }
+.fm > b { height: 29px; }
+.fm .fbar { margin: 2px 0 3px; }
+.fsum .fplanend { margin-top: 5px; }
+.fquick > button, .fquick .fsupps button { min-height: 33px; padding-top: 5px; padding-bottom: 5px; }
+.npstrip.slim.faststrip > button { min-height: 30px; }
+.npstrip.slim .go { padding: 5px 12px; }
+.fhour > header { min-height: 31px; }
+.fhour > header .icon.sm { width: 38px; height: 29px; }
+.fline { padding: 5px 0 6px; }
+.fname1 { margin-bottom: 1px; }
+.food ~ .ffoot { padding: 6px 12px; }
+.food ~ .ffoot button { min-height: 44px; }
+
+/* caffeine: a limit to stay under */
+.cafchip b { font-weight: 600; color: var(--mute); }
+.cafchip.near b { color: #f5c211; }
+.cafchip.over b { color: var(--bad, #ff4d5e); }
+.cafcard { display: flex; flex-direction: column; gap: 10px; }
+.cafl { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 10px; }
+.cafl > span { color: var(--mute); font-size: 13px; grid-column: 1 / 3; }
+.cafl > b { font: 800 32px/1.05 var(--display); font-variant-numeric: tabular-nums; }
+.cafl > b small { font: 600 14px/1 var(--body); color: var(--mute); }
+.cafl > em { font: 800 21px/1 var(--display); font-style: normal; }
+.cafl.near > em { color: #f5c211; }
+.cafl.over > em { color: var(--bad, #ff4d5e); }
+.cafl > i { grid-column: 1 / 3; position: relative; height: 8px; margin-top: 7px; border-radius: 4px; background: var(--bg3); }
+.cafl s { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, #f5c211 45%, var(--bg2)); }
+.cafl s.bad { right: 0; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--bad, #ff4d5e) 60%, var(--bg2)); }
+.cafl u { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--bg2); }
+.cafl p { grid-column: 1 / 3; position: relative; height: 15px; margin: 3px 0 0; font-size: 11.5px; color: var(--mute); }
+.cafl p span { position: absolute; transform: translateX(-50%); }
+.cafsay { margin: 0; font-size: 14px; }
+.fweek .over i b { background: var(--bad, #ff4d5e); }

@@ -129,6 +129,19 @@ await t('caffeine: from drinks and supplements, halving every five hours', async
   assert.deepEqual(X.caffeineOn(d).map((x) => x.mg), [200, 150]);
   near(X.caffeineLeft(d, 780), 250); near(X.caffeineLeft(d, 1080), 125); near(X.caffeineLeft('2026-04-08', 480), 250 * 0.5 ** 3.8, 1);
 });
+await t('caffeine: okay or too much, for the day and at bedtime', async () => {
+  const d = '2026-05-05', at = (h, mg, day = d) => F.log([{ food: X.drink(`Cup ${mg}`, mg), qty: 1, u: 'serving' }], day, h * 60);
+  let c = X.cafCheck(d, { now: 18 * 60 }); assert.deepEqual([c.mg, c.day, c.night, c.clear], [0, 'ok', 'ok', null]); near(c.room, 100); // 11 PM is one half-life away
+  // the two doses the bedtime line comes from: 100 mg four hours before bed, 400 mg twelve hours before
+  await at(19, 100); c = X.cafCheck(d); near(c.left, 57.4, 0.1); assert.equal(c.night, 'near'); near(c.clear, 1440 - 60 + 60, 1.5);
+  const e = '2026-05-08'; await at(11, 400, e); c = X.cafCheck(e, { now: 12 * 60 }); near(c.left, 75.8, 0.1); assert.deepEqual([c.day, c.night, c.room], ['ok', 'over', 0]);
+  await at(6, 10, e); assert.equal(X.cafCheck(e).day, 'over');
+  await S.saveSettings({ cafLimit: 500, cafBed: 90 }); c = X.cafCheck(e); assert.deepEqual([c.day, c.night], ['ok', 'ok']);
+  // a bedtime past midnight belongs to the day before it
+  await S.saveSettings({ cafLimit: 0, cafBed: 0, bedtime: '00:30' }); assert.equal(X.bedMin(), 1470);
+  assert.equal(X.cafCheck(e, { now: 1475 }).room, null);
+  await S.saveSettings({ bedtime: '23:00' });
+});
 await t('common foods carry vitamins, minerals and caffeine', async () => {
   const rows = JSON.parse((await import('node:fs')).readFileSync('src/data/foods.json')).map(D.toRow);
   const by = (id) => rows.find((r) => r.food.ref === 'sr:' + id).food;
