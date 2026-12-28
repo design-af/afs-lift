@@ -390,10 +390,23 @@ await t('supplements: found by name, kept as a daily, in the order of the day', 
   await S.put('supps', { ...r, at: 480 }); await X.addDaily(X.searchCommon('creatine')[0], { qty: 5, u: 'g' });
   assert.equal(X.dueOn('2026-11-02')[0].id, r.id);
 });
+await t('dailies are logged together, once, and can be moved or taken off one by one', async () => {
+  const day = '2024-03-04', next = '2024-03-05', at = (id, x = day) => X.taken(x, id)?.min, n = X.dailiesOn(day).length;
+  await S.put('supps', { id: 'da', name: 'A', n: { ...F.zero(), kcal: 15 }, days: [], at: null }); await S.put('supps', { id: 'db', name: 'B', n: F.zero(), days: [], at: 480 });
+  await X.toggle(day, 'da', 400); const undo = await X.takeAll(day, 1090);
+  assert.equal(at('da'), 400); assert.equal(at('db'), 1090); assert.equal(F.suppsOn(day).length, n + 2);
+  assert.equal(await X.takeAll(day, 1200), null); assert.equal(at('db'), 1090); // a second tap changes nothing
+  const back = await X.untake([`${day}|da`]); assert.equal(F.dayTotal(day).kcal, 0); assert.equal(F.suppsOn(day).length, n + 1); await back(); assert.equal(at('da'), 400);
+  await X.toggle(next, 'da', 500); const unmove = await X.moveTaken([`${day}|da`, `${day}|db`], next, (l) => l.min + 10);
+  assert.equal(at('da'), undefined); assert.equal(at('da', next), 410); assert.equal(at('db', next), 1100);
+  await unmove(); assert.equal(at('da'), 400); assert.equal(at('da', next), 500); assert.equal(at('db', next), undefined);
+  await X.toggle(next, 'da'); await undo(); assert.equal(at('db'), undefined); assert.equal(at('da'), 400);
+  await X.toggle(day, 'da'); await S.delMany('supps', ['da', 'db']);
+});
 await t('supplements taken sometimes stay off the day until logged', async () => {
   const d = '2026-11-03', was = X.dueOn(d).length, next = X.dueOn('2026-11-04').length, pre = await X.addDaily(X.searchCommon('preworkout')[0], { qty: 1, u: 'scoop' }, true);
-  assert.equal(X.dueOn(d).length, was); assert.deepEqual(X.sometimes(d).map((s) => s.id), [pre.id]); assert.equal(F.dayTotal(d).caf, 0);
-  await X.toggle(d, pre.id, 1000); assert.equal(X.dueOn(d).length, was + 1); assert.equal(X.dailiesOn(d).length, was); assert.equal(X.sometimes(d).length, 0); assert.equal(F.dayTotal(d).caf, 200);
+  assert.equal(X.dueOn(d).length, was); assert.equal(F.dayTotal(d).caf, 0);
+  await X.toggle(d, pre.id, 1000); assert.equal(X.dueOn(d).length, was + 1); assert.equal(X.dailiesOn(d).length, was); assert.equal(F.dayTotal(d).caf, 200);
   assert.equal(X.dueOn('2026-11-04').length, next); // and only that day
   await X.setSome(pre.id, false); assert.equal(X.dueOn('2026-11-04').length, next + 1); // a daily now
   // ones saved before: only a pre-workout without days of its own is moved

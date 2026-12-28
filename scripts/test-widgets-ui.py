@@ -74,7 +74,9 @@ async def steps(b, w, h, errs):
     check(f'{w}x{h}: widgets fit', not over, over)
     await pg.click('[data-act=wsupps]'); await T(); m = await txt('.wmac')
     check('one tap takes them all and moves the numbers', '1080' in m and '✓' in m and await pg.locator('.wbtns .took').count() == 1, m); await shot('w2-taken')
-    await pg.click('[data-act=wsupps]'); await T(); check('a second tap takes them back', '1200' in await txt('.wmac'))
+    await pg.click('[data-act=wsupps]'); await T(); check('a second tap opens the log, where they can be removed', await pg.locator('#layer.open').count() == 0 and await pg.locator('.frow.supp').count() == 3); await pg.click('.frow.supp .fline'); await T()
+    for x in (1, 2): await pg.locator('.frow.supp .fline').nth(x).click(); await T()
+    await pg.click('[data-act=foodremove]'); await T(); await settings('Home Screen widgets'); check('taken off, the numbers go back', '1200' in await txt('.wmac'))
     await pg.select_option('#st-wicon', 'right'); await T(); check('the icon can sit on the right', await pg.locator('.whbar.right').count() == 1 and (await data())['iconSide'] == 'right'); await shot('w3-right')
     await pg.select_option('#st-wicon', 'left'); await T()
 
@@ -91,12 +93,13 @@ async def steps(b, w, h, errs):
 
     # ticks made on the Home Screen while the app was closed
     log = lambda: pg.evaluate("async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction('supplog').objectStore('supplog').getAll(); q.onsuccess = () => r(q.result); }); }")
-    await pg.evaluate("() => window.__afsQuick.openFromWidget('food')"); await T(); await pg.locator('[data-act=supptick]').first.click(); await T()
+    await pg.evaluate("() => window.__afsQuick.openFromWidget('food')"); await T(); await pg.click('[data-act=suppsall]'); await T()
+    for x in (1, 2): await pg.locator('.frow.supp .fline').nth(x).click(); await T()
+    await pg.click('[data-act=foodremove]'); await T()
     d = (await data())['food'][days[0]]; check('part of the way through shows as such', d['now']['k'] == 1 and d['on']['k'] == 3, d)
     await pg.evaluate("(d) => window.__afsQuick.applyTaps({ [d]: { on: true, min: 485 } })", days[0]); l = await log()
     check('a tap logs the rest at the time of the tap', len(l) == 3 and sum(x['min'] == 485 for x in l) == 2, l)
     await pg.evaluate("(d) => window.__afsQuick.applyTaps({ [d]: { on: true, min: 600 } })", days[0]); check('the same tap twice changes nothing', len(await log()) == 3 and all(x['min'] != 600 for x in await log()))
-    await pg.evaluate("(d) => window.__afsQuick.applyTaps({ [d]: { on: false, min: 490 } })", days[0]); check('taking it back leaves what you ticked in the app', len(await log()) == 1)
 
     # where the buttons lead
     await go('log'); await T(); check('+ opens the logger', await pg.locator('#food-q').count() == 1)

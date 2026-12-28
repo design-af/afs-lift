@@ -14,8 +14,6 @@ export const active = () => S.data.supps.filter((s) => !s.off).sort((a, b) => (a
 export const taken = (date, id) => S.get('supplog', `${date}|${id}`);
 // what to call it on screen: your short name for it, if you gave one
 export const shortOf = (s) => (S.get('supps', s.supp || s.id) || s).short || s.name;
-// the ones you take now and then that aren't logged on this day yet
-export const sometimes = (date) => active().filter((s) => s.some && !taken(date, s.id));
 // the day's checklist: the dailies due, plus anything ticked that day that has since been stopped or changed
 export function dueOn(date) {
   const wd = C.parseIso(date).getDay();
@@ -26,6 +24,25 @@ export function dueOn(date) {
 // what one tap ticks off (the widget's button): the dailies alone
 export const dailiesOn = (date) => dueOn(date).filter((s) => !s.some);
 export const isDaily = (l) => !(S.get('supps', l.supp) || l).some;
+// Logs every daily due that isn't logged yet, each as an entry of its own; the ones already there keep their time.
+// One time for all of them, or (s) => time. → undo, or null when there was nothing left to log
+export async function takeAll(date, min = F.nowMin()) {
+  const list = dailiesOn(date).filter((s) => !taken(date, s.id)), at = typeof min === 'function' ? min : () => min;
+  for (const s of list) await toggle(date, s.id, at(s));
+  return list.length ? () => S.delMany('supplog', list.map((s) => `${date}|${s.id}`)) : null;
+}
+// logged ones, moved to another time or day, or taken off. → undo
+export async function moveTaken(ids, date, min) {
+  const was = ids.map((id) => S.get('supplog', id)).filter(Boolean), now = was.map((l) => ({ ...l, id: `${date}|${l.supp}`, date, min: min(l) }));
+  const under = now.map((l) => S.get('supplog', l.id)).filter((l) => l && !ids.includes(l.id)); // logged on that day too
+  await S.delMany('supplog', ids); await S.putMany('supplog', now);
+  return async () => { await S.delMany('supplog', now.map((l) => l.id)); await S.putMany('supplog', [...under, ...was]); };
+}
+export async function untake(ids) {
+  const was = ids.map((id) => S.get('supplog', id)).filter(Boolean);
+  await S.delMany('supplog', ids);
+  return () => S.putMany('supplog', was);
+}
 export async function setSome(id, some) {
   const { some: _, ...s } = S.get('supps', id);
   return S.put('supps', some ? { ...s, some: true } : s);
@@ -36,11 +53,11 @@ export async function sortSaved() {
   for (const s of S.data.supps.filter((y) => !y.some && !y.days?.length && /pre[- ]?work ?out/i.test(`${y.name} ${y.short || ''}`))) await setSome(s.id, true);
   await S.saveSettings({ suppsSorted: true });
 }
-export async function toggle(date, id, min = F.nowMin(), extra = {}) {
+export async function toggle(date, id, min = F.nowMin()) {
   const l = taken(date, id);
   if (l) return S.del('supplog', l.id);
   const s = S.get('supps', id);
-  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...(s.per100 ? { per100: s.per100 } : {}), ...(s.some ? { some: true } : {}), ...extra });
+  return S.put('supplog', { id: `${date}|${id}`, date, min, supp: id, name: s.name, dose: s.dose || '', n: { ...s.n }, ...(s.per100 ? { per100: s.per100 } : {}), ...(s.some ? { some: true } : {}) });
 }
 
 // ---- doses saved wrong by builds up to 17, put right once when the app opens

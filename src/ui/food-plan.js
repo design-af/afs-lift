@@ -65,25 +65,31 @@ A.staplegone = async () => { await L.setStaple(top().food, null); pop(); toast('
 const SUPP = [['caf', 'Caffeine (mg)'], ['kcal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)'], ['fi', 'Fiber (g)'], ['na', 'Sodium (mg)'], ...F.MICROS.slice(1).map(([k, l, u]) => [k, `${l} (${u})`])];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const gives = (n) => SUPP.filter(([k]) => n?.[k] > 0).map(([k, l]) => { const m = /^(.*) \((.*)\)$/.exec(l); return `${m ? m[1] : l} ${C.num(n[k], 1)}${m ? ` ${m[2]}` : ''}`; });
-// the ticks on the day page
-export function suppChips(date) {
-  const list = X.dueOn(date), more = date > today() ? [] : X.sometimes(date);
-  // the ones taken now and then: logged from here, and only then on the day
-  const other = more.length ? `<button class="more" data-act="${more.length > 1 ? 'suppmore' : 'supptick'}" data-id="${more[0].id}" data-date="${date}">${icon('plus')}<span><em>${more.length > 1 ? 'Sometimes' : esc(X.shortOf(more[0]))}</em></span></button>` : '';
-  if (!list.length && !other) return `<button class="fsupadd" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}">${icon('plus')}<span>${S.data.supps.length ? 'No supplements due' : 'Supplements'}</span></button>`;
-  return `<div class="fsupps">${list.map((s) => { const on = !!X.taken(date, s.id); return `<button class="${on ? 'on' : ''}" data-act="supptick" data-id="${s.id}" data-date="${date}" role="checkbox" aria-checked="${on}"><i>${on ? icon('check') : ''}</i><span><em>${esc(X.shortOf(s))}</em>${s.per100 ? '<small>Needs its dose</small>' : s.some ? `<small>${clockName(X.taken(date, s.id).min)}</small>` : s.at != null ? `<small>${clockName(s.at)}</small>` : ''}</span></button>`; }).join('')}${other}<button class="edit" data-act="supps" aria-label="Edit supplements">${icon('edit')}</button></div>`;
+// the box in the macros card: one tap logs every daily that isn't logged yet, now, each as its own entry in the log
+export function dailyBox(date) {
+  const list = X.dailiesOn(date), k = list.filter((s) => X.taken(date, s.id)).length, all = list.length > 0 && k === list.length;
+  if (!list.length) return `<button class="fbox" data-act="${S.data.supps.length ? 'supps' : 'suppnew'}" aria-label="Daily supplements: none${S.data.supps.length ? ' due' : ', add one'}"><span>Daily</span><b>${S.data.supps.length ? 'none' : 'Add'}</b></button>`;
+  return `<button class="fbox daily ${all ? 'done' : ''}" data-act="suppsall" data-date="${date}" aria-label="${all ? 'Daily supplements logged' : `Log your daily supplements, ${k} of ${list.length} logged`}"><span>Daily</span><b>${all ? icon('check') : ''}${k}/${list.length}</b></button>`;
 }
 const redraw = () => { if (ui.stack.length) renderLayer(); else render(); };
-A.supptick = async (d) => {
-  if (d.date > today()) return toast('You can tick this off on the day');
-  const s = S.get('supps', d.id), on = !X.taken(d.date, d.id);
-  await X.toggle(d.date, d.id, d.date === today() ? F.nowMin() : s?.at ?? 540);
-  redraw();
-  if (on && s.some) toastAction(`Logged ${X.shortOf(s)}`, 'Undo', async () => { if (X.taken(d.date, d.id)) await X.toggle(d.date, d.id); redraw(); });
+const names = (l) => (l.length > 2 ? `${l.length} supplements` : l.map(X.shortOf).join(' and '));
+A.suppsall = async (d) => {
+  if (d.date > today()) return toast('You can log these on the day');
+  const list = X.dailiesOn(d.date).filter((s) => !X.taken(d.date, s.id)), now = d.date === today();
+  // on a day gone by, the time you'd normally take each
+  const undo = await X.takeAll(d.date, now ? F.nowMin() : (s) => s.at ?? 540);
+  if (!undo) return toast('Already logged. Tap one in the log to remove or move it');
+  redraw(); toastAction(`Logged ${names(list)}`, 'Undo', async () => { await undo(); redraw(); });
 };
-A.suppmore = async (d) => {
-  const id = await modal(`<b>What did you take?</b><div class="btns col2">${X.sometimes(d.date).map((s) => `<button data-m="${s.id}">${esc(X.shortOf(s))}${s.dose ? `<span class="muted small block">${esc(s.dose)}</span>` : ''}</button>`).join('')}</div>`);
-  if (id && S.get('supps', id)) await A.supptick({ id, date: d.date });
+// under the log: the ones taken now and then, and changing any of them
+export const suppsBtn = () => `<button data-act="supps">${icon('pill')}<span>Supplements${X.active().some((s) => s.per100) ? '<small>One needs its dose</small>' : ''}</span></button>`;
+A.supptick = async (d) => {
+  const date = ui.food.date, s = S.get('supps', d.id);
+  if (date > today()) return toast('You can log this on the day');
+  if (X.taken(date, d.id)) return toast('Already logged. Tap it in the log to remove or move it');
+  await X.toggle(date, d.id, date === today() ? F.nowMin() : 540);
+  redraw();
+  toastAction(`Logged ${X.shortOf(s)}`, 'Undo', async () => { if (X.taken(date, d.id)) await X.toggle(date, d.id); redraw(); });
 };
 const kind = (some, act, id = '') => `<div class="plseg suppseg">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!some ? 'on' : ''}" aria-pressed="${!!v === !!some}" data-act="${act}" data-id="${id}" data-v="${v}">${l}</button>`).join('')}</div>`;
 A.suppkind = async (d) => { await X.setSome(d.id, !!d.v); renderLayer(); };
@@ -91,10 +97,11 @@ A.suppsome = (d) => { top().d.some = !!d.v; renderLayer(); };
 A.suppadds = (d) => { top().some = !!d.v; renderLayer(); };
 export function sheetSupps() {
   const act = X.active(), off = S.data.supps.filter((s) => s.off);
-  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(X.shortOf(s))}</b><small>${s.per100 ? 'Needs its dose · ' : ''}${esc([X.shortOf(s) === s.name ? '' : s.name, s.brand, s.dose, !s.some && s.at != null ? clockName(s.at) : '', s.some ? '' : s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button>${s.off ? '' : kind(s.some, 'suppkind', s.id)}</div>`;
+  const at = (s) => X.taken(ui.food.date, s.id)?.min;
+  const rowOf = (s) => `<div class="ffood ${s.off ? 'dim' : ''}"><button class="fmain" data-act="suppopen" data-id="${s.id}"><span><b>${esc(X.shortOf(s))}</b><small>${s.per100 ? 'Needs its dose · ' : ''}${esc([X.shortOf(s) === s.name ? '' : s.name, s.brand, s.dose, !s.some && s.at != null ? clockName(s.at) : '', s.some ? '' : s.days?.length ? s.days.map((i) => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'short' })).join(', ') : 'every day', ...gives(s.n).slice(0, 2)].filter(Boolean).join(' · '))}</small></span></button>${s.off ? '' : kind(s.some, 'suppkind', s.id)}${s.some && !s.off ? `<button class="supplog ${at(s) != null ? 'on' : ''}" data-act="supptick" data-id="${s.id}" aria-label="${at(s) != null ? 'Logged' : 'Log'} ${esc(X.shortOf(s))}">${at(s) != null ? icon('check') : 'Log'}</button>` : ''}</div>`;
   const daily = act.filter((s) => !s.some), some = act.filter((s) => s.some);
   const part = (title, about, l, none) => `<h2>${title}</h2><p class="muted small">${about}</p>${l.map(rowOf).join('') || `<p class="muted small">${none}</p>`}`;
-  return `${sheetHead('Supplements')}<div class="scroll flogger">${act.length ? part('Daily', 'On each day to tick off. The widget\'s button ticks these.', daily, 'None yet.') + part('Sometimes', 'Logged only when you take one: tap + on the day.', some, 'None yet. Switch one over with its Sometimes button.') : '<p class="muted center fhint">Add what you take now. Each one gets a tick on the day, and what\'s in it counts toward that day\'s nutrients.</p>'}
+  return `${sheetHead('Supplements')}<div class="scroll flogger">${act.length ? part('Sometimes', `Logged only when you take one. Log puts it on ${ui.food.date === today() ? 'today, at this time' : dateLabel(ui.food.date)}.`, some, 'None yet. Switch one over with its Sometimes button.') + part('Daily', 'All logged together with the Daily button, here and on the widget.', daily, 'None yet.') : '<p class="muted center fhint">Add what you take now. One tap a day logs the lot, and what\'s in them counts toward that day\'s nutrients.</p>'}
     <button class="wide" data-act="suppnew">Add a supplement</button>${off.length ? `<h2>Stopped</h2>${off.map(rowOf).join('')}` : ''}</div>`;
 }
 A.supps = () => push({ type: 'supps' });
@@ -111,7 +118,7 @@ export function sheetSupp(st) {
     ${d.per100 ? `<div class="card"><b>Set the dose</b><p class="muted small">This was saved with the numbers for 100 g, so it isn't counted yet.</p><label class="lab" for="sp-cal">Calories in one dose, from the label</label><input id="sp-cal" data-fin="suppt" data-f="cal" inputmode="decimal" value="${esc(d.cal || '')}" placeholder="e.g. 15"></div>` : ''}
     <label class="lab" for="sp-dose">Dose (optional)</label><input id="sp-dose" data-fin="suppt" data-f="dose" value="${esc(d.dose || '')}" placeholder="e.g. 1 scoop, 2 capsules">
     <label class="lab">How you take it</label>${kind(d.some, 'suppsome')}
-    ${d.some ? '<p class="muted small">Stays off your daily list. Tap + on the day when you take it.</p>' : `<label class="lab" for="sp-at">Time (optional)</label><div class="frowin"><input id="sp-at" type="time" data-chg="suppat" value="${d.at != null ? `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}` : ''}">${d.at != null ? '<button data-act="suppat" data-value="">Any time</button>' : ''}</div>
+    ${d.some ? '<p class="muted small">Stays out of the Daily button. Log it from Supplements, under the day\'s log, when you take it.</p>' : `<label class="lab" for="sp-at">Time (optional)</label><div class="frowin"><input id="sp-at" type="time" data-chg="suppat" value="${d.at != null ? `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}` : ''}">${d.at != null ? '<button data-act="suppat" data-value="">Any time</button>' : ''}</div>
     <label class="lab">Days</label><div class="fdays">${DAYS.map((l, i) => `<button class="${!d.days.length || d.days.includes(i) ? 'on' : ''}" data-act="suppday" data-v="${i}" aria-label="${C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: 'long' })}">${l}</button>`).join('')}</div>`}
     <h2>What's in one dose</h2>${pairs(SUPP.slice(0, 2))}
     <details class="acc" ${st.all ? 'open' : ''}><summary><b>Macros, vitamins and minerals</b><span class="muted small">Copy them from the label</span></summary><div class="accbody">${pairs(SUPP.slice(2))}</div></details>
@@ -137,12 +144,12 @@ A.suppdel = async () => { if (await confirmBox('Delete this supplement? Days you
 
 // ---------------------------------------------------------------- caffeine
 const CAFSAY = { ok: 'okay', near: 'borderline', over: 'too much' }, CAFDAY = { ...CAFSAY, near: 'upper limit' };
-// the chip on the Macros tab: a verdict, not a count to fill up. Okay covers the day and bedtime; the amount shows
-// only when it isn't
-export function cafChip(date) {
+// the box in the macros card: a verdict, not a count to fill up. Okay covers the day and bedtime
+export function cafBox(date) {
   const list = date > today() ? X.planCaf(date) : X.caffeineOn(date), c = X.cafCheck(date, { list }), bad = [c.day, c.night].includes('over') ? 'over' : c.day === 'near' ? 'near' : c.night;
-  const say = !list.length ? 'none' : c.day === 'over' ? `${CAFSAY.over}, ${r0(c.mg)} mg today` : c.day === 'near' && c.night !== 'over' ? `${CAFDAY.near}, ${r0(c.mg)} mg today` : c.night === 'ok' ? CAFSAY.ok : `${CAFSAY[c.night]}, ${r0(c.left)} mg at bed`;
-  return `<button class="cafchip ${bad}" data-act="caffeine">Caffeine <b>${say}</b></button>`;
+  const day = c.day === 'over' || (c.day === 'near' && c.night !== 'over'), say = !list.length ? 'none' : day ? CAFDAY[c.day] : CAFSAY[c.night];
+  const more = say === 'none' || say === CAFSAY.ok ? '' : day ? `, ${r0(c.mg)} mg today` : `, ${r0(c.left)} mg left at bedtime`;
+  return `<button class="fbox caf ${bad}" data-act="caffeine" aria-label="Caffeine: ${say}${more}"><span>Caffeine</span><b>${say}</b></button>`;
 }
 // where you are on a line that turns into too much
 function cafLine(label, v, state, okTo, badFrom, words = CAFSAY) {

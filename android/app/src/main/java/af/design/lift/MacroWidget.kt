@@ -29,10 +29,11 @@ import kotlin.math.roundToInt
 /**
  * Calories and macros (2×2): what's left today, with buttons to log food, log from a picture, and tick today's
  * supplements. The supplement button works without opening the app: the tap is kept (Widgets.TAPS), shown straight
- * away, and logged by the app the moment it runs, at the time you tapped.
+ * away, and logged by the app the moment it runs, at the time you tapped. Once they're all taken it opens the log,
+ * where each can be removed, like the Daily button on the Macros tab.
  *
- * The app sends each day as { t: targets, s: { due }, now / on / off: { n: eaten, k: ticked } }, where on and off are
- * the day with every supplement ticked and unticked, so a tap can move the numbers too. 
+ * The app sends each day as { t: targets, s: { due }, now / on: { n: eaten, k: ticked } }, where on is the day
+ * with every supplement ticked, so a tap can move the numbers too.
  *
  * fast is the stretches ahead, [{ k: open or fast, from, to }] in ms, so the tall bar moves from the eating window to
  * the fast by itself; without it (fasting is off) fiber is there. closed is { from, to } once the day is closed as
@@ -55,8 +56,8 @@ class MacroWidget : AppWidgetProvider() {
 
         private fun taps(ctx: Context) = Widgets.parse(Widgets.prefs(ctx).getString(Widgets.TAPS, null))
         private fun shown(ctx: Context, day: JSONObject?, date: String): JSONObject? {
-            val tap = taps(ctx).optJSONObject(date) ?: return day?.optJSONObject("now")
-            return day?.optJSONObject(if (tap.optBoolean("on")) "on" else "off")
+            val tapped = taps(ctx).optJSONObject(date)?.optBoolean("on") == true
+            return day?.optJSONObject(if (tapped) "on" else "now")
         }
 
         fun draw(context: Context, mgr: AppWidgetManager, id: Int) {
@@ -124,8 +125,9 @@ class MacroWidget : AppWidgetProvider() {
             if (closed != null) return mgr.updateAppWidget(id, views)
             Widgets.open(context, 5, "log")?.let { views.setOnClickPendingIntent(R.id.mac_add_btn, it) }
             Widgets.open(context, 6, "camera")?.let { views.setOnClickPendingIntent(R.id.mac_cam_btn, it) }
-            // nothing to tick yet: the button leads to setting them up
-            val tap = if (due > 0) PendingIntent.getBroadcast(context, 7, Intent(context, MacroWidget::class.java).setAction(ACTION_SUPPS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // nothing to tick yet: the button leads to setting them up. All taken: to the log
+            val tap = if (all) Widgets.open(context, 4, "food")
+                else if (due > 0) PendingIntent.getBroadcast(context, 7, Intent(context, MacroWidget::class.java).setAction(ACTION_SUPPS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 else Widgets.open(context, 8, "supps")
             if (tap != null) views.setOnClickPendingIntent(R.id.mac_supp_btn, tap)
             mgr.updateAppWidget(id, views)
@@ -210,19 +212,14 @@ class MacroWidget : AppWidgetProvider() {
             if (Build.VERSION.SDK_INT >= 31) views.setColorStateList(id, "setProgressTintList", ColorStateList.valueOf(color))
         }
 
-        /** A second tap before the app has logged the first takes it back. */
-        private fun toggle(ctx: Context) {
+        /** Keeps the tap for the app to log; one already waiting keeps its time. */
+        private fun take(ctx: Context) {
             val date = LocalDate.now().toString()
             synchronized(Widgets) {
                 val taps = taps(ctx)
-                if (taps.has(date)) taps.remove(date)
-                else {
-                    val day = Widgets.dayFor(Widgets.data(ctx).optJSONObject("food"), LocalDate.now()) ?: return
-                    val due = day.optJSONObject("s")?.optInt("due") ?: 0
-                    val ticked = day.optJSONObject("now")?.optInt("k") ?: 0
-                    val t = LocalTime.now()
-                    taps.put(date, JSONObject().put("on", ticked < due).put("min", t.hour * 60 + t.minute))
-                }
+                if (taps.optJSONObject(date)?.optBoolean("on") == true) return
+                val t = LocalTime.now()
+                taps.put(date, JSONObject().put("on", true).put("min", t.hour * 60 + t.minute))
                 Widgets.prefs(ctx).edit().putString(Widgets.TAPS, taps.toString()).commit()
             }
         }
@@ -237,7 +234,7 @@ class MacroWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_SUPPS -> {
-                toggle(context)
+                take(context)
                 Widgets.refreshAll(context)
                 WidgetDataPlugin.instance?.tapped()
             }

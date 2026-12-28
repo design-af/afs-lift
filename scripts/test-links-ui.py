@@ -140,9 +140,9 @@ async def phone(b, errs):
     ms = lambda d, t: pg.evaluate(f"() => +new Date('{d}T{t}:00')")
     f = p['widget']['fast']; check('the widget gets the eating window and the fast after it', [x['k'] for x in f] == ['open', 'fast'] and f[0]['to'] == f[1]['from'] == await ms(D, '17:55') and f[1]['to'] == await ms(day(1), '09:55'), f)
     # one taken now and then: logged by hand only, and then it counts everywhere
-    await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fsupps .more'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
-    check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5 and w['off']['n']['kcal'] == 10, w)
-    check('and its caffeine is in the day', 'none' not in (await pg.inner_text('.cafchip')), await pg.inner_text('#main'))
+    await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fendgo [data-act=supps]'); await T(200); await pg.click('[data-act=supptick]'); await T(200); await pg.click('#layer [data-act=back]'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
+    check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5, w)
+    check('and its caffeine is in the day', 'none' not in (await pg.inner_text('.fbox.caf')), await pg.inner_text('#main'))
     # changes made on a page reach the widget without going back
     await pg.click('#nav [data-tab=more]'); await T(100); await pg.click('[data-sheet=body]'); await T(200); await pg.evaluate("() => { phone.widget = null; }")
     if not await pg.locator('#b-val').count(): await pg.locator('[data-act=bodyview]').first.click(); await T(200)
@@ -150,10 +150,12 @@ async def phone(b, errs):
     p = await st(); check('a weigh-in saved on a page reaches the widget from there', p['widget'] and '180 lb' in p['widget']['bar']['days'][day(1)]['s'], p['widget'] and p['widget']['bar']['days'][day(1)])
     # a widget button
     await pg.evaluate("() => { phone.go = 'log'; phone.on.go(); }"); await T(300); check('a widget button opens its page over whatever was open', await pg.locator('#food-q').count() == 1)
-    # a tap made while the app was closed, seen on opening it again
-    await back(pg); await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: false, min: 600 }} }}); phone.on.appStateChange({{ isActive: true }}); }}"); await T(300); await pg.clock.run_for(2500); await T(200)
-    p = await st(); check('coming back to the app takes in what was tapped meanwhile', p['taps'] == '{}' and p['widget']['food'][D]['now']['k'] == 0 and p['notes']['4401']['at'] == opens, p['notes'])
-    check('and unticking from the Home Screen leaves the sometimes one logged', p['widget']['food'][D]['now']['n']['kcal'] == 10, p['widget']['food'][D]['now'])
+    # taken off in the log, it's off the widget too; and a tap made while the app was closed is taken in on opening it again
+    await back(pg); await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st()
+    check('one removed in the log is off the widget, and the sometimes one stays', p['widget']['food'][D]['now']['k'] == 0 and p['widget']['food'][D]['now']['n']['kcal'] == 10 and p['notes']['4401']['at'] == opens, p['widget']['food'][D]['now'])
+    await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: true, min: 600 }} }}); phone.on.appStateChange({{ isActive: true }}); }}"); await T(300); await pg.clock.run_for(2500); await T(200)
+    p = await st(); check('coming back to the app takes in what was tapped meanwhile', p['taps'] == '{}' and p['widget']['food'][D]['now']['k'] == 1, p['widget']['food'][D]['now'])
+    await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200)
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
     p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
     # closing the day starts the fast on the widget and marks the day

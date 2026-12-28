@@ -10,7 +10,7 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { hcWorkoutStats, isNative, scanBarcode } from '../native.js';
 import { A, top, ui } from './state.js';
-import { cafChip, suppChips } from './food-plan.js';
+import { cafBox, dailyBox, suppsBtn } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
@@ -57,12 +57,14 @@ function summary(date) {
   const n = F.dayTotal(date), t = F.targetOn(date), b = L.buffer(date), pl = F.sum(F.planOn(date));
   const ahead = date > today(), seen = Object.fromEntries(F.NUTS.map((k) => [k, n[k] + (ahead ? pl[k] : 0)])), pool = F.poolOf(t, seen), m = F.moved(t, seen);
   const one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : m?.[k], { plan: pl[k], ahead, ...o });
-  return `<button class="card fsum" data-act="nutrients" aria-label="All nutrients">
-    <span class="fms">${one('kcal', 'Calories', { spare: b?.kcal })}${one('p', 'Protein', { floor: true })}${one('c', 'Carbs')}${one('f', 'Fat')}${one('fi', 'Fiber', { floor: true })}</span>
-    ${b ? `<span class="fplanend"><b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}</span>` : ''}
-    ${pl.kcal && t && !ahead ? `<span class="fplanend">With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b></span>` : ''}
-    ${pool?.over ? `<span class="fplanend">${pool.over === 'f' ? `Fat is past its soft limit of ${r0(pool.fat[1])} g. The extra comes out of carbs.` : `Carbs are past their soft limit of ${r0(pool.carbs[1])} g, which leaves little room for fat.`}</span>` : ''}
-  </button>`;
+  const line = (t) => `<span class="fplanend">${t}</span>`;
+  const notes = [b ? line(`<b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}`) : '',
+    pl.kcal && t && !ahead ? line(`With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b>`) : ''].join('');
+  const soft = pool?.over ? line(pool.over === 'f' ? `Fat is past its soft limit of ${r0(pool.fat[1])} g. The extra comes out of carbs.` : `Carbs are past their soft limit of ${r0(pool.carbs[1])} g, which leaves little room for fat.`) : '';
+  // caffeine and the dailies sit under Fat and Fiber, beside the notes
+  return `<div class="card fsum"><button data-act="nutrients" aria-label="All nutrients">
+    <span class="fms">${one('kcal', 'Calories', { spare: b?.kcal })}${one('p', 'Protein', { floor: true })}${one('c', 'Carbs')}${one('f', 'Fat')}${one('fi', 'Fiber', { floor: true })}</span></button>
+    <div class="fsub"><button data-act="nutrients" tabindex="-1">${notes || line('All nutrients')}</button>${cafBox(date)}${dailyBox(date)}</div>${soft}</div>`;
 }
 // the seven days up to the one on screen's week; days with nothing logged say so instead of showing 0
 function week(date) {
@@ -87,21 +89,34 @@ try { folds = new Set(JSON.parse(localStorage.getItem(FOLDS) || '[]')); } catch 
 const saveFolds = () => { try { localStorage.setItem(FOLDS, JSON.stringify([...folds].slice(-200))); } catch {} };
 let outs = new Map(); // planned foods that fall in a fast
 const rowMain = (e, n) => `<button class="fline" data-act="foodsel" data-id="${e.id}" aria-pressed="${st0.sel.has(e.id)}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
+// a logged supplement: its dose, and its macros only when it has any
+const suppRow = (l) => {
+  const on = st0.sel.has(l.id), name = X.shortOf(l), s = S.get('supps', l.supp);
+  const sub = [l.per100 ? 'Needs its dose, not counted yet' : l.dose, l.n?.caf >= 1 ? `${r0(l.n.caf)} mg caffeine` : ''].filter(Boolean).join(' · ');
+  return `<div class="frow supp ${on ? 'on' : ''}"><button class="fck" data-act="foodsel" data-id="${esc(l.id)}" role="checkbox" aria-checked="${on}" aria-label="Select ${esc(name)}">${on ? icon('check') : ''}</button>
+    <button class="fline" data-act="foodsel" data-id="${esc(l.id)}" aria-pressed="${on}"><span class="fname1"><b>${esc(name)}</b> <small>${esc(sub)}</small></span>${l.n?.kcal >= 1 ? cells(l.n) : ''}</button></div>`;
+};
+// what's in the log: foods and logged supplements, by the time they were had
+const item = (id) => S.get('foodlog', id) || S.get('supplog', id);
+const logOf = (date) => [...F.allOn(date), ...F.suppsOn(date)].sort((a, b) => a.min - b.min);
+const total = (list) => { const n = F.sum(list.filter((e) => !e.supp)); for (const l of list) if (l.supp) for (const k of F.NUTS) n[k] += l.n?.[k] || 0; return n; };
+const things = (ids) => { const s = ids.filter((id) => S.get('supplog', id)).length, n = ids.length, w = !s ? 'food' : s === n ? 'supplement' : 'item'; return `${n} ${w}${n === 1 ? '' : 's'}`; };
 // tapping a food selects it, planned or eaten, and the bar at the bottom has what to do with it. A planned one's box
 // always means you had it
 const row = (e) => {
+  if (e.supp) return suppRow(e);
   const n = F.nutrition(e), on = st0.sel.has(e.id);
   if (e.plan) return `<div class="frow plan ${on ? 'on' : ''}"><button class="fck" data-act="foodhad" data-id="${e.id}" ${e.date > today() ? 'disabled' : ''} role="checkbox" aria-checked="false" aria-label="I had ${esc(F.nameOf(e.food))}"></button>${rowMain(e, n)}</div>`;
   return `<div class="frow ${on ? 'on' : ''}"><button class="fck" data-act="foodsel" data-id="${e.id}" role="checkbox" aria-checked="${on}" aria-label="Select ${esc(F.nameOf(e.food))}">${on ? icon('check') : ''}</button>
     ${rowMain(e, n)}</div>`;
 };
 function timeline(date) {
-  const list = F.allOn(date), now = date === today() ? Math.floor(F.nowMin() / 60) : -1;
+  const list = logOf(date), now = date === today() ? Math.floor(F.nowMin() / 60) : -1;
   const by = new Map();
   for (const e of list) { const h = Math.floor(e.min / 60); if (!by.has(h)) by.set(h, []); by.get(h).push(e); }
   const hours = S.settings.foodAllHours ? Array.from({ length: 24 }, (_, h) => h) : [...new Set([...by.keys(), ...(now >= 0 ? [now] : [])])].sort((a, b) => a - b);
   return hours.map((h) => {
-    const l = by.get(h) || [], had = l.filter((e) => !e.plan), pl = l.filter((e) => e.plan), n = F.sum(had);
+    const l = by.get(h) || [], had = l.filter((e) => !e.plan), pl = l.filter((e) => e.plan), n = total(had);
     const min = h === now ? F.nowMin() : h * 60;
     // (one with something selected in it stays open)
     const shut = had.length > 0 && folds.has(`${date}|${h}`) && !l.some((e) => st0.sel.has(e.id)), fold = had.length > 0 && !st0.sel.size, act = `data-act="foodhour" data-h="${h}"`;
@@ -118,13 +133,13 @@ export function viewFood() {
   const list = F.allOn(date), waiting = past ? F.planOn(date) : [];
   // the watch's number arrives late: ask for it, and redraw if it changed
   if (isNative && S.settings.hcCalories && K.metFor(date)) queueMicrotask(async () => { const was = JSON.stringify(L.buffer(date)); await K.refreshWatch(date, hcWorkoutStats); if (JSON.stringify(L.buffer(date)) !== was && ui.tab === 'food' && !ui.stack.length) render(); });
-  for (const id of st0.sel) if (!S.get('foodlog', id)) st0.sel.delete(id);
+  for (const id of st0.sel) if (!item(id)) st0.sel.delete(id);
   const prev = F.allOn(C.addDays(date, -1)).length;
-  const sel = [...st0.sel].map((id) => S.get('foodlog', id));
-  const one = sel.length === 1, acts = [...(one ? [['foodeditsel', 'Edit']] : []), ...(sel.length && !ahead && sel.every((e) => e.plan) ? [['foodhadsel', one ? 'I had this' : 'I had these']] : date === today() ? [['foodunhad', 'Change to planned']] : [])];
+  const sel = [...st0.sel].map(item), pills = sel.some((e) => e.supp), foods = sel.some((e) => !e.supp); // (with both picked, what only fits food leaves the supplements be)
+  const one = sel.length === 1, acts = [...(one && (!pills || S.get('supps', sel[0].supp)) ? [['foodeditsel', pills ? 'Edit supplement' : 'Edit']] : []), ...(sel.length && !ahead && sel.every((e) => e.plan) ? [['foodhadsel', one ? 'I had this' : 'I had these']] : date === today() && foods ? [['foodunhad', 'Change to planned']] : [])];
   const foot = sel.length
-    ? `<div class="ffoot fselbar"><div><b>${sel.length} selected</b><span>${r0(F.sum(sel).kcal)} kcal · ${r0(F.sum(sel).p)} P</span><button class="icon sm" data-act="foodunsel" aria-label="Clear selection">${icon('x')}</button></div>
-        ${acts.length ? `<div class="btns">${acts.map(([act, l]) => `<button data-act="${act}">${l}</button>`).join('')}</div>` : ''}<div class="btns"><button data-act="foodmove" data-m="move">Move</button><button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodtorecipe">Recipe</button><button class="danger" data-act="foodremove">Remove</button></div></div>`
+    ? `<div class="ffoot fselbar"><div><b>${sel.length} selected</b><span>${r0(total(sel).kcal)} kcal · ${r0(total(sel).p)} P</span><button class="icon sm" data-act="foodunsel" aria-label="Clear selection">${icon('x')}</button></div>
+        ${acts.length ? `<div class="btns">${acts.map(([act, l]) => `<button data-act="${act}">${l}</button>`).join('')}</div>` : ''}<div class="btns"><button data-act="foodmove" data-m="move">Move</button>${!foods ? '' : '<button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodtorecipe">Recipe</button>'}<button class="danger" data-act="foodremove">Remove</button></div></div>`
     : `<div class="ffoot">${ahead ? '' : `<button class="primary" data-act="foodadd">Log food${plates.log.length ? ` (${plates.log.length})` : ''}</button>`}${past ? '' : `<button class="${ahead ? 'primary' : 'fplanbtn'}" data-act="foodadd" data-plan="1">Plan${ahead ? ' food' : ''}${plates.plan.length ? ` (${plates.plan.length})` : ''}</button>`}<button class="fscan" data-act="foodadd" data-tab="scan" ${ahead ? 'data-plan="1"' : ''} aria-label="Scan a barcode">${icon('scan')}</button></div>`;
   return `<header class="top daybar">
       <button class="icon" data-act="foodday" data-d="-1" aria-label="Day before">${icon('back')}</button>
@@ -133,38 +148,38 @@ export function viewFood() {
     </header>
     <div class="scroll food">
       ${progStrip(date)}${week(date)}${summary(date)}${fastStrip(date)}
-      <div class="fquick">${cafChip(date)}<button data-act="foodfill">Fill my day</button>${suppChips(date)}</div>
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
-      ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'Nothing logged on this day.' : ahead ? 'Nothing planned yet.' : 'Nothing logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
-      ${timeline(date)}${dayClose(date)}
+      ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'No food logged on this day.' : ahead ? 'Nothing planned yet.' : 'No food logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
+      ${timeline(date)}
+      <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button>${suppsBtn()}</div></footer>
     </div>${foot}`;
 }
 const goto = (d) => { st0.date = d; st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.foodday = (d) => goto(C.addDays(st0.date, Number(d.d)));
 A.foodgo = (d) => goto(d.date);
 A.foodsel = (d) => { st0.sel.has(d.id) ? st0.sel.delete(d.id) : st0.sel.add(d.id); render(); };
-A.foodeditsel = () => { const [id] = st0.sel; st0.sel.clear(); render(); A.foodedit1({ id }); };
+A.foodeditsel = () => { const [id] = st0.sel; const l = S.get('supplog', id); st0.sel.clear(); render(); if (l) A.suppopen({ id: l.supp }); else A.foodedit1({ id }); };
 A.foodunsel = () => { st0.sel.clear(); render(); };
 // tapping an hour folds its logged food away; while you're selecting, or when it's all planned, it selects the hour
 A.foodhour = (d) => {
-  if (!st0.sel.size && F.onDay(st0.date).some((e) => Math.floor(e.min / 60) === Number(d.h))) {
+  if (!st0.sel.size && logOf(st0.date).some((e) => !e.plan && Math.floor(e.min / 60) === Number(d.h))) {
     const k = `${st0.date}|${Number(d.h)}`;
     if (!folds.delete(k)) folds.add(k);
     saveFolds();
     return render();
   }
-  const ids = F.allOn(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id);
+  const ids = logOf(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id);
   const all = ids.every((id) => st0.sel.has(id));
   for (const id of ids) all ? st0.sel.delete(id) : st0.sel.add(id);
   render();
 };
 const undoable = (msg, undo) => toastAction(msg, 'Undo', async () => { await undo(); render(); });
-A.foodremove = async () => { const ids = [...st0.sel]; const undo = await F.remove(ids); st0.sel.clear(); render(); undoable(`Removed ${ids.length} food${ids.length === 1 ? '' : 's'}`, undo); };
+A.foodremove = async () => { const ids = [...st0.sel], msg = `Removed ${things(ids)}`, food = await F.remove(ids), supp = await X.untake(ids); st0.sel.clear(); render(); undoable(msg, async () => { await food(); await supp(); }); };
 // ticking planned foods as eaten
 const tick = async (ids) => { const undo = await F.had(ids); render(); undoable(`Logged ${ids.length} food${ids.length === 1 ? '' : 's'}`, undo); };
 A.foodhad = (d) => tick([d.id]);
 A.foodhadsel = () => { const ids = [...st0.sel]; st0.sel.clear(); return tick(ids); };
-A.foodunhad = async () => { const ids = [...st0.sel].filter((id) => !S.get('foodlog', id).plan), undo = await F.unhad(ids); st0.sel.clear(); render(); undoable(`${ids.length} food${ids.length === 1 ? '' : 's'} changed to planned`, undo); };
+A.foodunhad = async () => { const ids = [...st0.sel].filter((id) => { const e = S.get('foodlog', id); return e && !e.plan; }), undo = await F.unhad(ids); st0.sel.clear(); render(); undoable(`${ids.length} food${ids.length === 1 ? '' : 's'} changed to planned`, undo); };
 A.foodhadhour = (d) => tick(F.planOn(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id));
 A.foodhadday = () => tick(F.planOn(st0.date).map((e) => e.id));
 A.foodclearplan = async () => { const undo = await F.remove(F.planOn(st0.date).map((e) => e.id)); render(); undoable('Plan cleared', undo); };
@@ -176,13 +191,13 @@ A.foodmenu = async () => {
   const date = st0.date, tg = F.targetOn(date), n = F.allOn(date).length;
   const b = (m, l, sub = '') => `<button data-m="${m}">${l}${sub ? `<span class="muted small block">${sub}</span>` : ''}</button>`;
   const v = await modal(`<label class="lab" for="fday">Go to a day</label><input type="date" id="fday" value="${date}"><div class="btns col2">
-    ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${n ? b('all', 'Select the whole day') : ''}
+    ${date === today() ? '' : b('today', 'Today')}${b('prev', date >= today() ? 'Plan the same as the day before' : 'Copy the day before here')}${logOf(date).length ? b('all', 'Select the whole day') : ''}
     ${tg?.shift ? b('train', tg.train ? 'Make it a rest day' : 'Make it a training day', 'Moves the extra calories') : ''}
     ${b('hours', S.settings.foodAllHours ? 'Hide empty hours' : 'Show every hour')}${b('targets', 'Targets')}${b('fasting', 'Fasting', S.settings.fast?.on ? 'On' : 'Off')}</div>`);
   if (!v) return;
   if (v === 'today') return goto(today());
   if (v === 'prev') return A.foodcopyprev();
-  if (v === 'all') { F.allOn(date).forEach((e) => st0.sel.add(e.id)); return render(); }
+  if (v === 'all') { logOf(date).forEach((e) => st0.sel.add(e.id)); return render(); }
   if (v === 'train') { await S.saveSettings({ foodTrain: { ...(S.settings.foodTrain || {}), [date]: tg.train ? 0 : 1 } }); return render(); }
   if (v === 'fasting') return A.fasting();
   if (v === 'hours') { await S.saveSettings({ foodAllHours: !S.settings.foodAllHours }); return render(); }
@@ -191,27 +206,27 @@ A.foodmenu = async () => {
 document.addEventListener('change', (ev) => { if (ev.target.id === 'fday' && ev.target.value) { modal.close?.(); goto(ev.target.value); } });
 
 // ---- copy or move to another day or time
-const spread = (st) => { const m = st.ids.map((id) => S.get('foodlog', id)?.min ?? 0); return [Math.min(...m), Math.max(...m)]; };
+const spread = (st) => { const m = st.ids.map((id) => item(id)?.min ?? 0); return [Math.min(...m), Math.max(...m)]; };
 const clampMin = (m) => Math.max(0, Math.min(1439, m));
 // where each one lands: the first at the time picked and the rest as far after it as they were, or all together
 const placed = (st, min) => clampMin(st.together ? st.min : min + st.min - spread(st)[0]);
 // planned or eaten: a day ahead is always a plan and a day gone never is, unless it only changes time there
 const planned = (st, e) => (st.date > today() ? true : st.date < today() ? st.move && e.date === st.date && !!e.plan : st.as == null ? !!e.plan : st.as);
 export function sheetFoodMove(st) {
-  const n = st.ids.length, es = st.ids.map((id) => S.get('foodlog', id)).filter(Boolean), [a, b] = spread(st), same = st.move && es.every((e) => e.date === st.date);
+  const es = st.ids.map(item).filter(Boolean), [a, b] = spread(st), same = st.move && es.every((e) => e.date === st.date);
   const chip = (d, l) => `<button class="chip ${st.date === d ? 'on' : ''}" data-act="fmday" data-date="${d}">${l}</button>`;
   const pick = (on, act, v, l) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`;
   const mixed = es.some((e) => e.plan) && es.some((e) => !e.plan), as = st.as ?? (mixed ? null : !!es[0]?.plan);
-  return `${sheetHead(`${st.move ? 'Move' : 'Copy'} ${n} food${n === 1 ? '' : 's'}`)}<div class="scroll form">
+  return `${sheetHead(`${st.move ? 'Move' : 'Copy'} ${things(st.ids)}`)}<div class="scroll form">
     <label class="lab" for="fm-time">${a === b || st.together ? 'Time' : 'Time of the first one'}</label><input id="fm-time" type="time" data-chg="fmclock" value="${toClock(st.min)}">
     <div class="chips">${st.date === today() ? '<button class="chip" data-act="fmstep" data-v="now">Now</button>' : ''}${[[-60, '−1 hr'], [-30, '−30 min'], [30, '+30 min'], [60, '+1 hr']].map(([v, l]) => `<button class="chip" data-act="fmstep" data-v="${v}">${l}</button>`).join('')}</div>
     ${a === b ? '' : `<div class="chips">${pick(!st.together, 'fmtime', '', 'Keep them spaced out')}${pick(st.together, 'fmtime', '1', 'All at this time')}</div>${st.together ? '' : `<p class="muted small">The last one lands at ${clockName(placed(st, b))}.</p>`}`}
     <label class="lab">Day</label><div class="chips">${chip(C.addDays(today(), -1), 'Yesterday')}${chip(today(), 'Today')}${chip(C.addDays(today(), 1), 'Tomorrow')}</div>
     <input type="date" data-chg="fmdate" value="${st.date}" aria-label="Day">
-    ${st.date === today() && !same ? `<label class="lab">As</label><div class="chips">${mixed ? pick(as == null, 'fmas', '', 'As they are') : ''}${pick(as === false, 'fmas', '0', 'Eaten')}${pick(as === true, 'fmas', '1', 'Planned')}</div>` : ''}
+    ${st.date === today() && !same && es.some((e) => !e.supp) ? `<label class="lab">As</label><div class="chips">${mixed ? pick(as == null, 'fmas', '', 'As they are') : ''}${pick(as === false, 'fmas', '0', 'Eaten')}${pick(as === true, 'fmas', '1', 'Planned')}</div>` : ''}
     <button class="primary wide" data-act="fmgo">${st.move ? 'Move' : 'Copy'} to ${same ? '' : `${esc(dateLabel(st.date))}, `}${clockName(st.min)}</button></div>`;
 }
-A.foodmove = (d) => { const st = { type: 'foodmove', ids: [...st0.sel], move: d.m === 'move', date: d.m === 'copy' && st0.date === today() ? C.addDays(today(), 1) : d.m === 'copy' ? today() : st0.date, together: false, as: null }; push({ ...st, min: spread(st)[0] }); };
+A.foodmove = (d) => { const st = { type: 'foodmove', ids: [...st0.sel].filter((id) => d.m === 'move' || S.get('foodlog', id)), move: d.m === 'move', date: d.m === 'copy' && st0.date === today() ? C.addDays(today(), 1) : d.m === 'copy' ? today() : st0.date, together: false, as: null }; push({ ...st, min: spread(st)[0] }); };
 A.fmas = (d) => { top().as = d.v === '' ? null : d.v === '1'; renderLayer(); };
 A.fmday = (d) => { top().date = d.date; renderLayer(); };
 A.fmdate = (d) => { if (d.value) { top().date = d.value; renderLayer(); } };
@@ -219,14 +234,16 @@ A.fmtime = (d) => { top().together = !!d.v; renderLayer(); };
 A.fmstep = (d) => { const st = top(); st.min = d.v === 'now' ? F.nowMin() : clampMin(st.min + Number(d.v)); renderLayer(); };
 A.fmclock = (d) => { if (d.value) { top().min = fromClock(d.value); renderLayer(); } };
 A.fmgo = async () => {
-  const st = top(), n = st.ids.length, es = st.ids.map((id) => S.get('foodlog', id)).filter(Boolean);
+  const st = top(), es = st.ids.map(item).filter(Boolean), pills = es.filter((e) => e.supp).map((e) => e.id), what = things(st.ids);
+  if (pills.length && st.date > today()) return toast('Supplements are logged on the day you take them');
   if (st.move && es.every((e) => e.date === st.date && placed(st, e.min) === e.min)) return toast('Pick another time or day');
-  const same = st.move && es.every((e) => e.date === st.date), undo = await F.transfer(st.ids, st.date, (e) => placed(st, e.min), st.move, (e) => planned(st, e));
+  const same = st.move && es.every((e) => e.date === st.date), food = st.ids.filter((id) => !pills.includes(id));
+  const undoFood = food.length ? await F.transfer(food, st.date, (e) => placed(st, e.min), st.move, (e) => planned(st, e)) : null, undoSupp = pills.length ? await X.moveTaken(pills, st.date, (l) => placed(st, l.min)) : null;
   // where they land is opened, so they're there to see
   for (const e of es) folds.delete(`${st.date}|${Math.floor(placed(st, e.min) / 60)}`);
   saveFolds();
   st0.sel.clear(); pop();
-  undoable(`${n} food${n === 1 ? '' : 's'} ${st.move ? 'moved' : 'copied'} to ${same ? clockName(st.min) : dateLabel(st.date)}`, undo);
+  undoable(`${what} ${st.move ? 'moved' : 'copied'} to ${same ? clockName(st.min) : dateLabel(st.date)}`, async () => { await undoFood?.(); await undoSupp?.(); });
 };
 
 // ---- targets
@@ -277,7 +294,7 @@ A.foodadd = (d) => {
 const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.plan ? F.planOn(st.date) : [])]);
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
-  if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'On your list every day to tick off.'}</span></div>`;
+  if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'Logged together with one tap on Daily.'}</span></div>`;
   if (st.into) { const n = F.sum(st.into.draft.items); return `<div class="fban"><span>Adding to <b>${esc(st.into.draft.name || 'your recipe')}</b></span><span>${r0(n.kcal)} kcal · ${r0(n.p)} P</span></div>`; }
   const t = F.targetOn(st.date), day = F.dayTotal(st.date), n = F.sum([...plate, ...(st.plan ? F.planOn(st.date) : [])]);
   const left = t?.kcal ? `${r0(t.kcal - day.kcal - n.kcal)} kcal` : null, pl = t?.p ? `${r0(Math.max(0, t.p - day.p - n.p))} P` : null;
@@ -735,7 +752,7 @@ A.recipeopen = () => push({ type: 'recipe', draft: structuredClone(S.get('foods'
 A.recipeadd = () => push({ type: 'foodadd', tab: 'search', q: '', date: st0.date, min: F.nowMin(), lib: 'fav', quick: {}, text: '', into: top() });
 A.recipeitem = (d) => { const st = top(), e = st.draft.items[d.i]; push({ type: 'fooditem', mode: 'recipe', i: Number(d.i), into: st, food: e.food, qty: String(e.qty), u: e.u }); };
 A.recipedel = (d) => { top().draft.items.splice(d.i, 1); renderLayer(); };
-A.foodtorecipe = () => push({ type: 'recipe', draft: { name: '', serves: 1, items: [...st0.sel].map((id) => S.get('foodlog', id)).map((e) => ({ food: F.bare(e.food), qty: e.qty, u: e.u })) } });
+A.foodtorecipe = () => push({ type: 'recipe', draft: { name: '', serves: 1, items: [...st0.sel].map((id) => S.get('foodlog', id)).filter(Boolean).map((e) => ({ food: F.bare(e.food), qty: e.qty, u: e.u })) } });
 A.recipedelete = async () => { top().id = top().draft.id; await A.foodowndel(); };
 A.recipesave = async () => {
   const d = top().draft;

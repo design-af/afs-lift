@@ -128,20 +128,17 @@ export function barData() {
 }
 
 // ---- the calories and macros widget (MacroWidget.kt): a week of days keyed by date. Each has the targets (t), how
-// many supplements are due (s), and what's eaten (n) and ticked (k) now, with every supplement ticked (on) and
-// with them unticked (off), so its supplement button can move the numbers without the app.
+// many supplements are due (s), and what's eaten (n) and ticked (k) now, and with every supplement ticked (on), so
+// its supplement button can move the numbers without the app.
 const KEYS = ['kcal', 'p', 'c', 'f', 'fi'];
 const slim = (n) => Object.fromEntries(KEYS.map((k) => [k, Math.round(n[k] || 0)]));
-// unticking takes back what the widget ticked, or everything when the ticks were made in the app
-const untick = (date) => { const l = F.suppsOn(date).filter(X.isDaily), w = l.filter((x) => x.widget); return w.length ? w : l; };
 export function macroDay(date) {
   const n = F.dayTotal(date), set = F.targetOn(date), t = F.moved(set, n), due = X.dailiesOn(date), k = due.filter((s) => X.taken(date, s.id)).length;
-  const moved = (list, by) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += by * (x.n?.[key] || 0); const m = F.moved(set, o); return { n: slim(o), ...(m && m !== set ? { t: { c: m.c, f: m.f } } : {}) }; }; // carbs and fat move with the supplements too
-  const off = untick(date);
+  const plus = (list) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += x.n?.[key] || 0; const m = F.moved(set, o); return { n: slim(o), ...(m && m !== set ? { t: { c: m.c, f: m.f } } : {}) }; }; // carbs and fat move with the supplements too
   return {
     t: { ...(t ? { kcal: t.kcal || 0, p: t.p || 0, c: t.c || 0, f: t.f || 0 } : {}), fi: t ? F.fiberGoal(t.kcal) : 0, spare: L.buffer(date)?.kcal || 0 },
     s: { due: due.length },
-    now: { n: slim(n), k }, on: { ...moved(due.filter((s) => !X.taken(date, s.id)), 1), k: due.length }, off: { ...moved(off, -1), k: k - off.length },
+    now: { n: slim(n), k }, on: { ...plus(due.filter((s) => !X.taken(date, s.id))), k: due.length },
   };
 }
 const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => [d, macroDay(d)]));
@@ -154,12 +151,6 @@ export function closedNow(now = Date.now()) {
   if (st.state === 'fast') return full(st.day) ? { from: st.start, to: st.goal } : null;
   return st.state !== 'ready' && full(today()) ? { from: 0, to: T.stamp(C.addDays(today(), 1), 0) } : null;
 }
-// Every daily supplement due that day, ticked or unticked at once.
-export async function suppsAll(date, on, min = F.nowMin()) {
-  if (!on) return S.delMany('supplog', untick(date).map((l) => l.id));
-  for (const s of X.dailiesOn(date)) if (!X.taken(date, s.id)) await X.toggle(date, s.id, min, { widget: true });
-}
-
 let last = '';
 let timer = null;
 const attempt = (fn) => { try { return fn(); } catch { return null; } };
@@ -182,7 +173,7 @@ export function scheduleWidgetUpdate() {
 // Supplement ticks made on the Home Screen: { date: { on, min } }. The widget keeps them until they're logged here.
 export async function applyTaps(taps) {
   const days = Object.entries(taps || {});
-  for (const [date, t] of days) await suppsAll(date, !!t.on, t.min);
+  for (const [date, t] of days) if (t.on) await X.takeAll(date, t.min);
   return days.length;
 }
 export async function drainTaps() {

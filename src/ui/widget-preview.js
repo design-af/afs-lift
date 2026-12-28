@@ -3,7 +3,8 @@
 import * as C from '../calc.js';
 import { A, ui } from './state.js';
 import { esc, renderLayer, today } from './core.js';
-import { closedNow, fastSpans, macroDay, openFromWidget, suppsAll, widgetData } from './widget.js';
+import * as X from '../supps.js';
+import { closedNow, fastSpans, macroDay, openFromWidget, widgetData } from './widget.js';
 import APP_ICON from './app-icon.png';
 
 const n0 = (v) => C.num(v, 0);
@@ -58,6 +59,7 @@ A.wgo = (d) => openFromWidget(d.go);
 A.wsupps = async () => {
   const d = macroDay(today());
   if (!d.s.due) return openFromWidget('supps');
-  await suppsAll(today(), d.now.k < d.s.due);
+  if (d.now.k >= d.s.due) return openFromWidget('food'); // taken: they're in the log, to change or remove
+  await X.takeAll(today());
   if (ui.stack.length) renderLayer();
 };
