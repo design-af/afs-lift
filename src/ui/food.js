@@ -86,12 +86,13 @@ let folds = new Set();
 try { folds = new Set(JSON.parse(localStorage.getItem(FOLDS) || '[]')); } catch {}
 const saveFolds = () => { try { localStorage.setItem(FOLDS, JSON.stringify([...folds].slice(-200))); } catch {} };
 let outs = new Map(); // planned foods that fall in a fast
-const rowMain = (e, n) => `<button class="fline" data-act="foodedit1" data-id="${e.id}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
-// a planned food has a tick to say you had it; an eaten one has a circle to select it
+const rowMain = (e, n) => `<button class="fline" data-act="foodsel" data-id="${e.id}" aria-pressed="${st0.sel.has(e.id)}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
+// tapping a food selects it, planned or eaten, and the bar at the bottom has what to do with it. A planned one's box
+// always means you had it
 const row = (e) => {
   const n = F.nutrition(e), on = st0.sel.has(e.id);
-  if (e.plan && !st0.sel.size) return `<div class="frow plan"><button class="fck" data-act="foodhad" data-id="${e.id}" ${e.date > today() ? 'disabled' : ''} role="checkbox" aria-checked="false" aria-label="I had ${esc(F.nameOf(e.food))}"></button>${rowMain(e, n)}</div>`;
-  return `<div class="frow ${on ? 'on' : ''} ${e.plan ? 'plan' : ''}"><button class="fck" data-act="foodsel" data-id="${e.id}" role="checkbox" aria-checked="${on}" aria-label="Select ${esc(F.nameOf(e.food))}">${on ? icon('check') : ''}</button>
+  if (e.plan) return `<div class="frow plan ${on ? 'on' : ''}"><button class="fck" data-act="foodhad" data-id="${e.id}" ${e.date > today() ? 'disabled' : ''} role="checkbox" aria-checked="false" aria-label="I had ${esc(F.nameOf(e.food))}"></button>${rowMain(e, n)}</div>`;
+  return `<div class="frow ${on ? 'on' : ''}"><button class="fck" data-act="foodsel" data-id="${e.id}" role="checkbox" aria-checked="${on}" aria-label="Select ${esc(F.nameOf(e.food))}">${on ? icon('check') : ''}</button>
     ${rowMain(e, n)}</div>`;
 };
 function timeline(date) {
@@ -120,9 +121,10 @@ export function viewFood() {
   for (const id of st0.sel) if (!S.get('foodlog', id)) st0.sel.delete(id);
   const prev = F.allOn(C.addDays(date, -1)).length;
   const sel = [...st0.sel].map((id) => S.get('foodlog', id));
+  const one = sel.length === 1, acts = [...(one ? [['foodeditsel', 'Edit']] : []), ...(sel.length && !ahead && sel.every((e) => e.plan) ? [['foodhadsel', one ? 'I had this' : 'I had these']] : date === today() ? [['foodunhad', 'Change to planned']] : [])];
   const foot = sel.length
     ? `<div class="ffoot fselbar"><div><b>${sel.length} selected</b><span>${r0(F.sum(sel).kcal)} kcal · ${r0(F.sum(sel).p)} P</span><button class="icon sm" data-act="foodunsel" aria-label="Clear selection">${icon('x')}</button></div>
-        ${date === today() ? `<button class="wide" data-act="${sel.every((e) => e.plan) ? 'foodhadsel' : 'foodunhad'}">${sel.every((e) => e.plan) ? 'I had these' : 'Change to planned'}</button>` : ''}<div class="btns"><button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodmove" data-m="move">Move</button><button data-act="foodtorecipe">Recipe</button><button class="danger" data-act="foodremove">Remove</button></div></div>`
+        ${acts.length ? `<div class="btns">${acts.map(([act, l]) => `<button data-act="${act}">${l}</button>`).join('')}</div>` : ''}<div class="btns"><button data-act="foodmove" data-m="move">Move</button><button data-act="foodmove" data-m="copy">Copy</button><button data-act="foodtorecipe">Recipe</button><button class="danger" data-act="foodremove">Remove</button></div></div>`
     : `<div class="ffoot">${ahead ? '' : `<button class="primary" data-act="foodadd">Log food${plates.log.length ? ` (${plates.log.length})` : ''}</button>`}${past ? '' : `<button class="${ahead ? 'primary' : 'fplanbtn'}" data-act="foodadd" data-plan="1">Plan${ahead ? ' food' : ''}${plates.plan.length ? ` (${plates.plan.length})` : ''}</button>`}<button class="fscan" data-act="foodadd" data-tab="scan" ${ahead ? 'data-plan="1"' : ''} aria-label="Scan a barcode">${icon('scan')}</button></div>`;
   return `<header class="top daybar">
       <button class="icon" data-act="foodday" data-d="-1" aria-label="Day before">${icon('back')}</button>
@@ -141,6 +143,7 @@ const goto = (d) => { st0.date = d; st0.sel.clear(); render(); $('#main .scroll'
 A.foodday = (d) => goto(C.addDays(st0.date, Number(d.d)));
 A.foodgo = (d) => goto(d.date);
 A.foodsel = (d) => { st0.sel.has(d.id) ? st0.sel.delete(d.id) : st0.sel.add(d.id); render(); };
+A.foodeditsel = () => { const [id] = st0.sel; st0.sel.clear(); render(); A.foodedit1({ id }); };
 A.foodunsel = () => { st0.sel.clear(); render(); };
 // tapping an hour folds its logged food away; while you're selecting, or when it's all planned, it selects the hour
 A.foodhour = (d) => {
@@ -188,28 +191,42 @@ A.foodmenu = async () => {
 document.addEventListener('change', (ev) => { if (ev.target.id === 'fday' && ev.target.value) { modal.close?.(); goto(ev.target.value); } });
 
 // ---- copy or move to another day or time
-const isPlan = (st) => st.date > today() || (st.date === today() && st.plan);
+const spread = (st) => { const m = st.ids.map((id) => S.get('foodlog', id)?.min ?? 0); return [Math.min(...m), Math.max(...m)]; };
+const clampMin = (m) => Math.max(0, Math.min(1439, m));
+// where each one lands: the first at the time picked and the rest as far after it as they were, or all together
+const placed = (st, min) => clampMin(st.together ? st.min : min + st.min - spread(st)[0]);
+// planned or eaten: a day ahead is always a plan and a day gone never is, unless it only changes time there
+const planned = (st, e) => (st.date > today() ? true : st.date < today() ? st.move && e.date === st.date && !!e.plan : st.as == null ? !!e.plan : st.as);
 export function sheetFoodMove(st) {
-  const n = st.ids.length;
+  const n = st.ids.length, es = st.ids.map((id) => S.get('foodlog', id)).filter(Boolean), [a, b] = spread(st), same = st.move && es.every((e) => e.date === st.date);
   const chip = (d, l) => `<button class="chip ${st.date === d ? 'on' : ''}" data-act="fmday" data-date="${d}">${l}</button>`;
+  const pick = (on, act, v, l) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`;
+  const mixed = es.some((e) => e.plan) && es.some((e) => !e.plan), as = st.as ?? (mixed ? null : !!es[0]?.plan);
   return `${sheetHead(`${st.move ? 'Move' : 'Copy'} ${n} food${n === 1 ? '' : 's'}`)}<div class="scroll form">
-    <label class="lab">Day</label><div class="chips">${chip(today(), 'Today')}${chip(C.addDays(today(), 1), 'Tomorrow')}${chip(C.addDays(today(), -1), 'Yesterday')}</div>
+    <label class="lab" for="fm-time">${a === b || st.together ? 'Time' : 'Time of the first one'}</label><input id="fm-time" type="time" data-chg="fmclock" value="${toClock(st.min)}">
+    <div class="chips">${st.date === today() ? '<button class="chip" data-act="fmstep" data-v="now">Now</button>' : ''}${[[-60, '−1 hr'], [-30, '−30 min'], [30, '+30 min'], [60, '+1 hr']].map(([v, l]) => `<button class="chip" data-act="fmstep" data-v="${v}">${l}</button>`).join('')}</div>
+    ${a === b ? '' : `<div class="chips">${pick(!st.together, 'fmtime', '', 'Keep them spaced out')}${pick(st.together, 'fmtime', '1', 'All at this time')}</div>${st.together ? '' : `<p class="muted small">The last one lands at ${clockName(placed(st, b))}.</p>`}`}
+    <label class="lab">Day</label><div class="chips">${chip(C.addDays(today(), -1), 'Yesterday')}${chip(today(), 'Today')}${chip(C.addDays(today(), 1), 'Tomorrow')}</div>
     <input type="date" data-chg="fmdate" value="${st.date}" aria-label="Day">
-    <label class="lab">Time</label><div class="chips"><button class="chip ${st.min == null ? 'on' : ''}" data-act="fmtime" data-v="">Same times</button><button class="chip ${st.min != null ? 'on' : ''}" data-act="fmtime" data-v="set">All at once</button></div>
-    ${st.min != null ? `<input type="time" data-chg="fmclock" value="${toClock(st.min)}" aria-label="Time">` : ''}
-    <label class="lab">As</label><div class="chips">${st.date > today() ? '' : `<button class="chip ${isPlan(st) ? '' : 'on'}" data-act="fmas" data-v="">Eaten</button>`}${st.date < today() ? '' : `<button class="chip ${isPlan(st) ? 'on' : ''}" data-act="fmas" data-v="1">Planned</button>`}</div>
-    <button class="primary wide" data-act="fmgo">${st.move ? 'Move' : 'Copy'} to ${esc(dateLabel(st.date))}</button></div>`;
+    ${st.date === today() && !same ? `<label class="lab">As</label><div class="chips">${mixed ? pick(as == null, 'fmas', '', 'As they are') : ''}${pick(as === false, 'fmas', '0', 'Eaten')}${pick(as === true, 'fmas', '1', 'Planned')}</div>` : ''}
+    <button class="primary wide" data-act="fmgo">${st.move ? 'Move' : 'Copy'} to ${same ? '' : `${esc(dateLabel(st.date))}, `}${clockName(st.min)}</button></div>`;
 }
-A.foodmove = (d) => push({ type: 'foodmove', ids: [...st0.sel], move: d.m === 'move', date: st0.date === today() && d.m === 'copy' ? C.addDays(today(), 1) : today(), min: null, plan: [...st0.sel].some((id) => S.get('foodlog', id).plan) });
-A.fmas = (d) => { top().plan = !!d.v; renderLayer(); };
+A.foodmove = (d) => { const st = { type: 'foodmove', ids: [...st0.sel], move: d.m === 'move', date: d.m === 'copy' && st0.date === today() ? C.addDays(today(), 1) : d.m === 'copy' ? today() : st0.date, together: false, as: null }; push({ ...st, min: spread(st)[0] }); };
+A.fmas = (d) => { top().as = d.v === '' ? null : d.v === '1'; renderLayer(); };
 A.fmday = (d) => { top().date = d.date; renderLayer(); };
 A.fmdate = (d) => { if (d.value) { top().date = d.value; renderLayer(); } };
-A.fmtime = (d) => { top().min = d.v ? F.nowMin() : null; renderLayer(); };
-A.fmclock = (d) => { top().min = fromClock(d.value); };
+A.fmtime = (d) => { top().together = !!d.v; renderLayer(); };
+A.fmstep = (d) => { const st = top(); st.min = d.v === 'now' ? F.nowMin() : clampMin(st.min + Number(d.v)); renderLayer(); };
+A.fmclock = (d) => { if (d.value) { top().min = fromClock(d.value); renderLayer(); } };
 A.fmgo = async () => {
-  const st = top(), undo = await F.transfer(st.ids, st.date, st.min, st.move, isPlan(st));
+  const st = top(), n = st.ids.length, es = st.ids.map((id) => S.get('foodlog', id)).filter(Boolean);
+  if (st.move && es.every((e) => e.date === st.date && placed(st, e.min) === e.min)) return toast('Pick another time or day');
+  const same = st.move && es.every((e) => e.date === st.date), undo = await F.transfer(st.ids, st.date, (e) => placed(st, e.min), st.move, (e) => planned(st, e));
+  // where they land is opened, so they're there to see
+  for (const e of es) folds.delete(`${st.date}|${Math.floor(placed(st, e.min) / 60)}`);
+  saveFolds();
   st0.sel.clear(); pop();
-  undoable(`${isPlan(st) ? 'Planned for' : st.move ? 'Moved to' : 'Copied to'} ${dateLabel(st.date)}`, undo);
+  undoable(`${n} food${n === 1 ? '' : 's'} ${st.move ? 'moved' : 'copied'} to ${same ? clockName(st.min) : dateLabel(st.date)}`, undo);
 };
 
 // ---- targets

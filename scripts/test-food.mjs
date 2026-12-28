@@ -37,6 +37,15 @@ await t('copy, move and undo', async () => {
   await undo2();
   await (await F.remove([a.id]))(); assert.equal(F.onDay(day).length, 1);
 });
+await t('a mixed selection moves in time, each staying planned or eaten', async () => {
+  const d = '2026-03-12', it = [{ food: food('rice', 130, 3, 28, 0), qty: 100, u: 'g' }], [a] = await F.log(it, d, 720), [b] = await F.log(it, d, 765, true);
+  await S.put('foodlog', { ...b, sched: 'sx' });
+  const undo = await F.transfer([a.id, b.id], d, (e) => e.min + 60, true, (e) => !!e.plan), e = (x) => S.get('foodlog', x.id);
+  assert.deepEqual([e(a).min, !!e(a).plan, e(b).min, e(b).plan, e(b).sched], [780, false, 825, true, 'sx']);
+  await undo(); assert.deepEqual([e(a).min, e(b).min], [720, 765]);
+  await F.transfer([b.id], '2026-03-13', null, true, true); assert.equal(e(b).sched, undefined);
+  await S.delMany('foodlog', [a.id, b.id]);
+});
 await t('targets keep the days before', async () => {
   await S.saveSettings({ foodTargets: [] });
   assert.equal(F.targetOn(day), null);

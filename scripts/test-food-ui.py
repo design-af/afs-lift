@@ -215,7 +215,7 @@ async def steps(b, w, h, full, errs):
     await pg.click('[data-act=foodplate]'); await T(); await pg.click('[data-act=foodrepeat][data-v=daily]'); await T(); await shot('18e-repeat'); await pg.click('#layer .ffoot [data-act=foodlogplate]'); await T(300)
     check('planned for tomorrow, not logged', await pg.locator('.frow.plan').count() == 1 and await pg.locator('.frow:not(.plan)').count() == 0); await shot('18f-planned')
     await pg.click('[data-act=foodday][data-d="1"]'); await T(); check('and it repeats the day after', await pg.locator('.frow.plan').count() == 1)
-    await pg.locator('.frow.plan [data-act=foodedit1]').click(); await T(); await pg.click('[data-act=fistoprepeat]'); await T(); await pg.click('.modal .danger, .modal [data-m=ok]'); await T(300); check('stopping clears the days ahead', await pg.locator('.frow.plan').count() == 0)
+    await pg.locator('.frow.plan .fline').click(); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.click('[data-act=fistoprepeat]'); await T(); await pg.click('.modal .danger, .modal [data-m=ok]'); await T(300); check('stopping clears the days ahead', await pg.locator('.frow.plan').count() == 0)
     await pg.click('[data-act=foodday][data-d="-1"]'); await T(); check('tomorrow is clear too', await pg.locator('.frow.plan').count() == 0); await pg.click('[data-act=foodday][data-d="-1"]'); await T()
 
     # select, copy, undo, recipe
@@ -238,7 +238,7 @@ async def steps(b, w, h, full, errs):
     await pg.click('[data-act=foodownsave]'); await T()
     check('own food opens ready to log', '210' in await txt('#fi-out'), await txt('#fi-out')); await back(2)
     # edit an entry, partial day, survives a reload
-    await pg.locator('[data-act=foodedit1]').first.click(); await T(); await pg.fill('#fi-qty', '4'); await shot('23-edit'); await pg.click('[data-act=fisave]'); await T()
+    await pg.locator('.frow .fline').first.click(); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.fill('#fi-qty', '4'); await shot('23-edit'); await pg.click('[data-act=fisave]'); await T()
     check('an entry can be changed', '4 ' in await pg.locator('.frow small').first.inner_text())
     await pg.click('[data-act=foodmenu]'); await T(); await shot('24-menu'); await pg.click('.modal', position={'x': 5, 'y': 5}); await T()
     await pg.click('.npday [data-v=part]'); await T(); check('a day can be marked partly logged', 'Partly' in await txt('.npday')); await pg.click('.npday button'); await T(); await pg.click('.npday [data-v=full]'); await T(); check('a day can be closed', 'Full day' in await txt('.npday')); await pg.locator('.npday').scroll_into_view_if_needed(); await shot('25-closed')
@@ -318,7 +318,7 @@ async def search(b, w, h):
     await pg.click('.fsupps .edit'); await T(); await pg.click('[data-act=suppopen]'); await T(); await pg.fill('#sp-short', 'Multi'); await shot('38-short'); await pg.click('[data-act=suppsave]'); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
     check('its short name is on the day', (await txt('.fsupps [data-act=supptick]')).strip() == 'Multi')
     await pg.click('.ffoot [data-act=foodadd]'); await T(400); await find('banana'); await pg.locator('.ffood:has-text("Banana") [data-act=foodquickadd]').first.click(); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
-    await pg.locator('[data-act=foodedit1]').first.click(); await T(); await pg.click('[data-act=fishort]'); await T(); await pg.fill('#fsn', 'Nana'); await pg.click('.modal [data-m=set]'); await T(); await shot('39-food-name'); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await pg.locator('.frow .fline').first.click(); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.click('[data-act=fishort]'); await T(); await pg.fill('#fsn', 'Nana'); await pg.click('.modal [data-m=set]'); await T(); await shot('39-food-name'); await pg.locator('#layer [data-act=back]').first.click(); await T()
     check('a food shows its short name in the log', 'Nana' in await txt('.fhour .frow'))
     await pg.click('.ffoot [data-act=foodadd]'); await T(400); r = await find('nana'); check('either name finds it', 'Nana' in r and 'Nana' in await find('banana'), r[:150]); await pg.locator('#layer [data-act=back]').first.click(); await T()
     # a fish oil an earlier build saved with the numbers for 100 g
@@ -349,21 +349,28 @@ async def search(b, w, h):
     for k, v in (('name', 'Chili rice'), ('brand', 'BraimFood'), ('serving', '1'), ('kcal', '695'), ('p', '62')): await pg.fill(f'#fe-{k}', v)
     await pg.click('[data-act=foodownsave]'); await T(300); check('a serving called 1 reads as a serving', (await txt('.famt select')).strip() == 'serving'); await pg.click('[data-act=filog]'); await T(400)
     while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
-    await pg.click('[data-act=foodedit1]:has-text("Chili rice")'); await T(); await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-brand', 'BrainFood'); await pg.fill('#fe-name', 'Sweet chili rice'); await pg.click('[data-act=foodownsave]'); await T(300)
+    await pg.click('.fline:has-text("Chili rice")'); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-brand', 'BrainFood'); await pg.fill('#fe-name', 'Sweet chili rice'); await pg.click('[data-act=foodownsave]'); await T(300)
     r = await txt('#layer'); check('its entry shows the new name and brand', 'BrainFood' in r and 'BraimFood' not in r and 'sweet chili rice' in r.lower() and not await pg.locator('.modal').count(), r[:200])
     await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-kcal', '700'); await pg.click('[data-act=foodownsave]'); await T(300); check('new numbers ask about past entries', 'entry' in await txt('.modal')); await shot('48-ask-past'); await pg.click('.modal [data-m=yes]'); await T(300); check('and change them when told to', (await txt('#fi-out')).startswith('700')); await shot('49-renamed')
-    await pg.locator('#layer [data-act=back]').first.click(); await T(); check('and so does the day', await pg.locator('[data-act=foodedit1]:has-text("Sweet chili rice")').count() == 1)
+    await pg.locator('#layer [data-act=back]').first.click(); await T(); check('and so does the day', await pg.locator('.fline:has-text("Sweet chili rice")').count() == 1)
     # logged foods back to planned, together
-    n = await pg.locator('.frow:not(.plan)').count(); kc = await txt('.fsum'); d0 = [await pg.locator('.frow:not(.plan) [data-act=foodsel]').nth(i).get_attribute('data-id') for i in range(2)]
-    for i in d0: await pg.click(f'[data-act=foodsel][data-id="{i}"]'); await T()
+    n = await pg.locator('.frow:not(.plan)').count(); kc = await txt('.fsum'); d0 = [await pg.locator('.frow:not(.plan) .fck').nth(i).get_attribute('data-id') for i in range(2)]
+    for i in d0: await pg.click(f'.fck[data-act=foodsel][data-id="{i}"]'); await T()
     await shot('50-select'); await pg.click('[data-act=foodunhad]'); await T(300); check('selected foods go back to planned', await pg.locator('.frow.plan').count() >= 2 and await pg.locator('.frow:not(.plan)').count() == n - 2 and await txt('.fsum') != kc); await shot('51-planned')
     await pg.click('#toast .tact'); await T(300); check('and undo puts them back', await pg.locator('.frow:not(.plan)').count() == n and await txt('.fsum') == kc)
-    await pg.click(f'[data-act=foodsel][data-id="{d0[0]}"]'); await T(); await pg.click('[data-act=foodunhad]'); await T(300)
+    await pg.click(f'.fck[data-act=foodsel][data-id="{d0[0]}"]'); await T(); await pg.click('[data-act=foodunhad]'); await T(300)
     # an hour folds away what's logged and keeps what's planned
     kc = await txt('.fsum'); box = pg.locator(f'.fhour:has([data-id="{d0[0]}"])'); logged = await box.locator('.frow:not(.plan)').count(); await shot('52-open'); await box.locator('.fh').click(); await T()
     check('folding an hour hides its logged food only', logged >= 1 and await box.locator('.frow:not(.plan)').count() == 0 and await box.locator('.frow.plan').count() == 1 and await txt('.fsum') == kc); await shot('53-folded')
     await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('it stays folded', await box.locator('.frow:not(.plan)').count() == 0 and await box.locator('.frow.plan').count() == 1)
     await box.locator('header .fcols').first.click(); await T(); check('and its totals open it again', await box.locator('.frow:not(.plan)').count() == logged)
+    # a planned and a logged food, moved together
+    ids = f'.frow:has([data-id="{d0[0]}"]) .fline', f'.frow:has([data-id="{d0[1]}"]) .fline'
+    await pg.click(ids[0]); await T(); check('tapping a planned food selects it', '1 selected' in await txt('.fselbar') and 'I had this' in await txt('.fselbar') and 'Edit' in await txt('.fselbar')); await shot('54-one-planned')
+    await pg.click(ids[1]); await T(); check('and a logged one joins it', '2 selected' in await txt('.fselbar') and 'Edit' not in await txt('.fselbar')); await shot('55-mixed')
+    await pg.click('[data-act=foodmove][data-m=move]'); await T(); t0 = await pg.input_value('#fm-time'); await pg.click('[data-act=fmgo]'); await T(); check('nothing to move without a new time', await pg.locator('#fm-time').count() == 1); await pg.click('[data-act=fmstep][data-v="-60"]'); await T(); await pg.click('[data-act=fmstep][data-v="-60"]'); await T(); await shot('56-move')
+    t1 = await pg.input_value('#fm-time'); check('the time steps back by the hour', int(t1[:2]) == int(t0[:2]) - 2, f'{t0} {t1}'); await pg.click('[data-act=fmgo]'); await T(300)
+    at = await pg.locator('.fhour').first.inner_text(); check('both are at the new time, one still planned', await pg.locator('.fhour').first.locator('.frow').count() == 2 and await pg.locator('.fhour').first.locator('.frow.plan').count() == 1, at[:200]); await shot('57-moved'); kc2 = await txt('.fsum'); check('and the day adds up the same', kc2 == kc)
     await pg.click(f'[data-act=foodhad][data-id="{d0[0]}"]'); await T(300); check('a tick logs one again', await pg.locator('.frow:not(.plan)').count() == n)
     await pg.evaluate("() => document.documentElement.style.setProperty('--safe-t', '34px')"); await T(); check('the day bar clears the status bar', await pg.evaluate(top, '.daybar .icon') >= 34, await pg.evaluate(top, '.daybar .icon')); await shot('40-day')
     check('search: no page errors', not errs, '; '.join(errs)); await ctx.close()

@@ -148,11 +148,17 @@ export async function log(items, date, min, plan = false) {
   await S.putMany('foodlog', rows);
   return rows;
 }
-// Copies or moves entries to a day; min null keeps each one's own time.
+// Copies or moves entries to a day. min: a time for all of them, null for each one's own, or a function giving it;
+// plan can be a function too.
 export async function transfer(ids, date, min, move, plan = false) {
+  const at = (e) => (typeof min === 'function' ? min(e) : min ?? e.min), isPlan = (e) => (typeof plan === 'function' ? plan(e) : plan);
   const src = ids.map((id) => S.get('foodlog', id)).filter(Boolean);
   const t = Date.now();
-  const rows = src.map(({ plan: _, sched, ...e }, i) => ({ ...structuredClone(e), ...(plan ? { plan: true } : {}), id: move ? e.id : S.uid() + i, date, min: min == null ? e.min : min, i: t + i }));
+  const rows = src.map((was, i) => {
+    const { plan: _, sched, ...e } = structuredClone(was);
+    // one that repeats still does when only its time changes
+    return { ...e, ...(isPlan(was) ? { plan: true } : {}), ...(sched && move && e.date === date ? { sched } : {}), id: move ? e.id : S.uid() + i, date, min: at(was), i: t + i };
+  });
   const before = structuredClone(src);
   await S.putMany('foodlog', rows);
   return async () => { if (move) await S.putMany('foodlog', before); else await S.delMany('foodlog', rows.map((r) => r.id)); };
