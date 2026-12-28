@@ -145,13 +145,14 @@ export function macroDay(date) {
 const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => { F.ensurePlan(d); return [d, macroDay(d)]; })); // repeating plans too, for a day the app isn't opened
 // the eating window and the fast, now and next; null when fasting is off
 export const fastSpans = () => (T.cfg().on ? T.spans() : null);
-// The day was closed as complete: { from, to, day } with day how it went ({ date, n: eaten, t: targets }), and the fast it started, which the widget times until the eating
-// window opens again. With no fast to time it's whole until midnight. Missed some isn't complete.
-const went = (date) => { const d = macroDay(date), t = { ...d.t, ...d.now.t }; return { date, n: d.now.n, t: Object.fromEntries(KEYS.map((k) => [k, Math.round(t[k] || 0)])) }; };
+// Today was closed as complete: { date, from, to } of the fast it started, which the widget times until the eating
+// window opens again. With no fast to time, from is 0 and it's until midnight. Missed some isn't complete. From
+// midnight the widget is on the new day, with nothing eaten, and the fast carries on in fastSpans.
 export function closedNow(now = Date.now()) {
-  const full = (d) => S.settings.foodDays?.[d] === 'full', st = T.cfg().on ? T.status(now) : { state: 'none' };
-  if (st.state === 'fast') return full(st.day) ? { from: st.start, to: st.goal, day: went(st.day) } : null;
-  return st.state !== 'ready' && full(today()) ? { from: 0, to: T.stamp(C.addDays(today(), 1), 0), day: went(today()) } : null;
+  const date = today(), st = T.cfg().on ? T.status(now) : { state: 'none' };
+  if (S.settings.foodDays?.[date] !== 'full') return null;
+  if (st.state === 'fast') return st.day === date ? { date, from: st.start, to: st.goal } : null;
+  return st.state !== 'ready' ? { date, from: 0, to: T.stamp(C.addDays(date, 1), 0) } : null;
 }
 let last = '';
 let timer = null;

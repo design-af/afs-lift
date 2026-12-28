@@ -32,9 +32,9 @@ import kotlin.math.roundToInt
  * with every supplement ticked, so a tap can move the numbers too.
  *
  * fast is the stretches ahead, [{ k: open or fast, from, to }] in ms, so the top moves from the eating window to
- * the fast by itself; without it (fasting is off) the calories left are there. closed is { from, to } once the day is closed as
- * complete: when the eating window opens again (to) and the way there, or "Done" until midnight when there's no fast
- * to time (no from), over how that day went, day: { date, n: eaten, t: targets }.
+ * the fast by itself; without it (fasting is off) the calories left are there. closed is { date, from, to } once that
+ * day is closed as complete: when the eating window opens again (to) and the way there, or "Done" when there's no fast
+ * to time (no from), over how the day went. At midnight the new day takes over, empty, with the fast still at the top.
  */
 class MacroWidget : AppWidgetProvider() {
     companion object {
@@ -99,16 +99,14 @@ class MacroWidget : AppWidgetProvider() {
             }
 
             val fast = o.optJSONArray("fast")
-            val closed = o.optJSONObject("closed")?.takeIf { System.currentTimeMillis() < it.optLong("to") }
+            val closed = o.optJSONObject("closed")?.takeIf { it.optString("date") == today.toString() && System.currentTimeMillis() < it.optLong("to") }
             val grid = fast != null || closed != null
             views.setViewVisibility(R.id.mac_grid, if (grid) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.mac_day, if (grid) View.VISIBLE else View.GONE)
             for (b in BARS) views.setViewVisibility(b.second, if (closed == null) View.VISIBLE else View.GONE)
             if (closed != null) {
                 if (closed.optLong("from") > 0) time(context, views, closed, "✓ Done", accent) else top(views, "Done", "for today", 1, 1, accent)
-                // supplements ticked here since the app last ran count too, while it's still that day
-                val d = closed.optJSONObject("day") ?: JSONObject()
-                val off = how(views, if (d.optString("date") == today.toString()) eaten else d.optJSONObject("n") ?: JSONObject(), d.optJSONObject("t") ?: JSONObject())
+                val off = how(views, eaten, targets)
                 views.setTextViewText(R.id.mac_d_off_label, if (off == null) "" else if (off > 0) "Over target" else "Under target")
             } else if (fast != null) {
                 val s = running(fast)

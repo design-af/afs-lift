@@ -172,7 +172,7 @@ async def phone(b, errs):
     # closing the day starts the fast on the widget and marks the day
     await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
     f = w['fast']; check('closing the day: the widget times the fast it starts', [x['k'] for x in f] == ['fast'] and [w['closed'][k] for k in ('from', 'to')] == [f[0]['from'], f[0]['to']] and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))
-    check('with how the day went', w['closed']['day']['date'] == D and w['closed']['day']['n'] == w['food'][D]['now']['n'] and w['closed']['day']['t']['p'] > 0, w['closed'])
+    check('with how the day went', w['closed']['date'] == D and w['food'][D]['now']['n']['kcal'] == 610, w['closed'])
     # the supplement button would start the fast over, so the app asks before it logs them
     await pg.evaluate("() => { phone.go = 'daily'; phone.on.go(); }"); await T(300); t = await pg.inner_text('.modal'); await pg.click('.modal [data-m=no]'); await T(300)
     check('supplements that would start the fast over ask first', w['food'][D]['s'].get('ask') is True and 'Taking these now starts the fast over' in t and await pg.locator('.frow.supp:has-text("Whey")').count() == 0, (w['food'][D]['s'], t))
@@ -180,8 +180,10 @@ async def phone(b, errs):
     t = (await pg.inner_text('.wday')).split(); check('the preview has the numbers and the buttons under it', all(x in t for x in ('Calories', 'Protein', 'Carbs', 'Fat', 'Fiber')) and await pg.locator('.wmac.closed .wbtns button').count() == 3, t)
     t = (await pg.inner_text('.wmac .wk')).split(); check('the calories make way for when it ends', t[1:] == ['AM', '✓', 'Done'] and ':' in t[0], t)
     if os.environ.get('SHOTS'): await pg.clock.run_for(1000); await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/closed.png')
-    await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('it goes on past midnight', c == w['closed'], c)
-    await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); c = await pg.evaluate("() => window.phone.widget.closed"); check('until the eating window opens again', c is None, c)
+    await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); n = (await st())['widget']; x = await preview()
+    check('after midnight the widget is on the new day, with nothing eaten', n['closed'] is None and n['food'][day(1)]['now']['n']['kcal'] == 0 and x['day'][:2] == ['0', '/'] and x['bars'] == 5, (n['closed'], x))
+    check('and the fast goes on at the top', n['fast'] == f and x['top'][1:] == ['AM', 'Fasting'], (n['fast'], x)); await back(pg)
+    await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200)
     x = await preview(); check('a fast that is long enough says ready to eat', x['top'] == ['Ready', 'to', 'eat'] and x['bars'] == 5, x); await back(pg)
 
 async def tapped(b, errs):
