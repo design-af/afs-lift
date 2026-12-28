@@ -1874,7 +1874,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .whrow { display: flex; justify-content: space-between; }
 .whbar { width: 327px; height: 95px; display: flex; align-items: center; gap: 21px; }
 /* no card behind them: white words with a tight shadow, bars and buttons on a nearly solid gray */
-.wcard *, .wmain * { text-shadow: 0 .5px 2.5px #000; }
+.wcard *, .wmain * { text-shadow: 0 .5px 2.5px #000, 0 .5px 2.5px #000, 0 .5px 2.5px #000; }
 .whbar.right { flex-direction: row-reverse; }
 .wapp { width: 66px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; line-height: 15px; color: #fff; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .wapp img, .wapp i { width: 66px; height: 66px; border-radius: 23px; display: block; }

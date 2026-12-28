@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What both widgets go in. A text has only one shadow and one isn't dark enough on a light wallpaper, so the same
+     texts are also under the real ones, for their shadows: see Widgets.stack. The root's id and clipToOutline keep the
+     launcher from rounding off the corners. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToOutline="true">
+    <FrameLayout
+        android:id="@+id/stack_under"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:importantForAccessibility="noHideDescendants" />
+    <FrameLayout
+        android:id="@+id/stack_top"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false" />
+</FrameLayout>

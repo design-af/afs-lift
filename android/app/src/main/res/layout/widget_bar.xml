@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AFS Lift bar widget (4×1): the app icon and its name, placed like the icons around it, and beside it today
-     and this week's dots, with no card behind them. The root's id and clipToOutline keep the launcher from rounding it off. The icon is here twice, one for each end; LiftBarWidget shows one of them. -->
+     and this week's dots, with no card behind them. The icon is here twice, one for each end; LiftBarWidget shows one of them. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background"
+    android:id="@+id/bar_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipChildren="false"
-    android:clipToOutline="true"
     android:baselineAligned="false"
     android:gravity="center_vertical"
     android:orientation="horizontal">

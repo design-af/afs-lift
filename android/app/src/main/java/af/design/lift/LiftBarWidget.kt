@@ -29,13 +29,16 @@ class LiftBarWidget : AppWidgetProvider() {
         private const val ICON = 203f / 1440
         private const val PITCH = 266f / 1440
 
-        fun draw(context: Context, mgr: AppWidgetManager, id: Int) {
+        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context) { layer(context, it) })
+
+        private fun layer(context: Context, under: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_bar)
             val o = Widgets.data(context)
             val accent = Widgets.color(o, "accent", "#3D82FF")
             val right = o.optString("iconSide") == "right"
-            views.setViewVisibility(R.id.bar_app_start, if (right) View.GONE else View.VISIBLE)
-            views.setViewVisibility(R.id.bar_app_end, if (right) View.VISIBLE else View.GONE)
+            val icon = if (under) View.INVISIBLE else View.VISIBLE // its name has the launcher's own lighter shadow
+            views.setViewVisibility(R.id.bar_app_start, if (right) View.GONE else icon)
+            views.setViewVisibility(R.id.bar_app_end, if (right) icon else View.GONE)
             try {
                 val bar = o.optJSONObject("bar")
                 val today = LocalDate.now()
@@ -74,19 +77,20 @@ class LiftBarWidget : AppWidgetProvider() {
             if (Build.VERSION.SDK_INT >= 31) {
                 val px = TypedValue.COMPLEX_UNIT_PX
                 val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
-                val icon = screen * ICON
-                val gap = screen * PITCH - icon
-                for (v in intArrayOf(R.id.bar_app_start, R.id.bar_app_end, R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutWidth(v, icon, px)
-                for (v in intArrayOf(R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutHeight(v, icon, px)
+                val size = screen * ICON
+                val gap = screen * PITCH - size
+                for (v in intArrayOf(R.id.bar_app_start, R.id.bar_app_end, R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutWidth(v, size, px)
+                for (v in intArrayOf(R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutHeight(v, size, px)
                 views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_START, if (right) 0f else gap, px)
                 views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_END, if (right) gap else 0f, px)
             }
+            if (under) return views
             Widgets.open(context, 2, null)?.let {
                 views.setOnClickPendingIntent(R.id.bar_app_start, it)
                 views.setOnClickPendingIntent(R.id.bar_app_end, it)
             }
             Widgets.open(context, 3, "workout")?.let { views.setOnClickPendingIntent(R.id.bar_card, it) }
-            mgr.updateAppWidget(id, views)
+            return views
         }
     }
 

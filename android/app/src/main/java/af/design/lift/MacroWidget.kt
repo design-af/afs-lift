@@ -57,7 +57,9 @@ class MacroWidget : AppWidgetProvider() {
             return day?.optJSONObject(if (tapped) "on" else "now")
         }
 
-        fun draw(context: Context, mgr: AppWidgetManager, id: Int) {
+        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context) { layer(context, it) })
+
+        private fun layer(context: Context, under: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_macros)
             val o = Widgets.data(context)
             val accent = Widgets.color(o, "accent", "#3D82FF")
@@ -125,6 +127,13 @@ class MacroWidget : AppWidgetProvider() {
                 }
             }
             if (closed != null) for ((_, id) in DAY + ("" to R.id.mac_d_off)) views.setTextColor(id, Color.WHITE)
+            if (under) {
+                views.setViewVisibility(R.id.mac_btns, View.INVISIBLE)
+                views.setViewVisibility(R.id.mac_kcal_bar, View.INVISIBLE)
+                for (c in CELLS) views.setViewVisibility(c.bar, View.INVISIBLE)
+                if (closed == null) for ((_, b) in BARS) views.setViewVisibility(b, View.INVISIBLE)
+                return views
+            }
             redraw(context, fast, closed)
 
             views.setInt(R.id.mac_add_bg, "setColorFilter", accent)
@@ -139,7 +148,7 @@ class MacroWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mac_supp_count, if (ticked in 1 until due) View.VISIBLE else View.GONE)
             views.setContentDescription(R.id.mac_supp_btn, if (all) "Supplements taken" else "Take today's supplements")
 
-            Widgets.open(context, 4, "food")?.let { views.setOnClickPendingIntent(android.R.id.background, it) }
+            Widgets.open(context, 4, "food")?.let { views.setOnClickPendingIntent(R.id.mac_root, it) }
             Widgets.open(context, 5, "log")?.let { views.setOnClickPendingIntent(R.id.mac_add_btn, it) }
             Widgets.open(context, 6, "camera")?.let { views.setOnClickPendingIntent(R.id.mac_cam_btn, it) }
             // Nothing to tick yet: the button leads to setting them up. All taken: to the log. Enough calories in them to
@@ -150,7 +159,7 @@ class MacroWidget : AppWidgetProvider() {
                 else if (due > 0) PendingIntent.getBroadcast(context, 7, Intent(context, MacroWidget::class.java).setAction(ACTION_SUPPS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 else Widgets.open(context, 8, "supps")
             if (tap != null) views.setOnClickPendingIntent(R.id.mac_supp_btn, tap)
-            mgr.updateAppWidget(id, views)
+            return views
         }
 
         private fun running(list: JSONArray): JSONObject? {

@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Calories and macros widget (2×2): what's left today, and buttons for logging, logging a picture and supplements.
      Text is in dp because the widget has a fixed size to fit in. There's no card: everything reaches the widget's edges,
-     in line with the icons around it. The root's id and clipToOutline keep the launcher from rounding off its corners. -->
+     in line with the icons around it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background"
+    android:id="@+id/mac_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipChildren="false"
-    android:clipToOutline="true">
+    android:clipChildren="false">
     <!-- once the day is closed: when the fast ends in place of the calories, the fast on their bar, and the day's numbers below (mac_day) -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -167,23 +166,23 @@
                             android:layout_marginStart="1dp"
                             android:text="Calories" />
                     </LinearLayout>
+                    <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
+                        <TextView
+                            android:id="@+id/mac_d_off"
+                            style="@style/WidgetMacroValue"
+                            android:layout_marginStart="1dp"
+                            android:layout_marginBottom="-2dp"
+                            android:textSize="20dp" />
+                        <TextView
+                            android:id="@+id/mac_d_off_label"
+                            style="@style/WidgetMacroLabel"
+                            android:layout_marginStart="1dp"
+                            android:text="Under target" />
+                    </LinearLayout>
+                </LinearLayout>
                 <ProgressBar
                     android:id="@+id/mac_d_kcal_bar"
                     style="@style/WidgetMacroBar" />
-            </LinearLayout>
-                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
-                    <TextView
-                        android:id="@+id/mac_d_off"
-                        style="@style/WidgetMacroValue"
-                        android:layout_marginStart="1dp"
-                        android:layout_marginBottom="-2dp"
-                        android:textSize="20dp" />
-                    <TextView
-                        android:id="@+id/mac_d_off_label"
-                        style="@style/WidgetMacroLabel"
-                        android:layout_marginStart="1dp"
-                        android:text="Under target" />
-                </LinearLayout>
             </LinearLayout>
             <LinearLayout
                 android:layout_width="match_parent"
@@ -265,6 +264,7 @@
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/mac_btns"
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:baselineAligned="false"

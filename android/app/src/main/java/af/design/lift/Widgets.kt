@@ -8,9 +8,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import org.json.JSONObject
+import android.widget.RemoteViews
 import java.time.LocalDate
 import java.time.ZoneId
+import org.json.JSONObject
 
 /**
  * What the Home Screen widgets share. The app hands over one JSON (WidgetDataPlugin) with a week of days
@@ -45,6 +46,16 @@ object Widgets {
         i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         if (go != null) i.putExtra(EXTRA_GO, go)
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** A widget over copies of its texts, whose shadows add up to a darker one. layer(true) is a copy: texts only. */
+    fun stack(ctx: Context, layer: (under: Boolean) -> RemoteViews): RemoteViews {
+        val all = RemoteViews(ctx.packageName, R.layout.widget_stack)
+        all.removeAllViews(R.id.stack_under)
+        all.removeAllViews(R.id.stack_top)
+        repeat(2) { all.addView(R.id.stack_under, layer(true)) }
+        all.addView(R.id.stack_top, layer(false))
+        return all
     }
 
     fun refreshAll(ctx: Context) {
