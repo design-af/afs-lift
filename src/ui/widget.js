@@ -128,20 +128,20 @@ export function barData() {
 }
 
 // ---- the calories and macros widget (MacroWidget.kt): a week of days keyed by date. Each has the targets (t), how
-// many supplements are due (s), and what's eaten (n) and ticked (k) now, and with every supplement ticked (on), so
+// many supplements are due (s), what's planned and not eaten yet (plan), and what's eaten (n) and ticked (k) now, and with every supplement ticked (on), so
 // its supplement button can move the numbers without the app.
 const KEYS = ['kcal', 'p', 'c', 'f', 'fi'];
 const slim = (n) => Object.fromEntries(KEYS.map((k) => [k, Math.round(n[k] || 0)]));
 export function macroDay(date) {
-  const n = F.dayTotal(date), set = F.targetOn(date), t = F.moved(set, n), due = X.dailiesOn(date), k = due.filter((s) => X.taken(date, s.id)).length;
+  const n = F.dayTotal(date), set = F.targetOn(date), t = F.moved(set, n), due = X.dailiesOn(date), k = due.filter((s) => X.taken(date, s.id)).length, pl = F.planOn(date);
   const plus = (list) => { const o = { ...n }; for (const x of list) for (const key of KEYS) o[key] += x.n?.[key] || 0; const m = F.moved(set, o); return { n: slim(o), ...(m && m !== set ? { t: { c: m.c, f: m.f } } : {}) }; }; // carbs and fat move with the supplements too
   return {
     t: { ...(t ? { kcal: t.kcal || 0, p: t.p || 0, c: t.c || 0, f: t.f || 0 } : {}), fi: t ? F.fiberGoal(t.kcal) : 0, spare: L.buffer(date)?.kcal || 0 },
-    s: { due: due.length },
+    s: { due: due.length }, ...(pl.length ? { plan: slim(F.sum(pl)) } : {}),
     now: { n: slim(n), k }, on: { ...plus(due.filter((s) => !X.taken(date, s.id))), k: due.length },
   };
 }
-const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => [d, macroDay(d)]));
+const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => { F.ensurePlan(d); return [d, macroDay(d)]; })); // repeating plans too, for a day the app isn't opened
 // the eating window and the fast, now and next; null when fasting is off and fiber is there instead
 export const fastSpans = () => (T.cfg().on ? T.spans() : null);
 // The day was closed as complete: { from, to } of the fast it started, which the widget's ring times until the eating

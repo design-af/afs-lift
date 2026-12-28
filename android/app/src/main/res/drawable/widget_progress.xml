@@ -6,6 +6,14 @@
             <solid android:color="#33FFFFFF" />
         </shape>
     </item>
+    <!-- planned food: stripes past the solid part, which is drawn over them -->
+    <item android:id="@android:id/secondaryProgress">
+        <clip android:clipOrientation="horizontal" android:gravity="left">
+            <bitmap
+                android:src="@drawable/widget_stripes"
+                android:tileMode="repeat" />
+        </clip>
+    </item>
     <item android:id="@android:id/progress">
         <scale android:scaleWidth="100%">
             <shape>

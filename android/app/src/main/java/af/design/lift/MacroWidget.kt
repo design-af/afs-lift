@@ -70,6 +70,7 @@ class MacroWidget : AppWidgetProvider() {
             val now = shown(context, day, today.toString())
             val eaten = now?.optJSONObject("n") ?: JSONObject()
             val target = day?.optJSONObject("t") ?: JSONObject()
+            val plan = day?.optJSONObject("plan") ?: JSONObject() // food planned and not eaten yet: only the bars show it
 
             // the same rules as the Macros tab: an exercise buffer softens going over, and protein and fiber
             // are goals to reach, so past them is a check and not a warning
@@ -81,7 +82,7 @@ class MacroWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.mac_kcal, (if (goal <= 0) kcal else if (buffered) left + spare else abs(left)).toString())
             views.setTextViewText(R.id.mac_kcal_label, if (goal <= 0) "kcal eaten" else if (buffered) "buffer left" else if (left >= 0) "kcal left" else "kcal over")
             views.setTextColor(R.id.mac_kcal, if (goal > 0 && left < 0 && !buffered) OVER else Color.WHITE)
-            bar(views, R.id.mac_kcal_bar, kcal, if (buffered) goal + spare else goal, if (left < 0 && !buffered) OVER else accent)
+            bar(views, R.id.mac_kcal_bar, kcal, if (buffered) goal + spare else goal, if (left < 0 && !buffered) OVER else accent, plan.optInt("kcal"))
             for (c in CELLS) {
                 val v = eaten.optDouble(c.key, 0.0).roundToInt()
                 // carbs and fat share a pool, so ticking supplements can move what's left of them
@@ -91,7 +92,7 @@ class MacroWidget : AppWidgetProvider() {
                 views.setTextViewText(c.value, if (t <= 0) "$v g" else if (over) "+${v - t} g" else if (v >= t) "✓" else "${t - v} g")
                 views.setTextViewText(c.label, c.name)
                 views.setTextColor(c.value, if (over) OVER else if (t in 1..v) accent else Color.WHITE)
-                bar(views, c.bar, v, t, if (over) OVER else accent)
+                bar(views, c.bar, v, t, if (over) OVER else accent, plan.optInt(c.key))
             }
 
             val fast = o.optJSONArray("fast")
@@ -207,9 +208,15 @@ class MacroWidget : AppWidgetProvider() {
             Widgets.at(ctx, MacroWidget::class.java, minOf(next + 1000, now + 600_000))
         }
 
-        private fun bar(views: RemoteViews, id: Int, v: Int, t: Int, color: Int) {
-            views.setProgressBar(id, 1000, if (t > 0) (v.toLong() * 1000 / t).toInt().coerceIn(0, 1000) else 0, false)
-            if (Build.VERSION.SDK_INT >= 31) views.setColorStateList(id, "setProgressTintList", ColorStateList.valueOf(color))
+        /** The solid part, then stripes for what's planned on top of it (Android 12 and up, like the colours). */
+        private fun bar(views: RemoteViews, id: Int, v: Int, t: Int, color: Int, plan: Int = 0) {
+            fun part(x: Int) = if (t > 0) (x.toLong() * 1000 / t).toInt().coerceIn(0, 1000) else 0
+            views.setProgressBar(id, 1000, part(v), false)
+            if (Build.VERSION.SDK_INT < 31) return
+            views.setColorStateList(id, "setProgressTintList", ColorStateList.valueOf(color))
+            if (id == R.id.mac_fast_bar) return // its drawable has no stripes
+            views.setInt(id, "setSecondaryProgress", if (plan > 0) part(v + plan) else 0)
+            views.setColorStateList(id, "setSecondaryProgressTintList", ColorStateList.valueOf(Color.argb(191, Color.red(color), Color.green(color), Color.blue(color))))
         }
 
         /** Keeps the tap for the app to log; one already waiting keeps its time. */

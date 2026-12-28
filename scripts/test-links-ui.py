@@ -126,11 +126,13 @@ async def midnight(b, errs):
 
 async def phone(b, errs):
     fast = {'on': True, 'hours': 16, 'min': 25, 'notifyOpen': True, 'notifyClose': True}
-    pg = await page(b, errs, {'foodlog': [FOOD('a', day(-1), 1200), FOOD('b', D, 780, plan=True)], 'supps': [WHEY, {**PRE, 'some': True}]}, {'fast': fast, 'widgetItems': ['streak', 'body']}, phone=True); T = pg.wait_for_timeout
+    pg = await page(b, errs, {'foodlog': [FOOD('a', day(-1), 1200), FOOD('b', D, 780, plan=True)], 'supps': [WHEY, {**PRE, 'some': True}], 'foodsched': [{'id': 'sc1', 'items': [{'food': FOOD('c', D, 1)['food'], 'qty': 100, 'u': 'g'}], 'min': 720, 'days': [], 'from': day(1), 'made': {}}]}, {'fast': fast, 'widgetItems': ['streak', 'body']}, phone=True); T = pg.wait_for_timeout
     st = lambda: pg.evaluate('() => window.phone')
     await pg.clock.run_for(2500); await T(200); p = await st(); opens = await pg.evaluate(f"() => +new Date('{D}T20:00:00')")
     check('the phone gets both widgets and the fasting reminder', p['widget'] and p['widget']['bar'] and p['widget']['food'] and p['notes'].get('4401', {}).get('at') == opens, p['notes'])
-    check('a planned food is not in the widget yet', p['widget']['food'][D]['now']['n']['kcal'] == 0)
+    pl = {k: v.get('plan', {}).get('kcal', 0) for k, v in p['widget']['food'].items()}
+    check('a planned food is only planned on the widget', p['widget']['food'][D]['now']['n']['kcal'] == 0 and pl[D] > 0, pl)
+    check('repeating plans are there for the days the app is not opened', all(pl[day(n)] > 0 for n in range(1, 7)), pl)
     check('only the daily supplement is due on the widget', p['widget']['food'][D]['s']['due'] == 1, p['widget']['food'][D]['s'])
     # the supplement button on the Home Screen, with the app open on another page
     await pg.click('#nav [data-tab=home]'); await T(100)
@@ -157,7 +159,7 @@ async def phone(b, errs):
     p = await st(); check('coming back to the app takes in what was tapped meanwhile', p['taps'] == '{}' and p['widget']['food'][D]['now']['k'] == 1, p['widget']['food'][D]['now'])
     await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200)
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
-    p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
+    p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and 'plan' not in p['widget']['food'][D] and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
     # closing the day starts the fast on the widget and marks the day
     await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
     f = w['fast']; check('closing the day: the ring times the fast it starts', [x['k'] for x in f] == ['fast'] and w['closed'] == {'from': f[0]['from'], 'to': f[0]['to']} and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))

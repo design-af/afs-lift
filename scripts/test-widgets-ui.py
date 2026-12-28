@@ -70,6 +70,16 @@ async def steps(b, w, h, errs):
     m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24 g', '127 g', '✓', '20 g')), m)
     check('with fasting off fiber is where it was', 'Fiber' in m and (await data())['fast'] is None and await pg.locator('.wfast').count() == 0, m)
     check('the old four-row widget is gone', await pg.locator('.widgetprev').count() == 0)
+    # planned food: stripes after the solid part of each bar, and nothing else moves
+    bars = "() => [...document.querySelectorAll('.wmain u')].map((u) => [...u.children].map((i) => i.style.width))"
+    put = "async (e) => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction('foodlog', 'readwrite'), s = tx.objectStore('foodlog'); e.food ? s.put(e) : s.delete(e.id); await new Promise((r) => { tx.oncomplete = r; }); db.close(); }"
+    plain, was = await pg.evaluate(bars), m
+    check('nothing planned, no stripes', all(len(x) == 1 for x in plain), plain)
+    await pg.evaluate(put, {'id': 'pl', 'date': days[0], 'min': 1439, 'i': 1, 'plan': True, 'qty': 400, 'u': 'g', 'food': {'ref': 'my:y', 'name': 'Pasta', 'brand': '', 'base': 100, 'n': {'kcal': 125, 'p': 3, 'c': 50, 'f': 0, 'fi': 1}, 'sv': []}})
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await settings('Home Screen widgets'); x = await pg.evaluate(bars)
+    check('planned food shows as stripes after what is eaten', x[0] == ['40%', '25%'] and [i[0] for i in x] == [i[0] for i in plain] and float(x[2][0][:-1]) + float(x[2][1][:-1]) <= 100.01, x)
+    check('and what is left stays what is left', await txt('.wmac') == was, await txt('.wmac')); await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-planned')
+    await pg.evaluate(put, {'id': 'pl'}); await pg.reload(); await pg.wait_for_selector('#nav button'); await settings('Home Screen widgets')
     over = await pg.evaluate("() => [...document.querySelectorAll('.whome, .wmac *, .whbar *')].filter((e) => e.getBoundingClientRect().right > innerWidth || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis' && e.clientWidth)).map((e) => e.className || e.tagName)")
     check(f'{w}x{h}: widgets fit', not over, over)
     await pg.click('[data-act=wsupps]'); await T(); m = await txt('.wmac')

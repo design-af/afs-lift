@@ -20,7 +20,8 @@ export function barWidget(data = widgetData()) {
   const app = `<span class="wapp"><img src="${APP_ICON}" alt=""><span>AFS Lift</span></span>`;
   return `<div class="whbar ${data.iconSide === 'right' ? 'right' : ''}" aria-label="Bar widget">${app}<button class="wcard" data-act="wgo" data-go="workout"><span class="wtop"><em>${esc(d.k)}</em><span class="wdots">${dots}</span></span><b>${esc(d.t)}</b>${d.s ? `<small>${esc(d.s)}</small>` : ''}</button></div>`;
 }
-const bar = (v, t, over) => `<u class="${over ? 'over' : ''}"><i style="width:${t > 0 ? Math.min(100, (v / t) * 100) : 0}%"></i></u>`;
+// eaten, then planned
+const bar = (v, t, over, plan = 0) => { const a = t > 0 ? Math.min(100, (v / t) * 100) : 0; return `<u class="${over ? 'over' : ''}"><i style="width:${a}%"></i>${plan > 0 && t > 0 ? `<i class="plan" style="width:${Math.min(100 - a, (plan / t) * 100)}%"></i>` : ''}</u>`; };
 // where fiber is, while fasting is on: a tall bar with when the fast (accent) or the eating
 // window (gray) ends
 export function fastCell(fast, now = Date.now()) {
@@ -42,10 +43,10 @@ export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed 
   const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;
   const cell = ([k, l]) => {
     const v = n[k], g = Math.round(t[k] || 0), ov = g > 0 && v > g && k !== 'p' && k !== 'fi';
-    return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : v >= g ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov)}</span>`;
+    return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : v >= g ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov, day.plan?.[k])}</span>`;
   };
   const due = day.s.due, k = day.now.k, all = due > 0 && k >= due;
-  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food"><span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over)}
+  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food"><span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over, day.plan?.kcal)}
     <span class="wgrid">${[['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat'], ...(fast ? [] : [['fi', 'Fiber']])].map(cell).join('')}${fast ? fastCell(fast) : ''}</span></button>
     <div class="wbtns"><button class="log" data-act="wgo" data-go="log" aria-label="Log food">${ic('plus')}</button><button data-act="wgo" data-go="camera" aria-label="Log from a picture">${ic('camera')}</button><button class="${all ? 'took' : ''}" data-act="wsupps" aria-label="${all ? 'Supplements taken' : 'Take today\'s supplements'}" aria-pressed="${all}">${ic(all ? 'check' : 'pill')}${k > 0 && !all ? `<small>${k}/${due}</small>` : ''}</button></div>${closed ? `<button class="wover" data-act="wgo" data-go="food">${ring(closed)}</button>` : ''}</div>`;
 }
