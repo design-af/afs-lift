@@ -166,3 +166,41 @@ export function bodyKg() {
   for (const r of S.data.records || []) if (r.measureId === 'bodyweight' && r.value > 0 && (!best || r.date > best.date)) best = r;
   return best ? best.value : 0;
 }
+
+// What goes on each side (or the belt) for every set of an exercise, picked for the fewest plate changes over the
+// whole exercise: set id → plates, inside first. A logged set keeps the plates it was shown with, so changing a
+// later weight plans on from what's on the bar. sets are in order; keep: false for a preview.
+const shown = new Map(); // set id → plates last shown for it
+const plans = new Map(); // plans already worked out: the log redraws far more often than its weights change
+function planFor(sums, opt) {
+  const key = JSON.stringify([sums, opt]);
+  if (!plans.has(key)) { if (plans.size > 200) plans.clear(); plans.set(key, C.planLoads(sums, opt)); }
+  return plans.get(key);
+}
+export function plateLoads(lo, u, sets, { keep = true } = {}) {
+  const L = loPlates(lo), plates = S.settings.plates[u] || [], limits = invLimits(L, u);
+  const opt = { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates, limits };
+  const rows = [];
+  for (const s of sets) {
+    const kg = s.kg || s.tkg;
+    if (!(kg > 0)) continue;
+    const r = C.loadPlan(C.toUnit(kg, u), opt);
+    const side = !r || r.light ? [] : r.ok ? r.side : (r.under || r.over || r).side || [];
+    rows.push({ s, side, sum: side.reduce((a, p) => a + p, 0) });
+  }
+  const sums = rows.map((r) => r.sum), same = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
+  let plan = planFor(sums, { plates, limits }) || rows.map((r) => r.side);
+  const was = [];
+  for (const r of rows) {
+    const x = C.isDone(r.s) && shown.get(r.s.id);
+    if (!x || Math.abs(x.reduce((a, p) => a + p, 0) - r.sum) > 1e-6) break;
+    was.push(x);
+  }
+  if (was.some((x, i) => !same(x, plan[i]))) {
+    const k = was.length;
+    plan = [...was, ...(planFor(sums.slice(k), { plates, limits, start: was[k - 1] }) || rows.slice(k).map((r) => r.side))];
+  }
+  const out = new Map(rows.map((r, i) => [r.s.id, plan[i]]));
+  if (keep) for (const [id, side] of out) shown.set(id, side);
+  return out;
+}

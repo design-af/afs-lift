@@ -184,6 +184,36 @@ t('plate loading', () => {
   assert.equal(r.ok, false); assert.equal(r.under.logged, 310); assert.equal(r.over.logged, 315);
 });
 
+t('plates planned over a whole exercise', () => {
+  const lb = [45, 35, 25, 10, 5, 2.5], two = Object.fromEntries(lb.map((p) => [p, 2]));
+  const plan = (sums, o = {}) => C.planLoads(sums, { plates: lb, limits: two, ...o });
+  // the row machine: 45, 70, 95 a side is one more 25, not a swap for 45 and 5
+  assert.deepEqual(plan([45, 70, 95, 95]), [[45], [45, 25], [45, 25, 25], [45, 25, 25]]);
+  assert.deepEqual(plan([45, 70, 95], { limits: { ...two, 25: 1 } }).at(-1).reduce((a, p) => a + p), 95); // only one 25 a side
+  assert.deepEqual(plan([95]), [[45, 45, 5]]); // on its own: fewest plates
+  assert.deepEqual(plan([0, 45, 45]), [[], [45], [45]]);
+  assert.deepEqual(plan([]), []);
+  // already loaded: carries on from what's on, taking plates off from the outside
+  assert.deepEqual(plan([95, 100], { start: [45, 25] }), [[45, 25, 25], [45, 25, 25, 5]]);
+  assert.deepEqual(plan([45], { start: [45, 25, 25] }), [[45]]);
+  assert.deepEqual(plan([25], { start: [45] }), [[25]]);
+  assert.deepEqual(C.plateChange([45, 25, 5], [45, 45]), { off: [5, 25], on: [45] });
+  // against every way of loading three sets, with the plates in any order
+  const few = [25, 10, 5], lim = { 25: 2, 10: 2, 5: 2 }, all = [[]];
+  for (const s of all) for (const p of few) if (s.length < 5 && s.filter((x) => x === p).length < 2) all.push([...s, p]);
+  const sum = (s) => s.reduce((a, p) => a + p, 0), puts = (seq) => seq.reduce((a, s, i) => a + C.plateChange(seq[i - 1] || [], s).on.length, 0);
+  for (const sums of [[10, 25, 40], [15, 30, 45], [25, 35, 20], [30, 15, 40], [5, 35, 60], [40, 30, 20]]) {
+    const [a, b, c] = sums.map((x) => all.filter((s) => sum(s) === x));
+    let best = Infinity;
+    for (const x of a) for (const y of b) { const xy = puts([x, y]); if (xy < best) for (const z of c) best = Math.min(best, xy + C.plateChange(y, z).on.length); }
+    const got = C.planLoads(sums, { plates: few, limits: lim });
+    assert.deepEqual(got.map(sum), sums); assert.equal(puts(got), best, sums.join());
+  }
+  // a long pyramid with plenty of plates stays quick
+  const at = Date.now();
+  plan([45, 90, 135, 160, 182.5, 205, 227.5, 180, 137.5], { limits: Object.fromEntries(lb.map((p) => [p, 6])) });
+  assert.ok(Date.now() - at < 400, `${Date.now() - at} ms`);
+});
 t('progress curve: training-gated, plateaus out, slowing', () => {
   // weekly bests following 100 + 10·ln(t), then a 10-week plateau, then a 6-week break, then more progress
   const ys = [];

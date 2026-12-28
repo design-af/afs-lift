@@ -145,6 +145,92 @@ export function loadPlan(target, { base = 0, sides = 2, ratio = 1, plates = [], 
   for (let a = Math.floor(want + 1e-6) + 1; a <= top; a++) if (reach[0][a]) { hi = build(a); break; }
   return { need, ok: false, side: lo?.side || [], sum: lo?.sum || 0, logged: lo?.logged ?? base, under: lo, over: hi };
 }
+// The plates on one side for every set of an exercise, picked together so the whole exercise takes the fewest
+// plate changes: loading up, every change between sets, and unloading. sums = weight per side for each set, in
+// order, each one makeable. Plates go on and come off from the outside, so each answer is listed in the order
+// it sits, inside first. start = what's already on. Among equals: fewer plates off between sets, then heavier ones.
+export function planLoads(sums, { plates = [], limits = {}, start = [] } = {}) {
+  const I = (x) => Math.round(x * 1000);
+  const T = sums.map(I).filter((x, i, a) => !i || x !== a[i - 1]); // the same weight twice changes nothing
+  const n = T.length;
+  if (!n) return [];
+  const sizes = [...new Set([...plates, ...start].filter((p) => p > 0))].sort((a, b) => b - a), us = sizes.map(I);
+  const most = Math.max(...T, I(start.reduce((a, p) => a + p, 0)));
+  const lims = sizes.map((p, i) => { const l = limits[p] ?? limits[String(p)]; return Math.min(plates.includes(p) ? (l == null || l < 0 ? Infinity : l) : 0, Math.floor(most / us[i])); });
+  // each set loaded from empty: always possible, so the best plan never needs more plates than this
+  const each = T.map((x) => loadPlan(x / 1000, { sides: 1, plates, limits }) || { side: [], ok: x === 0 });
+  if (each.some((r) => !r.ok)) return null;
+  const cap = start.length + each.reduce((a, r) => a + r.side.length, 0);
+  const radix = lims.map((l, i) => Math.max(l, start.filter((p) => p === sizes[i]).length) + 1);
+  const cnt = sizes.map(() => 0), memo = new Map(), NONE = { cost: Infinity };
+  let work = 0;
+  // sets i..j with the plates in cnt (sum, num of them) staying on throughout: the next plate p goes on for sets i..k
+  const solve = (i, j, sum, num) => {
+    while (i <= j && T[i] === sum) i++;
+    if (i > j) return { cost: 0 };
+    if (T[i] < sum || num + Math.ceil((T[i] - sum) / us[0]) > cap) return NONE;
+    const key = (cnt.reduce((a, c, x) => a * radix[x] + c, 0) * n + i) * n + j;
+    if (memo.has(key)) return memo.get(key);
+    let best = NONE;
+    for (let x = 0; x < sizes.length && work < 400000; x++) {
+      if (cnt[x] >= lims[x]) continue;
+      let far = i;
+      while (far <= j && T[far] >= sum + us[x]) far++;
+      for (let k = far - 1; k >= i; k--) {
+        work++;
+        const rest = solve(k + 1, j, sum, num);
+        const own = 1 + (k < n - 1 ? 1e-3 : 0); // comes off again before the last set
+        if (own + rest.cost >= best.cost) continue;
+        cnt[x]++;
+        const inner = solve(i, k, sum + us[x], num + 1);
+        cnt[x]--;
+        const cost = own + inner.cost + rest.cost;
+        if (cost < best.cost - 1e-9) best = { cost, i, x, k, inner, rest };
+      }
+    }
+    memo.set(key, best);
+    return best;
+  };
+  // what's already on comes off from the outside: keep the first `len` plates for sets i..j, then fewer
+  const from = (i, len) => {
+    if (i >= n) return { cost: 0 };
+    const on = start.slice(0, len);
+    cnt.fill(0);
+    for (const p of on) cnt[sizes.indexOf(p)]++;
+    const sum = I(on.reduce((a, p) => a + p, 0));
+    if (!len) return { sum, on, to: n, plan: solve(i, n - 1, sum, 0), next: null };
+    let best = { cost: Infinity };
+    for (let to = n; to >= i; to--) {
+      cnt.fill(0);
+      for (const p of on) cnt[sizes.indexOf(p)]++;
+      const plan = to > i ? solve(i, to - 1, sum, len) : { cost: 0 };
+      if (!(plan.cost < best.cost)) continue;
+      const next = to < n ? from(to, len - 1) : null;
+      const cost = plan.cost + (next ? (next.cost ?? next.plan.cost) + 1e-3 : 0);
+      if (cost < best.cost - 1e-9) best = { cost, on, to, plan, next };
+    }
+    return best;
+  };
+  const out = [];
+  const read = (plan, i, j, on) => {
+    const first = plan.x == null ? j + 1 : plan.i;
+    for (; i < first; i++) out[i] = on;
+    if (plan.x == null) return;
+    read(plan.inner, i, plan.k, [...on, sizes[plan.x]]);
+    read(plan.rest, plan.k + 1, j, on);
+  };
+  const top = from(0, start.length);
+  if (!((top.cost ?? top.plan?.cost) < Infinity) || work >= 400000) each.forEach((r, i) => { out[i] = r.side; });
+  else for (let f = top, i = 0; f && f.on; f = f.next) { read(f.plan, i, f.to - 1, f.on); i = f.to; }
+  let at = -1;
+  return sums.map((x, i) => out[!i || I(x) !== I(sums[i - 1]) ? ++at : at]);
+}
+// Going from one load to the next: what comes off (outside first, down to the first plate that differs) and goes on.
+export function plateChange(a, b) {
+  let k = 0;
+  while (k < a.length && k < b.length && a[k] === b[k]) k++;
+  return { off: a.slice(k).reverse(), on: b.slice(k) };
+}
 function gcd(a, b) { while (b) [a, b] = [b, a % b]; return a; }
 
 export function isDone(s) {

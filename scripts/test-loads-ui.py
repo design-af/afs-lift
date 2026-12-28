@@ -28,6 +28,7 @@ SEED = """async () => {
   add('tstack', 'Two Stack Press', { kind: 'stack2', log: 'total' }, [[100, 8, 'warm'], [180, 4, 'warm'], [250, 4], [250, 4]]);
   add('tdb', 'Dumbbell Press', { kind: 'db2', log: 'total' }, [[100, 10], [150, 8]]);
   add('teach', 'Crossover', { kind: 'stack2', log: 'each' }, [[50, 12], [60, 12]]);
+  add('trow', 'Plate Row', { kind: 'plates', base: 10 * lb, sides: 2 }, [[100, 8, 'warm'], [150, 5, 'warm'], [200, 4], [200, 4]]);
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
@@ -49,9 +50,24 @@ async def steps(b, w, h):
         t = text(await line('Dumbbell Press').inner_text())
         check(f'{w}x{h} two dumbbells: the weight for each hand', t == 'Each hand 50 → 75', t)
         check(f'{w}x{h} no line when the logged weight is already per stack', await line('Crossover').count() == 0)
+        t = text(await line('Plate Row').inner_text())
+        check(f'{w}x{h} plates: another 25 goes on, nothing comes off', t == 'Each side 45 → 45·25 add 25 → 45·25·25 add 25', t)
+        if SHOTS: await line('Plate Row').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/row_{w}x{h}.png')
         wide = await pg.evaluate("() => [...document.querySelectorAll('.plsteps, .plsteps *')].some((e) => e.getBoundingClientRect().right > innerWidth)")
         check(f'{w}x{h} the line fits across', not wide)
         if SHOTS: await line('Two Stack').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/loads_{w}x{h}.png')
+        row = pg.locator('.wex:has-text("Plate Row")')
+        for i in (0, 1): await row.locator('.wcheck').nth(i).click(); await T(300)
+        if await pg.locator('#layer.open').count(): await pg.keyboard.press('Escape'); await T()
+        rb = row.locator('.win[data-wf=kg]').nth(2); await rb.fill('240'); await T()
+        t = text(await line('Plate Row').inner_text())
+        check(f'{w}x{h} logged sets keep their plates when a later weight changes', t.startswith('Each side 45 → 45·25 add 25 → 45·25'), t)
+        await rb.fill('200'); await rb.press('Tab'); await T(300); await pg.evaluate("() => document.activeElement?.blur()")
+        await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        await row.locator('.wset').nth(2).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        t = text(await pg.inner_text('#pl-out'))
+        check(f'{w}x{h} the set editor shows the same plates as the line', '45, 25, 25 each side' in t, t)
+        await pg.click('#layer.open [data-act=back]'); await T(400)
         box = pg.locator('.wex:has-text("Two Stack") .win[data-wf=kg]').nth(1)
         await box.fill('200'); await T()
         t = text(await line('Two Stack').inner_text())

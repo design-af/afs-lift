@@ -17,7 +17,7 @@ import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
-import { PLATE_KINDS, invLimits, loPlates, loadingFor, onList, onRack, rackList, rackOf, stackOf, unitOf } from '../loading.js';
+import { PLATE_KINDS, loPlates, loadingFor, onList, onRack, plateLoads, rackList, rackOf, stackOf, unitOf } from '../loading.js';
 import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
@@ -509,8 +509,8 @@ function recoveryAll() {
     </div></section>`;
 }
 // the plate line under an exercise's set-up: what's on each side for each set, and what changes
-function plStepsHtml(e, list) {
-  const ps = plateSteps(e, list);
+function plStepsHtml(e, list, keep = true) {
+  const ps = plateSteps(e, list, keep);
   if (!ps?.size) return '';
   const steps = [...ps.values()].filter((x, i) => i === 0 || x.diff !== 'no change');
   if (ps.split) return `<p class="plsteps"><em>${ps.split}</em>${steps.map((x) => `<span><b>${esc(x.short)}</b>${x.off ? `<small>${esc(x.off)}</small>` : ''}</span>`).join('<i>→</i>')}</p>`;
@@ -526,35 +526,29 @@ export function refreshPlates(exId, date, typed = null) {
   if (!e) return;
   const list = setsOn(date, exId).map((s) => (typed && s.id === typed.id ? { ...s, kg: typed.kg } : s));
   const open = list.filter((s) => !C.isDone(s));
-  document.querySelectorAll(`.plwrap[data-plex="${exId}"]`).forEach((el) => { el.innerHTML = open.length ? plStepsHtml(e, list) : ''; });
-  const ps = plateSteps(e, list);
+  document.querySelectorAll(`.plwrap[data-plex="${exId}"]`).forEach((el) => { el.innerHTML = open.length ? plStepsHtml(e, list, !typed) : ''; });
+  const ps = plateSteps(e, list, !typed);
   for (const s of list) document.querySelectorAll(`.plwrap[data-plset="${s.id}"]`).forEach((el) => { const p = !C.isDone(s) ? ps?.get(s.id) : null; el.innerHTML = p ? fPlatesHtml(p) : ''; });
 }
 // ---------- plates to load for each set, and what changes from the set before ----------
-// For plate-loaded exercises: per side (or on the belt), with what to add or strip, so a warm-up ramp is
-// just adding plates. Map of set id → { side, text, diff }.
-function plateSteps(e, list) {
+// For plate-loaded exercises: per side (or on the belt), with what to add or strip, planned
+// over all the sets so the exercise takes as few plate changes as it can (plateLoads). Map of set id → { side, text, diff }.
+function plateSteps(e, list, keep = true) {
   const lo = e && loadingFor(e.id);
   if (lo?.log === 'total' && (lo.kind === 'stack2' || lo.kind === 'db2')) return splitSteps(e, lo, list);
   if (!lo || !(PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus')) return null;
-  const u = unitOf(e), L = loPlates(lo), plates = S.settings.plates[u] || [];
-  const opt = { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates, limits: invLimits(L, u) };
+  const u = unitOf(e), L = loPlates(lo);
   const where = lo.kind === 'bwplus' ? 'on the belt' : L.sides === 1 ? 'on the loaded side' : 'each side';
   const fmt = (side) => (side.length ? side.map((p) => C.num(p, 2)).join(', ') : lo.kind === 'bwplus' ? 'nothing' : 'no plates');
   const out = new Map();
   let prev = null;
-  for (const s of [...list].sort(C.setOrder)) {
-    const kg = s.kg || s.tkg;
-    if (!(kg > 0)) continue;
-    const r = C.loadPlan(C.toUnit(kg, u), opt);
-    const side = !r || r.light ? [] : r.ok ? r.side : (r.under || r.over || r).side || [];
+  for (const [id, side] of plateLoads(lo, u, [...list].sort(C.setOrder), { keep })) {
     let diff = '';
     if (prev) {
-      const left = [...prev], add = [];
-      for (const p of side) { const i = left.indexOf(p); if (i >= 0) left.splice(i, 1); else add.push(p); }
-      diff = left.length || add.length ? [left.length ? `strip ${fmt(left)}` : '', add.length ? `add ${fmt(add)}` : ''].filter(Boolean).join(', ') : 'no change';
+      const { off, on } = C.plateChange(prev, side);
+      diff = [off.length ? `strip ${fmt(off)}` : '', on.length ? `add ${fmt(on)}` : ''].filter(Boolean).join(', ') || 'no change';
     }
-    out.set(s.id, { side, text: `${fmt(side)} ${where}`, short: side.length ? side.map((p) => C.num(p, 2)).join('·') : lo.kind === 'bwplus' ? '—' : 'bar', diff });
+    out.set(id, { side, text: `${fmt(side)} ${where}`, short: side.length ? side.map((p) => C.num(p, 2)).join('·') : lo.kind === 'bwplus' ? '—' : 'bar', diff });
     prev = side;
   }
   return out;

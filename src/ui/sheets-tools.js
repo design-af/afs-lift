@@ -2,13 +2,13 @@
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
-import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, rackList, rackOf, rackSpec, stackOf, unitOf, bodyKg } from '../loading.js';
+import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, plateLoads, rackList, rackOf, rackSpec, stackOf, unitOf, bodyKg } from '../loading.js';
 export { KINDS, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
 import { top, ui } from './state.js';
 import * as X from '../exlib.js';
-import { W, esc, ex, icon, push, renderLayer, setsFor, sheetHead, shortDate, unit, uOf } from './core.js';
+import { W, esc, ex, icon, push, renderLayer, setsFor, setsOn, sheetHead, shortDate, unit, uOf } from './core.js';
 import { photoGrid } from './sheets-insights.js';
 import { scanTab } from './scans.js';
 import { recRows, weightView } from './weights.js';
@@ -129,6 +129,9 @@ function plOut(st, e) {
   const plates = S.settings.plates[u] || [];
   const base = C.toUnit(L.base || 0, u);
   const r = C.loadPlan(t, { base, sides: L.sides, ratio: lo.ratio, plates, limits: invLimits(L, u) });
+  // a set in a workout: the same plates its exercise's line says, planned with the sets around it
+  const set = r?.ok && st.setId && S.get('sets', st.setId);
+  if (set) r.side = plateLoads(lo, u, setsOn(set.date, set.exerciseId).map((x) => (x.id === set.id ? { ...x, kg: C.fromUnit(t, u) } : x)), { keep: false }).get(set.id) || r.side;
   const where = L.sides === 1 ? 'on the loaded side' : 'each side';
   if (r?.light) return `<p class="center warn">That's lighter than the empty ${lo.kind === 'barbell' ? 'bar' : 'machine'} (${C.num(base, 2)} ${u}).</p>`;
   const bw = lo.kind === 'bwplus' ? C.toUnit(bodyKg(), u) : 0;
