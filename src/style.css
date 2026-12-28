@@ -1904,7 +1904,9 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .wgrid > .wfast { position: relative; display: grid; place-items: center; height: 34px; border-radius: 7px; background: rgba(58,62,72,.88); overflow: hidden; }
 .wfast i { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: var(--accent); opacity: .65; } .wfast.open i { background: #fff; opacity: .3; }
 .wgrid .wfast b { position: relative; font-size: 12px; line-height: 1; }
-.wgrid, .wbtns { transition: opacity .6s; } .wmac.closed .wgrid, .wmac.closed .wbtns { opacity: 0; pointer-events: none; } .wk b i { font-size: .53em; font-style: normal; line-height: 0; }
+.wday { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: center; padding: 3px 0 5px; } .wday > span { min-width: 0; padding-left: 1px; }
+.wday b { display: block; font: 700 20px/22px 'Roboto Condensed', var(--display); white-space: nowrap; } .wday b i { font-size: .5em; font-style: normal; line-height: 0; } .wday small { display: block; font-size: 10px; font-weight: 700; line-height: 11px; }
+.wk b i { font-size: .53em; font-style: normal; line-height: 0; }
 .whome .wbtns button { flex: 1; min-width: 0; padding: 0; border-radius: 16px; background: rgba(58,62,72,.88); color: #fff; display: flex; align-items: center; justify-content: center; }
 .whome .wbtns button.log { background: var(--accent); color: var(--accent-fg); } .whome .wbtns button.took { background: #2fbf71; }
 .wbtns svg { width: 20px; height: 20px; flex: none; } .wbtns small { font-size: 10px; font-weight: 700; }

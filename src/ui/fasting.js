@@ -127,9 +127,9 @@ A.fasttime = async (d) => {
 };
 // Before logging food in a fast that isn't done: true to go on
 export const mayLog = () => { const c = T.cfg(); return !(c.on && c.ask && T.status().state === 'fast'); };
-export async function askFast() {
+export async function askFast(yes = 'Log food', what = 'Food you have now') {
   const s = T.status(), same = s.day === T.dayOf(Date.now());
-  return !!(await modal(`<p><b>You're ${span(s.since)} into your fast.</b> ${span((s.goal - Date.now()) / T.HOUR)} to go.</p><p class="muted small">${same ? 'Food you have now starts the fast over.' : 'Food you have now ends the fast and opens today\'s window.'}</p><div class="btns"><button data-m="ok">Log food</button><button class="primary" data-m="no">Keep fasting</button></div>`));
+  return !!(await modal(`<p><b>You're ${span(s.since)} into your fast.</b> ${span((s.goal - Date.now()) / T.HOUR)} to go.</p><p class="muted small">${what} ${same ? 'starts the fast over.' : 'ends the fast and opens today\'s window.'}</p><div class="btns"><button data-m="ok">${yes}</button><button class="primary" data-m="no">Keep fasting</button></div>`));
 }
 A.fastfit = async () => { const undo = await T.fit(T.ahead(8).flatMap((w) => w.out)); redraw(); toastAction('Moved into the window', 'Undo', async () => { await undo(); redraw(); }); };
 // ---- reminders: worked out again whenever the log or the set-up may have changed

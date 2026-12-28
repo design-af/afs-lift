@@ -8,7 +8,7 @@
     android:layout_height="match_parent"
     android:clipChildren="false"
     android:clipToOutline="true">
-    <!-- once the day is closed: when the fast ends in place of the calories, the fast on their bar, and nothing below -->
+    <!-- once the day is closed: when the fast ends in place of the calories, the fast on their bar, and the day's numbers below (mac_day) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -159,8 +159,113 @@
                 </FrameLayout>
             </LinearLayout>
         </LinearLayout>
+        <!-- the closed day: what was eaten, against its targets -->
         <LinearLayout
-            android:id="@+id/mac_btns"
+            android:id="@+id/mac_day"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:paddingTop="3dp"
+            android:paddingBottom="5dp"
+            android:visibility="gone">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:clipChildren="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false">
+                    <TextView
+                        android:id="@+id/mac_d_kcal"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Calories" />
+                </LinearLayout>
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
+                    <TextView
+                        android:id="@+id/mac_d_off"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        android:id="@+id/mac_d_off_label"
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Under target" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:clipChildren="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false">
+                    <TextView
+                        android:id="@+id/mac_d_p"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Protein" />
+                </LinearLayout>
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
+                    <TextView
+                        android:id="@+id/mac_d_c"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Carbs" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:clipChildren="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false">
+                    <TextView
+                        android:id="@+id/mac_d_f"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Fat" />
+                </LinearLayout>
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
+                    <TextView
+                        android:id="@+id/mac_d_fi"
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp"
+                        android:textSize="20dp" />
+                    <TextView
+                        style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
+                        android:text="Fiber" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:baselineAligned="false"

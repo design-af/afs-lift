@@ -33,8 +33,8 @@ import kotlin.math.roundToInt
  *
  * fast is the stretches ahead, [{ k: open or fast, from, to }] in ms, so the tall bar moves from the eating window to
  * the fast by itself; without it (fasting is off) fiber is there. closed is { from, to } once the day is closed as
- * complete: only when the eating window opens again (to) and the way there are left, or "Done" until midnight when
- * there's no fast to time (no from).
+ * complete: when the eating window opens again (to) and the way there, or "Done" until midnight when there's no fast
+ * to time (no from), over how that day went, day: { date, n: eaten, t: targets }.
  */
 class MacroWidget : AppWidgetProvider() {
     companion object {
@@ -96,9 +96,14 @@ class MacroWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mac_fast_cell, if (fast == null) View.GONE else View.VISIBLE)
             if (fast != null) fasting(context, views, fast, accent)
             val closed = o.optJSONObject("closed")?.takeIf { System.currentTimeMillis() < it.optLong("to") }
-            val rest = if (closed == null) View.VISIBLE else View.INVISIBLE
-            for (v in intArrayOf(R.id.mac_grid, R.id.mac_btns)) views.setViewVisibility(v, rest)
-            if (closed != null) done(context, views, closed, accent)
+            views.setViewVisibility(R.id.mac_grid, if (closed == null) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.mac_day, if (closed == null) View.GONE else View.VISIBLE)
+            if (closed != null) {
+                done(context, views, closed, accent)
+                // supplements ticked here since the app last ran count too, while it's still that day
+                val d = closed.optJSONObject("day") ?: JSONObject()
+                how(views, if (d.optString("date") == today.toString()) eaten else d.optJSONObject("n") ?: JSONObject(), d.optJSONObject("t") ?: JSONObject())
+            }
             redraw(context, fast, closed)
 
             views.setInt(R.id.mac_add_bg, "setColorFilter", accent)
@@ -116,21 +121,27 @@ class MacroWidget : AppWidgetProvider() {
             Widgets.open(context, 4, "food")?.let { views.setOnClickPendingIntent(android.R.id.background, it) }
             Widgets.open(context, 5, "log")?.let { views.setOnClickPendingIntent(R.id.mac_add_btn, it) }
             Widgets.open(context, 6, "camera")?.let { views.setOnClickPendingIntent(R.id.mac_cam_btn, it) }
-            // nothing to tick yet: the button leads to setting them up. All taken: to the log
+            // Nothing to tick yet: the button leads to setting them up. All taken: to the log. Enough calories in them to
+            // start a running fast over: the app asks first
+            val ask = day?.optJSONObject("s")?.optBoolean("ask") == true && fast != null && running(fast)?.optString("k") == "fast"
             val tap = if (all) Widgets.open(context, 4, "food")
+                else if (ask) Widgets.open(context, 10, "daily")
                 else if (due > 0) PendingIntent.getBroadcast(context, 7, Intent(context, MacroWidget::class.java).setAction(ACTION_SUPPS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 else Widgets.open(context, 8, "supps")
             if (tap != null) views.setOnClickPendingIntent(R.id.mac_supp_btn, tap)
             mgr.updateAppWidget(id, views)
         }
 
+        private fun running(list: JSONArray): JSONObject? {
+            val now = System.currentTimeMillis()
+            return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.firstOrNull { now >= it.optLong("from") && now < it.optLong("to") }
+        }
         /** The stretch we're in now, how far through it, and when it ends. */
         private fun fasting(ctx: Context, views: RemoteViews, list: JSONArray, accent: Int) {
             val now = System.currentTimeMillis()
-            val spans = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-            val s = spans.firstOrNull { now >= it.optLong("from") && now < it.optLong("to") }
+            val s = running(list)
             if (s == null) {
-                val over = spans.isNotEmpty() && now >= spans.last().optLong("to")
+                val over = list.length() > 0 && now >= (list.optJSONObject(list.length() - 1)?.optLong("to") ?: Long.MAX_VALUE)
                 time(views, if (over) "✓" else "–", if (over) "Fast done" else "Fasting")
                 bar(views, R.id.mac_fast_bar, if (over) 1 else 0, 1, soft(accent))
                 return
@@ -151,8 +162,8 @@ class MacroWidget : AppWidgetProvider() {
         private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
 
         /**
-         * The day is closed: when the fast ends takes the calories' place and the fast takes their bar. The rest is
-         * gone, so the wallpaper shows. With no fast to time it just says so, until midnight.
+         * The day is closed: when the fast ends takes the calories' place and the fast takes their bar. With no
+         * fast to time it just says so, until midnight.
          */
         private fun done(ctx: Context, views: RemoteViews, closed: JSONObject, accent: Int) {
             val from = closed.optLong("from")
@@ -167,6 +178,22 @@ class MacroWidget : AppWidgetProvider() {
             views.setContentDescription(R.id.mac_kcal, if (from > 0) "Fast ends $at" else "Done")
             val now = System.currentTimeMillis()
             bar(views, R.id.mac_kcal_bar, if (from > 0) ((now - from) / 1000).toInt() else 1, if (from > 0) ((to - from) / 1000).toInt() else 1, accent)
+        }
+
+        /** How the closed day went: eaten, and the target small beside it, and how far off the calories were. */
+        private fun how(views: RemoteViews, n: JSONObject, t: JSONObject) {
+            for ((key, id) in arrayOf("kcal" to R.id.mac_d_kcal, "p" to R.id.mac_d_p, "c" to R.id.mac_d_c, "f" to R.id.mac_d_f, "fi" to R.id.mac_d_fi)) {
+                val goal = t.optDouble(key, 0.0).roundToInt()
+                views.setTextViewText(id, small(n.optDouble(key, 0.0).roundToInt(), (if (goal > 0) " / $goal" else "") + if (key != "kcal") " g" else if (goal > 0) "" else " kcal"))
+            }
+            val goal = t.optDouble("kcal", 0.0).roundToInt()
+            val off = n.optDouble("kcal", 0.0).roundToInt() - goal
+            views.setTextViewText(R.id.mac_d_off, if (goal > 0) small(abs(off), " kcal") else "")
+            views.setTextViewText(R.id.mac_d_off_label, if (goal <= 0) "" else if (off > 0) "Over target" else "Under target")
+        }
+        // spaces that don't break, so nothing wraps out of sight
+        private fun small(v: Int, rest: String) = SpannableString("$v" + rest.replace(' ', '\u00A0')).apply {
+            setSpan(RelativeSizeSpan(0.5f), "$v".length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         /** Next look: every ten minutes while something is running, and right as it ends. */
