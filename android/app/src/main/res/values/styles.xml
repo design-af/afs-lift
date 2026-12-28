@@ -20,25 +20,27 @@
         <item name="android:background">@drawable/splash</item>
     </style>
 
-    <!-- Home Screen widgets: nothing behind them but the wallpaper, so words are white with a tight shadow, and bars
-         and buttons have a nearly solid ground of their own -->
+    <!-- Home Screen widgets: nothing behind them but the wallpaper, so words are white with a tight shadow, and the
+         macros, bars and buttons have a nearly solid ground of their own -->
     <style name="WidgetText">
         <item name="android:shadowColor">#FF000000</item>
         <item name="android:shadowDy">1</item>
-        <item name="android:shadowRadius">6</item>
+        <item name="android:shadowRadius">8</item>
         <!-- a ✓ from another font doesn't push the lines apart -->
         <item name="android:fallbackLineSpacing">false</item>
     </style>
     <style name="WidgetApp">
-        <item name="android:layout_width">66dp</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">203</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:gravity">center_horizontal</item>
         <item name="android:orientation">vertical</item>
         <item name="android:contentDescription">AFS Lift</item>
     </style>
     <style name="WidgetAppIcon">
-        <item name="android:layout_width">66dp</item>
-        <item name="android:layout_height">66dp</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:adjustViewBounds">true</item>
         <item name="android:src">@mipmap/ic_launcher</item>
     </style>
     <style name="WidgetAppName">
@@ -59,6 +61,15 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:orientation">vertical</item>
+    </style>
+    <!-- one number in a box of its own -->
+    <style name="WidgetMacroBox" parent="WidgetMacro">
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_box</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">5dp</item>
+        <item name="android:paddingEnd">5dp</item>
+        <item name="android:paddingBottom">2dp</item>
     </style>
     <style name="WidgetMacroValue" parent="WidgetText">
         <item name="android:layout_width">wrap_content</item>

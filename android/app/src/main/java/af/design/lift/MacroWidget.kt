@@ -128,8 +128,7 @@ class MacroWidget : AppWidgetProvider() {
             if (under) {
                 views.setViewVisibility(R.id.mac_btns, View.INVISIBLE)
                 views.setViewVisibility(R.id.mac_kcal_bar, View.INVISIBLE)
-                for (c in CELLS) views.setViewVisibility(c.bar, View.INVISIBLE)
-                if (closed == null) for ((_, b) in BARS) views.setViewVisibility(b, View.INVISIBLE)
+                views.setViewVisibility(if (grid) R.id.mac_day else R.id.mac_grid, View.INVISIBLE) // it has boxes, not shadows
                 return views
             }
             redraw(context, fast, closed)

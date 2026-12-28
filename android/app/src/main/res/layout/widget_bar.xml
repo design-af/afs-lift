@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AFS Lift bar widget (4×1): the app icon and its name, placed like the icons around it, and beside it today
-     and this week's dots, with no card behind them. The icon is here twice, one for each end; LiftBarWidget shows one of them. -->
+     and this week's dots, with no card behind them. The icon is here twice, one for each end; LiftBarWidget shows one of them.
+     Widths are shares of the widget's own, measured on the phone in px: 4 columns are 1001 wide, an icon 203, and one starts
+     every 266, so the text starts where the next icon would. No dp or px: One UI draws widgets smaller than their layout
+     (0.82 of it here), and the screen zoom changes dp but not the grid. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/bar_root"
     android:layout_width="match_parent"
@@ -15,12 +18,16 @@
         <ImageView android:id="@+id/bar_icon_start" style="@style/WidgetAppIcon" />
         <TextView style="@style/WidgetAppName" />
     </LinearLayout>
+    <FrameLayout
+        android:id="@+id/bar_gap_start"
+        android:layout_width="0dp"
+        android:layout_height="1px"
+        android:layout_weight="63" />
     <LinearLayout
         android:id="@+id/bar_card"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="21dp"
-        android:layout_weight="1"
+        android:layout_weight="735"
         android:clipChildren="false"
         android:gravity="center_vertical"
         android:orientation="vertical">
@@ -78,6 +85,12 @@
             android:textColor="#FFFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
+    <FrameLayout
+        android:id="@+id/bar_gap_end"
+        android:layout_width="0dp"
+        android:layout_height="1px"
+        android:layout_weight="63"
+        android:visibility="gone" />
     <LinearLayout
         android:id="@+id/bar_app_end"
         style="@style/WidgetApp"

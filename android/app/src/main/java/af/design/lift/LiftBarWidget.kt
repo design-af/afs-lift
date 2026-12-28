@@ -5,13 +5,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
-import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDate
@@ -23,12 +21,6 @@ import java.time.LocalDate
  */
 class LiftBarWidget : AppWidgetProvider() {
     companion object {
-        // One UI's 5-column grid as parts of the screen's width, measured on the phone: an icon 203 px wide every
-        // 266 on a screen of 1440, and widgets that start and end on the icons' edges. Not in dp, which the
-        // screen zoom setting changes and the grid doesn't follow.
-        private const val ICON = 203f / 1440
-        private const val PITCH = 266f / 1440
-
         fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context) { layer(context, it) })
 
         private fun layer(context: Context, under: Boolean): RemoteViews {
@@ -39,6 +31,8 @@ class LiftBarWidget : AppWidgetProvider() {
             val icon = if (under) View.INVISIBLE else View.VISIBLE // its name has the launcher's own lighter shadow
             views.setViewVisibility(R.id.bar_app_start, if (right) View.GONE else icon)
             views.setViewVisibility(R.id.bar_app_end, if (right) icon else View.GONE)
+            views.setViewVisibility(R.id.bar_gap_start, if (right) View.GONE else View.INVISIBLE)
+            views.setViewVisibility(R.id.bar_gap_end, if (right) View.INVISIBLE else View.GONE)
             try {
                 val bar = o.optJSONObject("bar")
                 val today = LocalDate.now()
@@ -73,17 +67,6 @@ class LiftBarWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.bar_week, View.VISIBLE)
                 } else views.setViewVisibility(R.id.bar_week, View.GONE)
             } catch (_: Exception) { /* bad data: leave the defaults */ }
-            // the icon is as big as the others, and the text starts where the next one would
-            if (Build.VERSION.SDK_INT >= 31) {
-                val px = TypedValue.COMPLEX_UNIT_PX
-                val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
-                val size = screen * ICON
-                val gap = screen * PITCH - size
-                for (v in intArrayOf(R.id.bar_app_start, R.id.bar_app_end, R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutWidth(v, size, px)
-                for (v in intArrayOf(R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutHeight(v, size, px)
-                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_START, if (right) 0f else gap, px)
-                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_END, if (right) gap else 0f, px)
-            }
             if (under) return views
             Widgets.open(context, 2, null)?.let {
                 views.setOnClickPendingIntent(R.id.bar_app_start, it)

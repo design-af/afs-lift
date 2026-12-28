@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- behind each of the macros widget's numbers, as dark as the clock's face on the Home Screen: the wallpaper can be white there -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#CC000000" />
+    <corners android:radius="10dp" />
+</shape>

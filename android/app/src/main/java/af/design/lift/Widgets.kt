@@ -53,7 +53,7 @@ object Widgets {
         val all = RemoteViews(ctx.packageName, R.layout.widget_stack)
         all.removeAllViews(R.id.stack_under)
         all.removeAllViews(R.id.stack_top)
-        repeat(2) { all.addView(R.id.stack_under, layer(true)) }
+        repeat(4) { all.addView(R.id.stack_under, layer(true)) }
         all.addView(R.id.stack_top, layer(false))
         return all
     }
