@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Calories and macros widget (2×2): what's left today, and buttons for logging, logging a picture and supplements.
-     Text is in dp because the widget has a fixed size to fit in. There's no card: everything reaches the widget's edges,
-     in line with the icons around it, and the numbers under the top line sit in dark boxes. -->
+     Text is in dp because the widget has a fixed size to fit in. There's no card: each number, and the top line with its bar, sits in a box
+     as gray as the buttons, and the boxes reach the widget's edges, in line with the icons around it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/mac_root"
     android:layout_width="match_parent"
@@ -15,37 +15,45 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:clipChildren="false"
-            android:paddingStart="1dp">
-            <TextView
-                android:id="@+id/mac_kcal"
-                style="@style/WidgetText"
-                android:layout_width="wrap_content"
+            android:background="@drawable/widget_box"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="5dp">
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-condensed"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="–"
-                android:textColor="#FFFFFFFF"
-                android:textSize="30dp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/mac_kcal_label"
-                style="@style/WidgetText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:maxLines="1"
-                android:text="kcal left"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12dp"
-                android:textStyle="bold" />
+                android:orientation="horizontal"
+                android:clipChildren="false">
+                <TextView
+                    android:id="@+id/mac_kcal"
+                    style="@style/WidgetFlat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-condensed"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="–"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="24dp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/mac_kcal_label"
+                    style="@style/WidgetFlat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:maxLines="1"
+                    android:text="kcal left"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="12dp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <ProgressBar
+                android:id="@+id/mac_kcal_bar"
+                style="@style/WidgetMacroBar"
+                android:layout_marginTop="-2dp" />
         </LinearLayout>
-        <ProgressBar
-            android:id="@+id/mac_kcal_bar"
-            style="@style/WidgetMacroBar"
-            android:layout_marginTop="1dp" />
         <LinearLayout
             android:id="@+id/mac_grid"
             android:layout_width="match_parent"
@@ -53,7 +61,7 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:clipChildren="false"
-            android:paddingTop="4dp"
+            android:paddingTop="3dp"
             android:paddingBottom="4dp">
             <LinearLayout
                 android:layout_width="match_parent"
@@ -131,7 +139,7 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:clipChildren="false"
-            android:paddingTop="4dp"
+            android:paddingTop="3dp"
             android:paddingBottom="4dp"
             android:visibility="gone">
             <LinearLayout
@@ -139,9 +147,10 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_box"
-                android:paddingStart="5dp"
-                android:paddingEnd="5dp"
-                android:paddingBottom="2dp"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp"
                 android:clipChildren="false"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
@@ -155,18 +164,16 @@
                         <TextView
                             android:id="@+id/mac_d_kcal"
                             style="@style/WidgetMacroValue"
-                            android:layout_marginBottom="-3dp"
-                            android:textSize="18dp" />
+                            android:layout_marginBottom="-3dp" />
                         <TextView
                             style="@style/WidgetMacroLabel"
                             android:text="Calories" />
                     </LinearLayout>
-                    <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="13dp">
+                    <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="19dp">
                         <TextView
                             android:id="@+id/mac_d_off"
                             style="@style/WidgetMacroValue"
-                            android:layout_marginBottom="-3dp"
-                            android:textSize="18dp" />
+                            android:layout_marginBottom="-3dp" />
                         <TextView
                             android:id="@+id/mac_d_off_label"
                             style="@style/WidgetMacroLabel"
@@ -190,8 +197,7 @@
                     <TextView
                         android:id="@+id/mac_d_p"
                         style="@style/WidgetMacroValue"
-                        android:layout_marginBottom="-3dp"
-                        android:textSize="18dp" />
+                        android:layout_marginBottom="-3dp" />
                     <TextView
                         style="@style/WidgetMacroLabel"
                         android:text="Protein" />
@@ -203,8 +209,7 @@
                     <TextView
                         android:id="@+id/mac_d_c"
                         style="@style/WidgetMacroValue"
-                        android:layout_marginBottom="-3dp"
-                        android:textSize="18dp" />
+                        android:layout_marginBottom="-3dp" />
                     <TextView
                         style="@style/WidgetMacroLabel"
                         android:text="Carbs" />
@@ -226,8 +231,7 @@
                     <TextView
                         android:id="@+id/mac_d_f"
                         style="@style/WidgetMacroValue"
-                        android:layout_marginBottom="-3dp"
-                        android:textSize="18dp" />
+                        android:layout_marginBottom="-3dp" />
                     <TextView
                         style="@style/WidgetMacroLabel"
                         android:text="Fat" />
@@ -239,8 +243,7 @@
                     <TextView
                         android:id="@+id/mac_d_fi"
                         style="@style/WidgetMacroValue"
-                        android:layout_marginBottom="-3dp"
-                        android:textSize="18dp" />
+                        android:layout_marginBottom="-3dp" />
                     <TextView
                         style="@style/WidgetMacroLabel"
                         android:text="Fiber" />

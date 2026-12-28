@@ -29,6 +29,10 @@
         <!-- a ✓ from another font doesn't push the lines apart -->
         <item name="android:fallbackLineSpacing">false</item>
     </style>
+    <!-- in a box: no shadow -->
+    <style name="WidgetFlat">
+        <item name="android:fallbackLineSpacing">false</item>
+    </style>
     <style name="WidgetApp">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">203</item>
@@ -67,11 +71,13 @@
         <item name="android:layout_height">match_parent</item>
         <item name="android:background">@drawable/widget_box</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:paddingStart">5dp</item>
-        <item name="android:paddingEnd">5dp</item>
-        <item name="android:paddingBottom">2dp</item>
+        <!-- the text's own room above its letters makes the top as wide as the bottom -->
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingBottom">5dp</item>
     </style>
-    <style name="WidgetMacroValue" parent="WidgetText">
+    <style name="WidgetMacroValue" parent="WidgetFlat">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:fontFamily">sans-serif-condensed</item>
@@ -79,10 +85,10 @@
         <item name="android:maxLines">1</item>
         <item name="android:text">–</item>
         <item name="android:textColor">#FFFFFFFF</item>
-        <item name="android:textSize">17dp</item>
+        <item name="android:textSize">16dp</item>
         <item name="android:textStyle">bold</item>
     </style>
-    <style name="WidgetMacroLabel" parent="WidgetText">
+    <style name="WidgetMacroLabel" parent="WidgetFlat">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:includeFontPadding">false</item>
@@ -94,7 +100,7 @@
     <style name="WidgetMacroBar" parent="@android:style/Widget.ProgressBar.Horizontal">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">5dp</item>
-        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:layout_marginTop">1dp</item>
         <item name="android:max">1000</item>
         <item name="android:minHeight">1dp</item>
         <item name="android:progressDrawable">@drawable/widget_progress</item>

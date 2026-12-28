@@ -3,7 +3,7 @@
     <item android:id="@android:id/background">
         <shape>
             <corners android:radius="3dp" />
-            <solid android:color="#E63E424C" />
+            <solid android:color="#80000000" />
         </shape>
     </item>
     <!-- planned food: stripes past the solid part, which is drawn over them -->

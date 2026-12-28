@@ -49,11 +49,11 @@ object Widgets {
     }
 
     /** A widget over copies of its texts, whose shadows add up to a darker one. layer(true) is a copy: texts only. */
-    fun stack(ctx: Context, layer: (under: Boolean) -> RemoteViews): RemoteViews {
+    fun stack(ctx: Context, copies: Int, layer: (under: Boolean) -> RemoteViews): RemoteViews {
         val all = RemoteViews(ctx.packageName, R.layout.widget_stack)
         all.removeAllViews(R.id.stack_under)
         all.removeAllViews(R.id.stack_top)
-        repeat(4) { all.addView(R.id.stack_under, layer(true)) }
+        repeat(copies) { all.addView(R.id.stack_under, layer(true)) }
         all.addView(R.id.stack_top, layer(false))
         return all
     }

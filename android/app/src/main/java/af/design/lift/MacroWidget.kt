@@ -57,9 +57,9 @@ class MacroWidget : AppWidgetProvider() {
             return day?.optJSONObject(if (tapped) "on" else "now")
         }
 
-        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context) { layer(context, it) })
+        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context, 0) { layer(context) })
 
-        private fun layer(context: Context, under: Boolean): RemoteViews {
+        private fun layer(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_macros)
             val o = Widgets.data(context)
             val accent = Widgets.color(o, "accent", "#3D82FF")
@@ -125,12 +125,6 @@ class MacroWidget : AppWidgetProvider() {
                 }
             }
             if (closed != null) for ((_, id) in DAY + ("" to R.id.mac_d_off)) views.setTextColor(id, Color.WHITE)
-            if (under) {
-                views.setViewVisibility(R.id.mac_btns, View.INVISIBLE)
-                views.setViewVisibility(R.id.mac_kcal_bar, View.INVISIBLE)
-                views.setViewVisibility(if (grid) R.id.mac_day else R.id.mac_grid, View.INVISIBLE) // it has boxes, not shadows
-                return views
-            }
             redraw(context, fast, closed)
 
             views.setInt(R.id.mac_add_bg, "setColorFilter", accent)

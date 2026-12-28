@@ -21,7 +21,7 @@ import java.time.LocalDate
  */
 class LiftBarWidget : AppWidgetProvider() {
     companion object {
-        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context) { layer(context, it) })
+        fun draw(context: Context, mgr: AppWidgetManager, id: Int) = mgr.updateAppWidget(id, Widgets.stack(context, 4) { layer(context, it) })
 
         private fun layer(context: Context, under: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_bar)
