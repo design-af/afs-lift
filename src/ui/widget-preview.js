@@ -29,15 +29,11 @@ export function fastCell(fast, now = Date.now()) {
   const [time, label, part] = s ? [new Date(s.to).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }), s.k === 'fast' ? 'Fast ends' : 'Eat until', (now - s.from) / (s.to - s.from)] : over ? ['✓', 'Fast done', 1] : ['–', 'Fasting', 0];
   return `<span class="wfast ${s?.k || ''}" role="img" aria-label="${label} ${s ? time : ''}"><i style="width:${part * 100}%"></i><b>${time}</b></span>`;
 }
-// Over a closed day: what's done of the fast and what's to go, as two arcs with round ends and a gap between them,
-// clockwise from the top, around a check. What's done and the check are
-// hollow: only an outline, in the see-through white of what's to go.
-export function ring(closed, now = Date.now()) {
-  const r = 49, w = 8, pad = (w + 5) / 2 / r, room = 2 * Math.PI - 4 * pad, part = closed.from ? Math.min(1, Math.max(0, (now - closed.from) / (closed.to - closed.from))) : 1;
-  const at = (a) => `${(54 + r * Math.sin(a)).toFixed(2)} ${(54 - r * Math.cos(a)).toFixed(2)}`;
-  const arc = (from, len, c) => `<path class="${c}" d="M${at(from)}A${r} ${r} 0 ${len > Math.PI ? 1 : 0} 1 ${at(from + Math.max(len, .002))}"/>`;
-  const line = (c) => (closed.from ? arc(pad, room * part, c) : `<circle class="${c}" cx="54" cy="54" r="${r}"/>`) + `<path class="${c}" d="M36 56l12.5 12.5L73 41.5"/>`;
-  return `<svg class="wring" viewBox="-2 -2 112 112" role="img" aria-label="Day closed">${closed.from ? arc(3 * pad + room * part, room * (1 - part), 'to') : ''}<mask id="wring-in" maskUnits="userSpaceOnUse" x="-2" y="-2" width="112" height="112"><rect x="-2" y="-2" width="112" height="112" fill="#fff" stroke="none"/>${line('in')}</mask><g mask="url(#wring-in)">${line('edge')}</g></svg>`;
+// A closed day: when the fast ends in place of the calories, the fast on their bar, and nothing below
+function doneTop(closed, now = Date.now()) {
+  if (!closed.from) return `<span class="wk"><b>Done</b><small>for today</small></span>${bar(1, 1)}`;
+  const at = new Date(closed.to).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/[^\d:.]+/g, '<i>$&</i>');
+  return `<span class="wk"><b>${at}</b><small>✓ Done</small></span>${bar(now - closed.from, closed.to - closed.from)}`;
 }
 export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed = closedNow()) {
   const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;
@@ -46,9 +42,9 @@ export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed 
     return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : v >= g ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov, day.plan?.[k])}</span>`;
   };
   const due = day.s.due, k = day.now.k, all = due > 0 && k >= due;
-  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food"><span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over, day.plan?.kcal)}
+  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"${closed ? ' data-act="wgo" data-go="food"' : ''}><button class="wmain" data-act="wgo" data-go="food">${closed ? doneTop(closed) : `<span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over, day.plan?.kcal)}`}
     <span class="wgrid">${[['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat'], ...(fast ? [] : [['fi', 'Fiber']])].map(cell).join('')}${fast ? fastCell(fast) : ''}</span></button>
-    <div class="wbtns"><button class="log" data-act="wgo" data-go="log" aria-label="Log food">${ic('plus')}</button><button data-act="wgo" data-go="camera" aria-label="Log from a picture">${ic('camera')}</button><button class="${all ? 'took' : ''}" data-act="wsupps" aria-label="${all ? 'Supplements taken' : 'Take today\'s supplements'}" aria-pressed="${all}">${ic(all ? 'check' : 'pill')}${k > 0 && !all ? `<small>${k}/${due}</small>` : ''}</button></div>${closed ? `<button class="wover" data-act="wgo" data-go="food">${ring(closed)}</button>` : ''}</div>`;
+    <div class="wbtns"><button class="log" data-act="wgo" data-go="log" aria-label="Log food">${ic('plus')}</button><button data-act="wgo" data-go="camera" aria-label="Log from a picture">${ic('camera')}</button><button class="${all ? 'took' : ''}" data-act="wsupps" aria-label="${all ? 'Supplements taken' : 'Take today\'s supplements'}" aria-pressed="${all}">${ic(all ? 'check' : 'pill')}${k > 0 && !all ? `<small>${k}/${due}</small>` : ''}</button></div></div>`;
 }
 // on a slice of Home Screen, with stand-ins for the icons around them
 export function widgetPreview() {

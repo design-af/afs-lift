@@ -162,11 +162,12 @@ async def phone(b, errs):
     p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and 'plan' not in p['widget']['food'][D] and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
     # closing the day starts the fast on the widget and marks the day
     await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
-    f = w['fast']; check('closing the day: the ring times the fast it starts', [x['k'] for x in f] == ['fast'] and w['closed'] == {'from': f[0]['from'], 'to': f[0]['to']} and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))
+    f = w['fast']; check('closing the day: the widget times the fast it starts', [x['k'] for x in f] == ['fast'] and w['closed'] == {'from': f[0]['from'], 'to': f[0]['to']} and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))
     await tab(pg, 'more'); await pg.click('button.listbtn:has-text("Settings")'); await T(300); await pg.evaluate("() => document.querySelectorAll('#layer details').forEach((d) => { d.open = true; })"); await T(200)
     t = await pg.inner_text('.wfast'); l = await pg.get_attribute('.wfast', 'aria-label'); check('and where fiber was it says when it ends, with no caption', 'AM' in t and 'Fast' not in t and l.startswith('Fast ends'), (t, l))
-    if os.environ.get('SHOTS'): await pg.clock.run_for(1000); await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/ring.png')
-    await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('the ring goes on past midnight', c == w['closed'], c)
+    t = (await pg.inner_text('.wmac .wk')).split(); check('the calories make way for when it ends', t[1:] == ['AM', '✓', 'Done'] and ':' in t[0], t)
+    if os.environ.get('SHOTS'): await pg.clock.run_for(1000); await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/closed.png')
+    await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('it goes on past midnight', c == w['closed'], c)
     await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); c = await pg.evaluate("() => window.phone.widget.closed"); check('until the eating window opens again', c is None, c)
 
 async def tapped(b, errs):

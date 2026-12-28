@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Calories and macros widget (2×2): what's left today, and buttons for logging, logging a picture and supplements.
-     Text is in dp because the card has a fixed size to fit in. -->
+     Text is in dp because the widget has a fixed size to fit in. There's no card: everything reaches the widget's edges,
+     in line with the icons around it. The root's id and clipToOutline keep the launcher from rounding off its corners. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/mac_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bar_bg"
-    android:padding="11dp">
-    <!-- all of it fades once the day is closed, under the ring -->
+    android:clipChildren="false"
+    android:clipToOutline="true">
+    <!-- once the day is closed: when the fast ends in place of the calories, the fast on their bar, and nothing below -->
     <LinearLayout
-        android:id="@+id/mac_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
@@ -17,10 +17,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp">
+            android:clipChildren="false"
+            android:paddingStart="1dp">
             <TextView
                 android:id="@+id/mac_kcal"
+                style="@style/WidgetText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-condensed"
@@ -32,28 +33,27 @@
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/mac_kcal_label"
+                style="@style/WidgetText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:maxLines="1"
                 android:text="kcal left"
-                android:textColor="#B3FFFFFF"
-                android:textSize="12dp" />
+                android:textColor="#FFFFFFFF"
+                android:textSize="12dp"
+                android:textStyle="bold" />
         </LinearLayout>
         <ProgressBar
             android:id="@+id/mac_kcal_bar"
             style="@style/WidgetMacroBar"
-            android:layout_height="5dp"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
             android:layout_marginTop="1dp" />
         <LinearLayout
+            android:id="@+id/mac_grid"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
+            android:clipChildren="false"
             android:paddingTop="3dp"
             android:paddingBottom="5dp">
             <LinearLayout
@@ -63,25 +63,29 @@
                 android:baselineAligned="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <LinearLayout style="@style/WidgetMacro">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false">
                     <TextView
                         android:id="@+id/mac_p"
-                        style="@style/WidgetMacroValue" />
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp" />
                     <TextView
                         android:id="@+id/mac_p_label"
                         style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
                         android:text="Protein" />
                     <ProgressBar
                         android:id="@+id/mac_p_bar"
                         style="@style/WidgetMacroBar" />
                 </LinearLayout>
-                <LinearLayout style="@style/WidgetMacro" android:layout_marginStart="10dp">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false" android:layout_marginStart="10dp">
                     <TextView
                         android:id="@+id/mac_c"
-                        style="@style/WidgetMacroValue" />
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp" />
                     <TextView
                         android:id="@+id/mac_c_label"
                         style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
                         android:text="Carbs" />
                     <ProgressBar
                         android:id="@+id/mac_c_bar"
@@ -95,13 +99,15 @@
                 android:baselineAligned="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <LinearLayout style="@style/WidgetMacro">
+                <LinearLayout style="@style/WidgetMacro" android:clipChildren="false">
                     <TextView
                         android:id="@+id/mac_f"
-                        style="@style/WidgetMacroValue" />
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp" />
                     <TextView
                         android:id="@+id/mac_f_label"
                         style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
                         android:text="Fat" />
                     <ProgressBar
                         android:id="@+id/mac_f_bar"
@@ -114,10 +120,12 @@
                     android:layout_marginStart="10dp">
                     <TextView
                         android:id="@+id/mac_fi"
-                        style="@style/WidgetMacroValue" />
+                        style="@style/WidgetMacroValue"
+                        android:layout_marginStart="1dp" />
                     <TextView
                         android:id="@+id/mac_fi_label"
                         style="@style/WidgetMacroLabel"
+                        android:layout_marginStart="1dp"
                         android:text="Fiber" />
                     <ProgressBar
                         android:id="@+id/mac_fi_bar"
@@ -138,6 +146,7 @@
                         android:progressDrawable="@drawable/widget_progress_tall" />
                     <TextView
                         android:id="@+id/mac_fast_time"
+                        style="@style/WidgetText"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:fontFamily="sans-serif-condensed"
@@ -151,6 +160,7 @@
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/mac_btns"
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:baselineAligned="false"
@@ -241,12 +251,4 @@
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
-    <!-- the fast as a ring around a check; MacroWidget draws it -->
-    <ImageView
-        android:id="@+id/mac_ring"
-        android:layout_width="112dp"
-        android:layout_height="112dp"
-        android:layout_gravity="center"
-        android:contentDescription="Day closed"
-        android:visibility="gone" />
 </FrameLayout>

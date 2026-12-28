@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- black at 80%, like the round clock next to it on the Home Screen -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#CC000000" />
-    <corners android:radius="28dp" />
-</shape>

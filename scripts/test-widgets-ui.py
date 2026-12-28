@@ -95,11 +95,11 @@ async def steps(b, w, h, errs):
     await go('food'); await T(); await pg.click('.npday [data-v=full]'); await T(); c = (await data())['closed']
     check('closing the day reaches the widget, whole until midnight without a fast', c and c['from'] == 0 and 0 < c['to'] - await pg.evaluate('() => Date.now()') <= 25 * 36e5, c)
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await T(600)
-    await T(300); check('everything fades under the ring', await pg.locator('.wmac.closed .wring circle.edge').count() == 1 and max(await pg.evaluate("() => ['.wmain', '.wbtns'].map((s) => +getComputedStyle(document.querySelector(s)).opacity)")) < .2); await shot('w3-done')
-    await pg.click('.wbtns .log', force=True); await T(); check('and a tap on it only opens the Macros tab', await pg.locator('#food-q').count() == 0 and await pg.locator('[data-tab=food].on').count() == 1)
+    await T(300); check('it says Done and nothing else is left', (await txt('.wmac .wk')).split() == ['Done', 'for', 'today'] and max(await pg.evaluate("() => ['.wgrid', '.wbtns'].map((s) => +getComputedStyle(document.querySelector('.wmac ' + s)).opacity)")) == 0, await txt('.wmac .wk')); await shot('w3-done')
+    await pg.locator('.wmac').click(position={'x': 20, 'y': 150}); await T(); check('and a tap on it only opens the Macros tab', await pg.locator('#food-q').count() == 0 and await pg.locator('[data-tab=food].on').count() == 1)
     await go('food'); await T(); await pg.click('.npday [data-v=part], .npday [data-v=""]'); await T()
     if await pg.locator('.npday [data-v=part]').count(): await pg.click('.npday [data-v=part]'); await T()
-    check('a partly logged day gets no check', (await data())['closed'] is None); await pg.click('.npday [data-v=""]'); await T()
+    check('a partly logged day isn\'t done', (await data())['closed'] is None); await pg.click('.npday [data-v=""]'); await T()
 
     # ticks made on the Home Screen while the app was closed
     log = lambda: pg.evaluate("async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction('supplog').objectStore('supplog').getAll(); q.onsuccess = () => r(q.result); }); }")

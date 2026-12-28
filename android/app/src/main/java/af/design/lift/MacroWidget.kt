@@ -6,16 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RectF
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.format.DateFormat
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -37,8 +33,8 @@ import kotlin.math.roundToInt
  *
  * fast is the stretches ahead, [{ k: open or fast, from, to }] in ms, so the tall bar moves from the eating window to
  * the fast by itself; without it (fasting is off) fiber is there. closed is { from, to } once the day is closed as
- * complete: everything fades under a ring that fills until the eating window opens again (to), or that is whole until
- * midnight when there's no fast to time (no from).
+ * complete: only when the eating window opens again (to) and the way there are left, or "Done" until midnight when
+ * there's no fast to time (no from).
  */
 class MacroWidget : AppWidgetProvider() {
     companion object {
@@ -100,10 +96,9 @@ class MacroWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mac_fast_cell, if (fast == null) View.GONE else View.VISIBLE)
             if (fast != null) fasting(context, views, fast, accent)
             val closed = o.optJSONObject("closed")?.takeIf { System.currentTimeMillis() < it.optLong("to") }
-            views.setViewVisibility(R.id.mac_ring, if (closed == null) View.GONE else View.VISIBLE)
-            if (closed != null) views.setImageViewBitmap(R.id.mac_ring, ring(context, closed))
-            if (Build.VERSION.SDK_INT >= 31) views.setFloat(R.id.mac_content, "setAlpha", if (closed == null) 1f else 0.14f)
-            else views.setViewVisibility(R.id.mac_content, if (closed == null) View.VISIBLE else View.INVISIBLE)
+            val rest = if (closed == null) View.VISIBLE else View.INVISIBLE
+            for (v in intArrayOf(R.id.mac_grid, R.id.mac_btns)) views.setViewVisibility(v, rest)
+            if (closed != null) done(context, views, closed, accent)
             redraw(context, fast, closed)
 
             views.setInt(R.id.mac_add_bg, "setColorFilter", accent)
@@ -118,12 +113,7 @@ class MacroWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mac_supp_count, if (ticked in 1 until due) View.VISIBLE else View.GONE)
             views.setContentDescription(R.id.mac_supp_btn, if (all) "Supplements taken" else "Take today's supplements")
 
-            // faded buttons can't be seen to be pressed, so on a closed day a tap anywhere just opens the Macros tab
-            Widgets.open(context, 4, "food")?.let {
-                views.setOnClickPendingIntent(R.id.mac_root, it)
-                if (closed != null) for (b in intArrayOf(R.id.mac_add_btn, R.id.mac_cam_btn, R.id.mac_supp_btn)) views.setOnClickPendingIntent(b, it)
-            }
-            if (closed != null) return mgr.updateAppWidget(id, views)
+            Widgets.open(context, 4, "food")?.let { views.setOnClickPendingIntent(android.R.id.background, it) }
             Widgets.open(context, 5, "log")?.let { views.setOnClickPendingIntent(R.id.mac_add_btn, it) }
             Widgets.open(context, 6, "camera")?.let { views.setOnClickPendingIntent(R.id.mac_cam_btn, it) }
             // nothing to tick yet: the button leads to setting them up. All taken: to the log
@@ -161,43 +151,22 @@ class MacroWidget : AppWidgetProvider() {
         private fun soft(c: Int) = Color.argb(166, Color.red(c), Color.green(c), Color.blue(c))
 
         /**
-         * Done and still to go as two arcs with round ends and a gap between them, clockwise from the top, around a
-         * check. Done and the check are hollow: only an outline, in the see-through white of what's still to go.
+         * The day is closed: when the fast ends takes the calories' place and the fast takes their bar. The rest is
+         * gone, so the wallpaper shows. With no fast to time it just says so, until midnight.
          */
-        private fun ring(ctx: Context, closed: JSONObject): Bitmap {
-            val u = ctx.resources.displayMetrics.density
-            val bmp = Bitmap.createBitmap((112 * u).roundToInt(), (112 * u).roundToInt(), Bitmap.Config.ARGB_8888)
-            val cv = Canvas(bmp)
-            cv.scale(u, u)
-            cv.translate(2f, 2f)
-            val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.style = Paint.Style.STROKE
-            p.strokeCap = Paint.Cap.ROUND
-            p.strokeJoin = Paint.Join.ROUND
+        private fun done(ctx: Context, views: RemoteViews, closed: JSONObject, accent: Int) {
             val from = closed.optLong("from")
-            val r = 49f
-            val box = RectF(54 - r, 54 - r, 54 + r, 54 + r)
-            val part = if (from <= 0) 1f else ((System.currentTimeMillis() - from).toFloat() / (closed.optLong("to") - from)).coerceIn(0f, 1f)
-            val pad = Math.toDegrees(((8f + 5f) / 2 / r).toDouble()).toFloat() // half a gap: the round ends and 5 dp clear
-            val room = 360 - 4 * pad
-            val check = Path()
-            check.moveTo(36f, 56f)
-            check.lineTo(48.5f, 68.5f)
-            check.lineTo(73f, 41.5f)
-            fun line(width: Float) {
-                p.strokeWidth = width
-                if (from <= 0) cv.drawCircle(54f, 54f, r, p) else cv.drawArc(box, -90 + pad, maxOf(room * part, 0.1f), false, p)
-                cv.drawPath(check, p)
-            }
-            p.color = Color.argb(72, 255, 255, 255)
-            if (from > 0) {
-                p.strokeWidth = 8f
-                cv.drawArc(box, -90 + 3 * pad + room * part, maxOf(room * (1 - part), 0.1f), false, p)
-            }
-            line(11f)
-            p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-            line(8f)
-            return bmp
+            val to = closed.optLong("to")
+            val at = DateFormat.getTimeFormat(ctx).format(Date(to))
+            val big = SpannableString(if (from > 0) at else "Done")
+            // AM or PM, on either side of the time, is small, like the words after the number
+            if (from > 0) Regex("[^0-9:.]+").findAll(at).forEach { big.setSpan(RelativeSizeSpan(0.53f), it.range.first, it.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            views.setTextViewText(R.id.mac_kcal, big)
+            views.setTextViewText(R.id.mac_kcal_label, if (from > 0) "✓ Done" else "for today")
+            views.setTextColor(R.id.mac_kcal, Color.WHITE)
+            views.setContentDescription(R.id.mac_kcal, if (from > 0) "Fast ends $at" else "Done")
+            val now = System.currentTimeMillis()
+            bar(views, R.id.mac_kcal_bar, if (from > 0) ((now - from) / 1000).toInt() else 1, if (from > 0) ((to - from) / 1000).toInt() else 1, accent)
         }
 
         /** Next look: every ten minutes while something is running, and right as it ends. */

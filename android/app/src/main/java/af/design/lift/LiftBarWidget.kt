@@ -15,19 +15,19 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDate
-import kotlin.math.roundToInt
 
 /**
  * One-row Home Screen widget (4×1) that takes the app icon's place: the icon with its name, sized and placed like
- * the icons around it, and today's workout (or what's next) with this week's dots on a card beside it. The icon can
- * sit on either end. Tapping it opens the app; tapping the card opens today's workout.
+ * the icons around it, and today's workout (or what's next) with this week's dots beside it, straight on the
+ * wallpaper. The icon can sit on either end. Tapping it opens the app; tapping the rest opens today's workout.
  */
 class LiftBarWidget : AppWidgetProvider() {
     companion object {
-        // One UI's 5-column grid at its usual size: a 58 dp icon every 76 dp, and widgets that start and end
-        // on the icons' edges
-        private const val ICON = 58f
-        private const val PITCH = 76f
+        // One UI's 5-column grid as parts of the screen's width, measured on the phone: an icon 203 px wide every
+        // 266 on a screen of 1440, and widgets that start and end on the icons' edges. Not in dp, which the
+        // screen zoom setting changes and the grid doesn't follow.
+        private const val ICON = 203f / 1440
+        private const val PITCH = 266f / 1440
 
         fun draw(context: Context, mgr: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_bar)
@@ -57,9 +57,9 @@ class LiftBarWidget : AppWidgetProvider() {
                         val d = start.plusDays(i.toLong())
                         val (ch, col) = when (dots.optString(d.toString(), "")) {
                             "done" -> "●" to accent
-                            "plan" -> "○" to Color.argb(200, 255, 255, 255)
-                            "rest" -> "•" to Color.argb(70, 255, 255, 255)
-                            else -> "•" to Color.argb(110, 255, 255, 255)
+                            "plan" -> "○" to Color.WHITE
+                            "rest" -> "•" to Color.argb(140, 255, 255, 255)
+                            else -> "•" to Color.argb(180, 255, 255, 255)
                         }
                         val at = sb.length
                         sb.append(ch)
@@ -70,13 +70,16 @@ class LiftBarWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.bar_week, View.VISIBLE)
                 } else views.setViewVisibility(R.id.bar_week, View.GONE)
             } catch (_: Exception) { /* bad data: leave the defaults */ }
-            // the card starts where the next icon would
-            val width = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            if (Build.VERSION.SDK_INT >= 31 && width > 0) {
-                val steps = ((width - ICON) / PITCH).roundToInt().coerceAtLeast(1)
-                val gap = ((width - ICON) / steps - ICON).coerceIn(10f, 32f)
-                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_START, if (right) 0f else gap, TypedValue.COMPLEX_UNIT_DIP)
-                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_END, if (right) gap else 0f, TypedValue.COMPLEX_UNIT_DIP)
+            // the icon is as big as the others, and the text starts where the next one would
+            if (Build.VERSION.SDK_INT >= 31) {
+                val px = TypedValue.COMPLEX_UNIT_PX
+                val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+                val icon = screen * ICON
+                val gap = screen * PITCH - icon
+                for (v in intArrayOf(R.id.bar_app_start, R.id.bar_app_end, R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutWidth(v, icon, px)
+                for (v in intArrayOf(R.id.bar_icon_start, R.id.bar_icon_end)) views.setViewLayoutHeight(v, icon, px)
+                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_START, if (right) 0f else gap, px)
+                views.setViewLayoutMargin(R.id.bar_card, RemoteViews.MARGIN_END, if (right) gap else 0f, px)
             }
             Widgets.open(context, 2, null)?.let {
                 views.setOnClickPendingIntent(R.id.bar_app_start, it)
