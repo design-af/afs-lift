@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless checks for the Food tab (npm run test:food). Sample data only.
 SHOTS=<folder> also saves screenshots at three phone sizes; ONLY=search runs just the food search."""
-import asyncio, datetime, io, os, signal, subprocess, sys, time, zipfile
+import asyncio, datetime, io, os, re, signal, subprocess, sys, time, zipfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright
@@ -194,7 +194,7 @@ async def steps(b, w, h, full, errs):
     await pg.click('[data-act=caffeine]'); await T(); await pg.locator('.fdrinks button').first.click(); await T()
     card = await txt('.cafcard'); check('caffeine says okay or too much, for the day and for bed', 'okay' in card and 'Still in you at 11:00 PM' in card and '400' in card, card)
     await shot('13-caffeine'); await pg.fill('#cf-l', '120'); await pg.press('#cf-l', 'Tab'); await T(); card = await txt('.cafcard'); check('the last quarter before your limit is the upper limit', 'upper limit' in card and '25 mg more takes you to 120' in card and await pg.locator('.fdrinks .past').count() >= 1, card)
-    await shot('13a-caffeine-near'); await back(); check('the chip shows the upper limit', 'upper limit, 95 mg' in await caf(), await caf()); await shot('13a-chip'); await pg.click('[data-act=caffeine]'); await T(); await pg.fill('#cf-l', '90'); await pg.press('#cf-l', 'Tab'); await T(); card = await txt('.cafcard'); check('past your line is too much', 'too much' in card and 'at your limit' in card, card)
+    await shot('13a-caffeine-near'); await back(); check('the chip shows the upper limit', 'upper limit, 95 mg' in await caf(), await caf()); check('the box shows the number alone, colored', (await txt('.fbox.caf b')) == '95 mg' and await pg.locator('.fbox.caf.near').count() == 1, await txt('.fbox.caf')); await shot('13a-chip'); await pg.click('[data-act=caffeine]'); await T(); await pg.fill('#cf-l', '90'); await pg.press('#cf-l', 'Tab'); await T(); card = await txt('.cafcard'); check('past your line is too much', 'too much' in card and 'at your limit' in card, card)
     await shot('13b-caffeine-over'); await back(); check('and the chip says so', 'too much' in await caf(), await caf()); await pg.click('[data-act=caffeine]'); await T(); await pg.fill('#cf-l', ''); await pg.press('#cf-l', 'Tab'); await T()
     await pg.fill('#cf-t', '16:00'); await pg.press('#cf-t', 'Tab'); await T(); card = await txt('.cafcard'); check('an early bedtime makes the same cup borderline', 'borderline' in card and "down to 50 mg around" in card, card); await pg.fill('#cf-t', '23:00'); await pg.press('#cf-t', 'Tab'); await T()
     await back()
@@ -361,6 +361,16 @@ async def search(b, w, h):
     r = await txt('#layer'); check('its entry shows the new name and brand', 'BrainFood' in r and 'BraimFood' not in r and 'sweet chili rice' in r.lower() and not await pg.locator('.modal').count(), r[:200])
     await pg.click('[data-act=foodown]'); await T(); await pg.fill('#fe-kcal', '700'); await pg.click('[data-act=foodownsave]'); await T(300); check('new numbers ask about past entries', 'entry' in await txt('.modal')); await shot('48-ask-past'); await pg.click('.modal [data-m=yes]'); await T(300); check('and change them when told to', (await txt('#fi-out')).startswith('700')); await shot('49-renamed')
     await pg.locator('#layer [data-act=back]').first.click(); await T(); check('and so does the day', await pg.locator('.fline:has-text("Sweet chili rice")').count() == 1)
+    # what the day comes to with the plan: calories, then protein, carbs and fat, always a number each
+    async def plan(t, food):
+        await pg.evaluate('''async ([t, food]) => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction(['foodlog', 'kv'], 'readwrite'), day = document.querySelector('[data-act=suppsall]').dataset.date, log = tx.objectStore('foodlog');
+          if (food) log.put({ id: 'pt', date: day, min: 1430, qty: 1, u: 'serving', plan: true, food: { ref: 'my:pt', name: 'Test plan', brand: '', base: 1, n: food, sv: [{ l: 'serving', g: 1 }] } }); else log.delete('pt');
+          const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, foodTargets: t ? [{ from: '2020-01-01', ...t }] : [] }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''', [t, food])
+        await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); return ' '.join((await txt('.fsub > button')).split()) if food else ''
+    big = {'kcal': 9000, 'p': 500, 'c': 1000, 'f': 333}; r = await plan(big, {'kcal': 100, 'p': 25, 'c': 0, 'f': 0}); check('with the plan: all four are there', re.search(r'With the plan: \d+ kcal left \d+ P \d+ C \d+ F$', r), r)
+    r = await plan({'kcal': 900, 'p': 30, 'c': 100, 'f': 42}, {'kcal': 3000, 'p': 180, 'c': 330, 'f': 107}); check('and each says how far over it goes', re.search(r'\d+ kcal over \d+ P over \d+ C over \d+ F over$', r), r); await shot('58-plan-over')
+    check('on two lines beside the boxes', await pg.evaluate("() => { const l = [...document.querySelectorAll('.fsub .fplanend')], b = document.querySelector('.fbox').getBoundingClientRect(); return l.length === 2 && l.every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= b.left && e.offsetHeight < 24); }"))
+    await plan(None, None)
     # logged foods back to planned, together
     n = await pg.locator('.frow:not(.plan):not(.supp)').count(); kc = await txt('.fsum'); d0 = [await pg.locator('.frow:not(.plan):not(.supp) .fck').nth(i).get_attribute('data-id') for i in range(2)]
     for i in d0: await pg.click(f'.fck[data-act=foodsel][data-id="{i}"]'); await T()

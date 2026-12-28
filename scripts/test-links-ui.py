@@ -144,7 +144,7 @@ async def phone(b, errs):
     # one taken now and then: logged by hand only, and then it counts everywhere
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.fendgo [data-act=supps]'); await T(200); await pg.click('[data-act=supptick]'); await T(200); await pg.click('#layer [data-act=back]'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st(); w = p['widget']['food'][D]
     check('a sometimes supplement counts once logged, without changing what is due', w['s']['due'] == 1 and w['now']['k'] == 1 and w['now']['n']['kcal'] == 130 and w['now']['n']['c'] == 5, w)
-    check('and its caffeine is in the day', 'none' not in (await pg.inner_text('.fbox.caf')), await pg.inner_text('#main'))
+    check('and its caffeine is in the day', '0 mg' != (await pg.inner_text('.fbox.caf b')), await pg.inner_text('#main'))
     # changes made on a page reach the widget without going back
     await pg.click('#nav [data-tab=more]'); await T(100); await pg.click('[data-sheet=body]'); await T(200); await pg.evaluate("() => { phone.widget = null; }")
     if not await pg.locator('#b-val').count(): await pg.locator('[data-act=bodyview]').first.click(); await T(200)

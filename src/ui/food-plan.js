@@ -144,12 +144,12 @@ A.suppdel = async () => { if (await confirmBox('Delete this supplement? Days you
 
 // ---------------------------------------------------------------- caffeine
 const CAFSAY = { ok: 'okay', near: 'borderline', over: 'too much' }, CAFDAY = { ...CAFSAY, near: 'upper limit' };
-// the box in the macros card: a verdict, not a count to fill up. Okay covers the day and bedtime
+// the box in the macros card: the day's total, colored by whichever is worse, the day or bedtime
 export function cafBox(date) {
   const list = date > today() ? X.planCaf(date) : X.caffeineOn(date), c = X.cafCheck(date, { list }), bad = [c.day, c.night].includes('over') ? 'over' : c.day === 'near' ? 'near' : c.night;
   const day = c.day === 'over' || (c.day === 'near' && c.night !== 'over'), say = !list.length ? 'none' : day ? CAFDAY[c.day] : CAFSAY[c.night];
   const more = say === 'none' || say === CAFSAY.ok ? '' : day ? `, ${r0(c.mg)} mg today` : `, ${r0(c.left)} mg left at bedtime`;
-  return `<button class="fbox caf ${bad}" data-act="caffeine" aria-label="Caffeine: ${say}${more}"><span>Caffeine</span><b>${say}</b></button>`;
+  return `<button class="fbox caf ${bad}" data-act="caffeine" aria-label="Caffeine: ${say}${more}"><span>Caffeine</span><b>${r0(c.mg)} mg</b></button>`;
 }
 // where you are on a line that turns into too much
 function cafLine(label, v, state, okTo, badFrom, words = CAFSAY) {

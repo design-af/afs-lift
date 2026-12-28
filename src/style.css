@@ -2005,10 +2005,9 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fbox .ic { width: 13px; height: 13px; }
 .fbox.near b { color: #f5c211; }
 .fbox.over b { color: var(--bad, #ff4d5e); }
-.fbox.daily { background: var(--accent); }
-.fbox.daily, .fbox.daily span { color: var(--accent-fg); }
-.fbox.daily.done { background: var(--bg3); color: var(--accent); }
-.fbox.daily.done span { color: var(--mute); }
+.fbox.daily { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.fbox.daily.done { box-shadow: none; }
+.fbox.daily.done b { color: var(--accent); }
 .frow.supp { min-height: 40px; align-items: center; }
 .frow.supp .fname1 { margin: 0; }
 .frow.supp .fcols { margin-top: 3px; }
@@ -2031,3 +2030,6 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .supplog.on { background: none; color: var(--accent); }
 .supplog .ic { width: 18px; height: 18px; }
 @media (max-width: 380px) { .fbox b { font-size: 12px; } }
+.fsum .fplanend { white-space: nowrap; }
+.fsum > .fplanend { white-space: normal; }
+.fsum .fpm { display: flex; justify-content: space-between; margin-top: 2px; padding-right: 6px; }

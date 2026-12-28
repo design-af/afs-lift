@@ -52,14 +52,21 @@ function need(k, label, v, t, { spare = 0, plan = 0, floor = false, ahead = fals
   const over = left < 0 && !floor;
   return `<div class="fm ${over ? 'over' : left <= 0 ? 'met' : ''}"><span>${label}</span><b>${over ? `+${r0(-left)}` : left <= 0 ? icon('check') : r0(left)}</b>${bar(v, top, plan)}<small>${sub}</small></div>`;
 }
-const ends = (d, u) => `${r0(Math.abs(d))} ${u} ${d >= 0 ? 'left' : 'over'}`;
+// what the day comes to once the plan is eaten: calories on one line, the macros spread out under it, 0 when met.
+// Carbs and fat share their calories, so past one's target is over only once those are used up
+function planEnd(t, n, pl) {
+  const all = Object.fromEntries(F.NUTS.map((k) => [k, n[k] + pl[k]])), pool = F.poolOf(t, all), m = pool?.kcal > 0 ? F.moved(t, all) : t;
+  const gap = (k) => { const d = Math.round(m[k]) - Math.round(all[k]); return d > 0 && pool?.kcal <= 0 && 'cf'.includes(k) ? 0 : d; };
+  const macros = [['p', 'P'], ['c', 'C'], ['f', 'F']].filter(([k]) => t[k]).map(([k, l]) => `<span><b>${r0(Math.abs(gap(k)))}</b> ${l}${gap(k) < 0 ? ' over' : ''}</span>`).join('');
+  return `<span class="fplanend">With the plan:${t.kcal ? ` <b>${r0(Math.abs(gap('kcal')))} kcal ${gap('kcal') < 0 ? 'over' : 'left'}</b>` : ''}</span>${macros ? `<span class="fplanend fpm">${macros}</span>` : ''}`;
+}
 function summary(date) {
   const n = F.dayTotal(date), t = F.targetOn(date), b = L.buffer(date), pl = F.sum(F.planOn(date));
   const ahead = date > today(), seen = Object.fromEntries(F.NUTS.map((k) => [k, n[k] + (ahead ? pl[k] : 0)])), pool = F.poolOf(t, seen), m = F.moved(t, seen);
   const one = (k, l, o = {}) => need(k, l, n[k], k === 'fi' ? F.fiberGoal(t?.kcal) : m?.[k], { plan: pl[k], ahead, ...o });
   const line = (t) => `<span class="fplanend">${t}</span>`;
   const notes = [b ? line(`<b>+${r0(b.kcal)} kcal</b> exercise buffer${b.app != null && b.watch != null ? `, ${b.from}` : ''}`) : '',
-    pl.kcal && t && !ahead ? line(`With the plan: <b>${[t.kcal ? ends(t.kcal - n.kcal - pl.kcal, 'kcal') : '', t.p ? ends(t.p - n.p - pl.p, 'g P') : ''].filter(Boolean).join(', ')}</b>`) : ''].join('');
+    pl.kcal && t && !ahead ? planEnd(t, n, pl) : ''].join('');
   const soft = pool?.over ? line(pool.over === 'f' ? `Fat is past its soft limit of ${r0(pool.fat[1])} g. The extra comes out of carbs.` : `Carbs are past their soft limit of ${r0(pool.carbs[1])} g, which leaves little room for fat.`) : '';
   // caffeine and the dailies sit under Fat and Fiber, beside the notes
   return `<div class="card fsum"><button data-act="nutrients" aria-label="All nutrients">
