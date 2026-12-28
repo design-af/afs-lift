@@ -160,6 +160,15 @@ async def phone(b, errs):
     await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200)
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
     p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and 'plan' not in p['widget']['food'][D] and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
+    # while the window is open the widget is the closed day's grid with bars, and the time is when the window ends
+    look = lambda: pg.evaluate("() => ({ top: document.querySelector('.wmac .wk').innerText.split(/\\s+/), day: document.querySelector('.wday').innerText.split(/\\s+/), bars: document.querySelectorAll('.wday u').length, h: [...new Set([...document.querySelectorAll('.wmac u')].map((u) => getComputedStyle(u).height))], fits: document.querySelector('.wday').scrollHeight <= document.querySelector('.wday').clientHeight })")
+    async def preview():
+        await tab(pg, 'more'); await pg.click('button.listbtn:has-text("Settings")'); await T(300); await pg.evaluate("() => document.querySelectorAll('#layer details').forEach((d) => { d.open = true; })"); await T(200); return await look()
+    x = await preview(); w = p['widget']['food'][D]; ends = await pg.evaluate("(t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(/\\s+/)", p['widget']['fast'][0]['to'])
+    check('while eating the widget says when the window ends', x['top'] == [*ends, 'Eating'], (x, ends))
+    check('over what was eaten, with a bar under each and calories left', x['day'][:7] == ['610', '/', str(w['t']['kcal']), 'Calories', str(w['t']['kcal'] - 610), 'kcal', 'Left'] and x['bars'] == 5 and x['h'] == ['5px'] and x['fits'], x)
+    if os.environ.get('SHOTS'): await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/eating.png')
+    await back(pg)
     # closing the day starts the fast on the widget and marks the day
     await tab(pg, 'food'); await pg.click('.faststrip .go'); await T(300); await pg.clock.run_for(2500); await T(200); w = (await st())['widget']
     f = w['fast']; check('closing the day: the widget times the fast it starts', [x['k'] for x in f] == ['fast'] and [w['closed'][k] for k in ('from', 'to')] == [f[0]['from'], f[0]['to']] and f[0]['to'] - f[0]['from'] == 16 * 36e5, (f, w['closed']))
@@ -173,6 +182,7 @@ async def phone(b, errs):
     if os.environ.get('SHOTS'): await pg.clock.run_for(1000); await pg.locator('.whome').screenshot(path=os.environ['SHOTS'] + '/closed.png')
     await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('it goes on past midnight', c == w['closed'], c)
     await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); c = await pg.evaluate("() => window.phone.widget.closed"); check('until the eating window opens again', c is None, c)
+    x = await preview(); check('a fast that is long enough says ready to eat', x['top'] == ['Ready', 'to', 'eat'] and x['bars'] == 5, x); await back(pg)
 
 async def tapped(b, errs):
     # tapping a workout notification: the exercise you're on, at its next set

@@ -142,7 +142,7 @@ export function macroDay(date) {
   };
 }
 const macroData = () => Object.fromEntries(Array.from({ length: 7 }, (_, i) => C.addDays(today(), i)).map((d) => { F.ensurePlan(d); return [d, macroDay(d)]; })); // repeating plans too, for a day the app isn't opened
-// the eating window and the fast, now and next; null when fasting is off and fiber is there instead
+// the eating window and the fast, now and next; null when fasting is off
 export const fastSpans = () => (T.cfg().on ? T.spans() : null);
 // The day was closed as complete: { from, to, day } with day how it went ({ date, n: eaten, t: targets }), and the fast it started, which the widget times until the eating
 // window opens again. With no fast to time it's whole until midnight. Missed some isn't complete.

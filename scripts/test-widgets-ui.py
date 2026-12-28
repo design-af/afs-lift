@@ -68,7 +68,7 @@ async def steps(b, w, h, errs):
     # the previews in Settings, and the supplement button
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-settings')
     m = await txt('.wmac'); check('macros widget shows what is left', all(x in m for x in ('1200', 'kcal left', '24 g', '127 g', '✓', '20 g')), m)
-    check('with fasting off fiber is where it was', 'Fiber' in m and (await data())['fast'] is None and await pg.locator('.wfast').count() == 0, m)
+    check('with fasting off fiber is where it was', 'Fiber' in m and (await data())['fast'] is None and await pg.locator('.wday').count() == 0, m)
     check('the old four-row widget is gone', await pg.locator('.widgetprev').count() == 0)
     # planned food: stripes after the solid part of each bar, and nothing else moves
     bars = "() => [...document.querySelectorAll('.wmain u')].map((u) => [...u.children].map((i) => i.style.width))"
@@ -95,7 +95,7 @@ async def steps(b, w, h, errs):
     await go('food'); await T(); await pg.click('.npday [data-v=full]'); await T(); c = (await data())['closed']
     check('closing the day reaches the widget, whole until midnight without a fast', c and c['from'] == 0 and 0 < c['to'] - await pg.evaluate('() => Date.now()') <= 25 * 36e5, c)
     await settings('Home Screen widgets'); await pg.locator('.whome').scroll_into_view_if_needed(); await T(600)
-    await T(300); d = (await data())['closed']['day']; check('it says Done over how the day went', (await txt('.wmac .wk')).split() == ['Done', 'for', 'today'] and await pg.locator('.wgrid').count() == 0 and (await txt('.wday')).split()[:8] == [str(d['n']['kcal']), '/', str(d['t']['kcal']), 'Calories', str(abs(d['t']['kcal'] - d['n']['kcal'])), 'kcal', 'Under' if d['t']['kcal'] >= d['n']['kcal'] else 'Over', 'target'] and await pg.locator('.wday > span').count() == 6, (d, await txt('.wday'))); await shot('w3-done')
+    await T(300); d = (await data())['closed']['day']; check('it says Done over how the day went', (await txt('.wmac .wk')).split() == ['Done', 'for', 'today'] and await pg.locator('.wgrid').count() == 0 and (await txt('.wday')).split()[:8] == [str(d['n']['kcal']), '/', str(d['t']['kcal']), 'Calories', str(abs(d['t']['kcal'] - d['n']['kcal'])), 'kcal', 'Under' if d['t']['kcal'] >= d['n']['kcal'] else 'Over', 'target'] and await pg.locator('.wday small').count() == 6, (d, await txt('.wday'))); await shot('w3-done')
     await pg.locator('.wday').click(); await T(); check('and a tap on it opens the Macros tab', await pg.locator('#food-q').count() == 0 and await pg.locator('[data-tab=food].on').count() == 1)
     await go('food'); await T(); await pg.click('.npday [data-v=part], .npday [data-v=""]'); await T()
     if await pg.locator('.npday [data-v=part]').count(): await pg.click('.npday [data-v=part]'); await T()
