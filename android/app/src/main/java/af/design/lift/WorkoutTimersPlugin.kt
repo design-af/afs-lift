@@ -87,18 +87,12 @@ class WorkoutTimersPlugin : Plugin() {
         }
     }
 
-    private fun openApp(): PendingIntent? {
-        val i = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-        i.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        return PendingIntent.getActivity(context, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-
     private fun base(title: String, text: String): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_lift)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(openApp())
+            .setContentIntent(Widgets.open(context, 9, "sets")) // the set you're on, not just the app
             .setOngoing(true)
             .setLocalOnly(true) // phone only: a paired watch gets just the "Rest is over" alert
             .setOnlyAlertOnce(true)

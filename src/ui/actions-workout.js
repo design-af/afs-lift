@@ -6,11 +6,11 @@ import * as P from '../programs.js';
 import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
-import { W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, unit, We, uOf, needsKg, setKg } from './core.js';
+import { $, W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, today, unit, We, uOf, needsKg, setKg } from './core.js';
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { checkWorkoutDone, restFor } from './actions.js';
-import { ensureStarted } from './sheets-workout.js';
+import { ensureStarted, isRunning, workoutRec } from './sheets-workout.js';
 
 // ---------------------------------------------------------------- workout actions
 export function rowValues(id) {
@@ -120,6 +120,25 @@ export function nextSet(date, afterEx = null) {
     if (n) return n;
   }
   return null;
+}
+// Tapping a workout notification: the exercise you're on, at its next set. A workout still running from
+// yesterday (past midnight) opens on the day it started.
+export function openSets() {
+  document.activeElement?.blur?.(); // keep what's being typed into a set
+  const was = C.addDays(today(), -1);
+  const date = !isRunning(workoutRec(today())) && isRunning(workoutRec(was)) ? was : today();
+  const next = nextSet(date);
+  ui.stack = []; ui.tab = 'log'; ui.date = date;
+  if (!next) return render();
+  const exId = next.exerciseId;
+  ui.focus = { unit: doOrder(date).find((u) => u.members.includes(exId)).members[0], sel: next.id };
+  (ui.collapsed ||= {})[date + exId] = false;
+  render();
+  const sc = $('#main .wscroll'), sec = document.getElementById('wx-' + exId);
+  if (!sc || !sec) return; // focus view shows only that set
+  sec.scrollIntoView({ block: 'start' });
+  const row = sec.querySelector(`.wcheck[data-id="${next.id}"]`);
+  if (row && row.getBoundingClientRect().bottom > sc.getBoundingClientRect().bottom - 80) row.scrollIntoView({ block: 'center' }); // a long exercise
 }
 // What it would log: the typed values, else the plan. null when something's missing (e.g. a "?" target).
 function planned(s, e) {

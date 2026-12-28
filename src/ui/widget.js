@@ -4,7 +4,7 @@ import { registerPlugin } from '@capacitor/core';
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
-import { isNative } from '../native.js';
+import { isNative, onRestOverTap } from '../native.js';
 import * as F from '../food.js';
 import * as L from '../foodplan.js';
 import * as X from '../supps.js';
@@ -16,6 +16,8 @@ import { recoveryData } from './sore.js';
 import * as K from '../calories.js';
 import * as T from '../fasting.js';
 import { syncFastAlerts } from './fasting.js';
+import { openSets } from './actions-workout.js';
+import { isRunning, workoutRec } from './sheets-workout.js';
 
 const WidgetData = registerPlugin('WidgetData');
 
@@ -194,9 +196,10 @@ export async function drainTaps() {
     if (ui.stack.length) { if (['supps', 'caffeine', 'nutrients', 'fasting', 'settings'].includes(ui.stack.at(-1).type)) renderLayer(); } else render();
   } catch (e) { console.warn('widget taps', e); }
 }
-// The page a widget button asks for.
+// The page a widget button or the workout notification asks for.
 export function openFromWidget(go) {
   if (document.querySelector('.modal')) modal.close?.();
+  if (go === 'sets') return openSets();
   ui.stack = [];
   if (go === 'workout') { ui.tab = 'log'; ui.date = today(); return render(); }
   ui.tab = 'food'; ui.food.date = today(); ui.food.sel.clear();
@@ -211,6 +214,8 @@ export function listenToWidgets() {
   if (!isNative) return;
   WidgetData.addListener('go', takeGo).catch?.(() => {});
   WidgetData.addListener('supps', drainTaps).catch?.(() => {});
+  // "Rest is over" comes from another plugin, which can repeat an old tap when Android restarts the app
+  onRestOverTap(() => { if ([today(), C.addDays(today(), -1)].some((d) => isRunning(workoutRec(d)))) openFromWidget('sets'); });
   takeGo(); drainTaps();
 }
 

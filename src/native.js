@@ -76,6 +76,12 @@ export async function cancelRestEnd() {
   await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
 }
 
+// "Rest is over" tapped, now or to start the app
+export function onRestOverTap(fn) {
+  if (!isNative) return;
+  LocalNotifications.addListener('localNotificationActionPerformed', (a) => { if (a?.notification?.id === REST_ID) fn(); }).catch?.(() => {});
+}
+
 // ---------- fasting reminders: the whole set each time, replacing the ones before ----------
 const FAST_IDS = { open: 4401, close: 4402 };
 export const askNotifications = () => prepNotifications();

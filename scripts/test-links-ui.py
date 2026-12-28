@@ -165,6 +165,46 @@ async def phone(b, errs):
     await back(pg); await pg.clock.fast_forward(int(f[0]['to'] - 36e5 - await pg.evaluate('() => Date.now()'))); await T(300); c = await pg.evaluate("() => window.phone.widget.closed"); check('the ring goes on past midnight', c == w['closed'], c)
     await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200); c = await pg.evaluate("() => window.phone.widget.closed"); check('until the eating window opens again', c is None, c)
 
+async def tapped(b, errs):
+    # tapping a workout notification: the exercise you're on, at its next set
+    exs = [{**BASE['exercises'][0], 'id': i, 'name': n} for i, n in (('sq', 'Squat'), ('bp', 'Bench Press'), ('row', 'Row'), ('cu', 'Curl'))]
+    def sets(date, done): return [{'id': f'{e["id"]}{i}', 'date': date, 'exerciseId': e['id'], 'kg': 60, 'reps': 8, 't': k * 10 + i, 'done': k * 5 + i < done, **({'at': 1799200000000 + k * 10 + i} if k * 5 + i < done else {})} for k, e in enumerate(exs) for i in range(5)]
+    async def start(date, done, clock, settings=None, extra=(), over=None):
+        pg = await page(b, errs, {'exercises': exs}, phone=True, at=f'{clock}:00')
+        notes = [{'id': f'w|{date}', 'start': await pg.evaluate('() => Date.now() - 1800000'), **(over or {})}, *extra]
+        await pg.evaluate(SEED, {'data': {**BASE, 'exercises': exs, 'sets': sets(date, done), 'notes': notes}, 'settings': {**SETTINGS, **(settings or {})}})
+        return pg
+    async def reload(pg, go=''):
+        await pg.add_init_script(f"phone.go = '{go}'"); await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.wait_for_timeout(400)
+    tap = lambda pg: pg.evaluate("() => { phone.go = 'sets'; phone.on.go(); }")
+    rest = lambda pg, id=4201: pg.evaluate("(id) => phone.on.localNotificationActionPerformed({ actionId: 'tap', notification: { id } })", id)
+    seen = lambda pg, id: pg.evaluate("(id) => { const r = document.querySelector(`#main .wcheck[data-id=${id}]`)?.getBoundingClientRect(), s = document.querySelector('#main .wscroll')?.getBoundingClientRect(); return !!r && !document.querySelector('#layer.open') && r.top >= s.top && r.bottom <= s.bottom; }", id)
+    async def shot(pg, n):
+        if os.environ.get('SHOTS'): await pg.screenshot(path=f"{os.environ['SHOTS']}/{n}.png")
+
+    pg = await start(D, 11, f'{D}T10:00'); await reload(pg, 'sets'); T = pg.wait_for_timeout
+    check('a notification that starts the app opens the next set', await seen(pg, 'row1')); await shot(pg, 'tap-list')
+    await pg.click('#nav [data-tab=more]'); await T(100); await pg.click('[data-sheet=body]'); await T(300); await tap(pg); await T(300)
+    check('and over another page with the app open', await seen(pg, 'row1'))
+    await pg.click('[data-act=day][data-d="-1"]'); await T(200); await tap(pg); await T(300); check('and from another day', await seen(pg, 'row1'))
+    await pg.locator('#wx-row [data-act=wcollapse]').click(); await T(200); await tap(pg); await T(300); check('an exercise folded away opens again', await seen(pg, 'row1'))
+    await pg.fill('.win[data-wf=reps][data-id=row1]', '11'); await tap(pg); await T(400)
+    check('a number being typed is kept', await pg.input_value('.win[data-wf=reps][data-id=row1]') == '11' and next(x for x in (await pg.evaluate(DUMP))['sets'] if x['id'] == 'row1')['reps'] == 11)
+    await pg.click('#nav [data-tab=home]'); await T(200); await rest(pg, 4401); await T(200); check('a fasting reminder does not go to the workout', await pg.locator('[data-tab=home].on').count() == 1)
+    await rest(pg); await T(300); check('"Rest is over" goes there too', await seen(pg, 'row1'))
+
+    pg = await start(D, 11, f'{D}T10:00', {'wview': 'focus'}, [{'id': f'ss|{D}', 'groups': [['row', 'cu']]}]); await reload(pg, 'sets')
+    check('focus view opens on that set', await pg.locator('.fcard [data-act=flog][data-id=cu0], .fcard [data-act=flog][data-id=row1]').count() == 1, await pg.inner_text('#main')); await shot(pg, 'tap-focus')
+    await pg.click('[data-act=funit][data-d="-1"]'); await T(200); await pg.click('#nav [data-tab=home]'); await T(100); await tap(pg); await T(300)
+    check('also after looking at another exercise', await pg.locator('.fcard [data-act=flog][data-id=cu0], .fcard [data-act=flog][data-id=row1]').count() == 1)
+
+    pg = await start(D, 11, f'{day(1)}T00:10'); await reload(pg, 'sets')
+    check('past midnight it opens the workout still running', await seen(pg, 'row1') and 'yesterday' in (await pg.inner_text('.wbar')).lower(), await pg.inner_text('#main .top'))
+    pg = await start(D, 20, f'{D}T10:00'); await reload(pg, 'sets')
+    check('with every set logged it opens the workout', await pg.locator('.wfinish').count() == 1)
+    pg = await start(D, 20, f'{D}T10:00', over={'end': 1799250000000}); await reload(pg); await rest(pg); await pg.wait_for_timeout(200)
+    check('an old "Rest is over" after finishing changes nothing', await pg.locator('[data-tab=home].on').count() == 1)
+
 def fitnotes():
     f = tempfile.NamedTemporaryFile(suffix='.fitnotes', delete=False); f.close(); db = sqlite3.connect(f.name)
     db.executescript("""create table Category(_id integer, name text, colour integer); create table exercise(_id integer, name text, category_id integer);
@@ -238,7 +278,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, keeping)])
+        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, tapped, keeping)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
