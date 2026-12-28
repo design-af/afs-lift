@@ -729,7 +729,7 @@ async def run():
         check('"Do first" puts it at the top', (await nm())[0] == first and await pg2.locator('.carry').count() == 0, str((await nm())[:2]))
         check("the workout keeps its own program day", await pg2.inner_text('.wtitle') == hdr, '')
         await pg2.click('.wbar [data-act=day][data-d="-1"]'); await T2(400)
-        check('the skipped day says where it was done', 'done' in (await pg2.inner_text('.movedout') if await pg2.locator('.movedout').count() else ''), '')
+        check('the skipped day says where it went', 'moved to' in (await pg2.inner_text('.movedout') if await pg2.locator('.movedout').count() else ''), '')
         # rest day two days ahead: the arrows step over it, but always stop at today and tomorrow
         await pg2.click('.wbar [data-act=day][data-d="1"]'); await T2(300)
         await pg2.click('.wbar [data-act=day][data-d="1"]'); await T2(400)

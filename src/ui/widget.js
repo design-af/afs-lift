@@ -18,6 +18,7 @@ import * as T from '../fasting.js';
 import { askFast, mayLog, syncFastAlerts } from './fasting.js';
 import { openSets } from './actions-workout.js';
 import { isRunning, workoutRec } from './sheets-workout.js';
+import { clockOf } from '../clock.js';
 
 const WidgetData = registerPlugin('WidgetData');
 
@@ -99,7 +100,7 @@ export function barData() {
     const sets = S.data.sets.filter((x) => x.date === d);
     const done = sets.filter(C.isDone);
     if (i === 0 && done.length) {
-      const w = S.get('notes', 'w|' + d);
+      const w = clockOf(d);
       const tag = P.dayTag(sets);
       const prog = tag && S.get('programs', tag.prog);
       const name = prog ? prog.days[tag.dy]?.name || 'Workout' : 'Workout';

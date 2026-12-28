@@ -6,6 +6,7 @@ import * as X from '../exlib.js';
 import { maybeSurvey } from './sheets-feedback.js';
 import { openHub, hubTab, needsKg, setKg } from './core.js';
 import { ensureStarted } from './sheets-workout.js';
+import { clockOf, ticks } from '../clock.js';
 import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
 import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, isNative, shareFile } from '../native.js';
@@ -46,7 +47,7 @@ A.calday = (d) => { if (ui.calSel === d.date) { ui.date = d.date; ui.tab = 'log'
 A.back = async () => {
   const st = top();
   // workout time: leaving the page keeps what you typed (same as Done)
-  if (st?.type === 'wtime') return A.wtsave();
+  if (st?.type === 'wtime') return A.wtsave({ leave: true });
   // plate calculator opened from a set: if you changed the weight, offer to put it on the set
   if (st?.type === 'plates' && st.setId && S.get('sets', st.setId)) {
     const t = parseFloat(st.target), t0 = parseFloat(st.start);
@@ -373,7 +374,7 @@ A.finish = async () => {
     if (mine.length) byEx.push(`<li><b>${esc(ex(id)?.name || 'Deleted exercise')}</b> · ${mine.length} set${mine.length === 1 ? '' : 's'}${mine.some((s) => s.kind === 'warm') ? (mine.every((s) => s.kind === 'warm') ? ' (warm-up)' : ' (incl. warm-up)') : ''}</li>`);
   }
   const ok = await modal(open.length
-    ? `<p><b>${open.length} set${open.length === 1 ? ' isn\'t' : 's aren\'t'} logged yet:</b></p><ul class="finlist">${byEx.join('')}</ul><p class="muted small">Finish anyway? They stay in the day, unlogged.</p><div class="btns"><button data-m="no">Keep going</button><button class="primary" data-m="ok">Finish anyway</button></div>`
+    ? `<p><b>${open.length} set${open.length === 1 ? ' isn\'t' : 's aren\'t'} logged yet:</b></p><ul class="finlist">${byEx.join('')}</ul><p class="muted small">Finish anyway? ${date === today() && setsOn(date).some(C.isDone) ? 'They stay here, unlogged, and your next workout day offers to bring them over.' : 'They stay in the day, unlogged.'}</p><div class="btns"><button data-m="no">Keep going</button><button class="primary" data-m="ok">Finish anyway</button></div>`
     : `<p>Finish this workout?</p><div class="btns"><button data-m="no">Not yet</button><button class="primary" data-m="ok">Finish</button></div>`);
   if (!ok) return;
   await endWorkout(date);
@@ -382,9 +383,9 @@ A.finish = async () => {
 // Stops the workout: clock, rest timer and their notifications; saves the time (and to Health Connect).
 export async function endWorkout(date, msg = 'Workout finished') {
   const done = setsOn(date).filter(C.isDone);
-  const ats = done.map((s) => s.at).filter((t) => t > 1e12);
+  const ats = ticks(date);
   const end = date === today() ? Date.now() : (ats.length ? Math.max(...ats) + 120000 : 0);
-  const prev = S.get('notes', 'w|' + date) || {};
+  const prev = clockOf(date) || {};
   const start = prev.start || (ats.length ? Math.min(...ats) - 120000 : 0);
   const pausedMs = (prev.pausedMs || 0) + (prev.pausedAt ? end - prev.pausedAt : 0);
   const rec = { id: 'w|' + date, start, end, pausedMs, hc: false };
@@ -404,7 +405,7 @@ export async function endWorkout(date, msg = 'Workout finished') {
 }
 // After a set is logged: once every set of today's workout is done, the clock and rest timer stop before the survey.
 export async function checkWorkoutDone(date) {
-  if (date === today() && F.dayComplete(date) && !S.get('notes', 'w|' + date)?.end) await endWorkout(date, 'All sets done · workout finished');
+  if (date === today() && F.dayComplete(date) && !clockOf(date)?.end) await endWorkout(date, 'All sets done · workout finished');
   maybeSurvey(date);
 }
 A.usesuggest = (d) => {

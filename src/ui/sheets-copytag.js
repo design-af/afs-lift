@@ -5,51 +5,63 @@ import * as C from '../calc.js';
 import * as P from '../programs.js';
 import * as T from '../programTag.js';
 import { A, top, ui } from './state.js';
-import { confirmBox, esc, ex, pop, push, render, renderLayer, setsOn, sheetHead, shortDate, toast, today } from './core.js';
+import { confirmBox, esc, ex, pop, push, render, renderLayer, setsOn, sheetHead, shortDate, toast, toastAction, today } from './core.js';
 import { liveWorkoutClear } from '../native.js';
 
 const dayName = (p, dy) => esc(p.days[dy]?.name || `Day ${dy + 1}`);
 const slotLabel = (p, wk, dy) => `Week ${wk} · ${dayName(p, dy)}`;
 const exNames = (ids, n = 4) => { const names = ids.map((id) => esc(ex(id)?.name || 'Deleted')); return names.slice(0, n).join(', ') + (names.length > n ? ` +${names.length - n}` : ''); };
 const tagOf = (date) => { const s = P.dayTag(setsOn(date)); const p = s && S.get('programs', s.prog); return p ? { p, wk: s.wk, dy: s.dy } : null; };
-const exIdsOn = (date) => [...new Set(setsOn(date).map((s) => s.exerciseId))];
+const exIdsOn = (date, open = false) => [...new Set((open ? T.openOn(date) : setsOn(date)).map((s) => s.exerciseId))];
+// Moved, with a way back: the screen returns to the day it came from.
+export function movedToast(r, to, back) {
+  toastAction(`${r.sets} set${r.sets === 1 ? '' : 's'} moved to ${to === today() ? 'today' : shortDate(to)}`, 'Undo', async () => { await r.undo(); ui.date = back; render(); }, 8000);
+}
 
-// ---------- copy / move: { type: 'copy', mode: 'copy' | 'move' | 'here', from, to } ----------
+// ---------- copy / move: { type: 'copy', mode: 'copy' | 'move' | 'here', from, to, open, pick } ----------
+// open: move only what's still to do (the start when part of the day is logged), or everything.
 export function sheetCopy(st) {
-  const ids = exIdsOn(st.from);
+  const part = st.mode === 'move' && setsOn(st.from).some(C.isDone) && T.openOn(st.from).length > 0;
+  st.open = part && st.open !== false && !(st.pick?.length && !T.openOn(st.from).some((s) => st.pick.includes(s.exerciseId))); // one that's fully logged moves as it is
+  const ids = exIdsOn(st.from, st.open);
   st.pick ||= ids.slice();
   const here = st.mode === 'here';
-  const title = st.mode === 'move' ? 'Move workout' : 'Copy workout';
+  const title = st.mode === 'move' ? 'Move exercises' : 'Copy workout';
   const to = st.to || '';
   const there = to ? setsOn(to).length : 0;
   const tg = tagOf(st.from);
-  const note = st.mode === 'move'
-    ? `Sets move with their logged state${tg ? `, and stay ${slotLabel(tg.p, tg.wk, tg.dy)} of ${esc(tg.p.name)}` : ''}.${st.pick.length === ids.length ? ' The workout note and time move too.' : ''}`
+  const note = st.open ? `What you logged stays on ${esc(shortDate(st.from))} with its workout time.${tg ? ` The rest still counts toward ${slotLabel(tg.p, tg.wk, tg.dy)}.` : ''}`
+    : st.mode === 'move'
+    ? `Sets move with their logged state${tg ? `, and stay ${slotLabel(tg.p, tg.wk, tg.dy)} of ${esc(tg.p.name)}` : ''}.${st.pick.length === ids.length ? ` The workout note moves too${to >= today() && st.from < today() ? '; the time spent then doesn’t' : ', and the time'}.` : ''}`
     : to && to < today() ? 'Copying to a past day adds them as logged sets.' : 'Copies come in as planned sets with the same weights and reps; tick each one as you do it.';
   const rows = ids.map((id) => {
-    const n = setsOn(st.from, id).length;
-    return `<label class="check"><input type="checkbox" data-chg="copypick" data-id="${id}" ${st.pick.includes(id) ? 'checked' : ''}> ${esc(ex(id)?.name || 'Deleted')} <span class="muted small">&nbsp;${n} set${n === 1 ? '' : 's'}</span></label>`;
+    const n = (st.open ? T.openOn(st.from).filter((s) => s.exerciseId === id) : setsOn(st.from, id)).length;
+    return `<label class="check"><input type="checkbox" data-chg="copypick" data-id="${id}" ${st.pick.includes(id) ? 'checked' : ''}> ${esc(ex(id)?.name || 'Deleted')} <span class="muted small">&nbsp;${n} set${n === 1 ? '' : 's'}${st.open ? ' left' : ''}</span></label>`;
   }).join('');
   return `${sheetHead(title)}
     <div class="scroll form">
       <p class="muted small">${here ? `From <b>${esc(shortDate(st.from))}</b> into <b>${esc(shortDate(to))}</b>` : `From <b>${esc(shortDate(st.from))}</b>${tg ? ` · ${slotLabel(tg.p, tg.wk, tg.dy)}` : ''}`}</p>
       ${here ? '' : `<label class="lab" for="cp-to">${st.mode === 'move' ? 'Move to' : 'Copy to'}</label><input id="cp-to" type="date" value="${esc(to)}" data-chg="copyto">`}
+      ${here ? '' : `<div class="chips">${[[today(), 'Today'], [C.addDays(today(), 1), 'Tomorrow']].filter(([d]) => d !== st.from).map(([d, l]) => `<button class="chip ${to === d ? 'on' : ''}" data-act="copyday" data-date="${d}">${l}</button>`).join('')}</div>`}
       ${there && to !== st.from ? `<p class="small warnline">${esc(shortDate(to))} already has ${there} set${there === 1 ? '' : 's'}; these are added alongside them.</p>` : ''}
+      ${part ? `<div class="chips"><button class="chip ${st.open ? 'on' : ''}" data-act="copyopen" data-v="1">Unfinished</button><button class="chip ${st.open ? '' : 'on'}" data-act="copyopen" data-v="">Everything</button></div>` : ''}
       <span class="lab">Exercises</span>${rows}
       <p class="muted small">${note}</p>
-      <button class="wide primary" data-act="copydo" ${!to || to === st.from || !st.pick.length ? 'disabled' : ''}>${st.mode === 'move' ? 'Move' : 'Copy'} ${st.pick.length === ids.length ? 'workout' : `${st.pick.length} exercise${st.pick.length === 1 ? '' : 's'}`}</button>
+      <button class="wide primary" data-act="copydo" ${!to || to === st.from || !st.pick.length ? 'disabled' : ''}>${st.mode === 'move' ? 'Move' : 'Copy'} ${st.pick.length === ids.length ? (st.open ? 'unfinished sets' : 'workout') : `${st.pick.length} exercise${st.pick.length === 1 ? '' : 's'}`}</button>
     </div>`;
 }
 A.copypick = (d) => { const st = top(); st.pick = d.checked ? [...new Set([...st.pick, d.id])] : st.pick.filter((x) => x !== d.id); renderLayer(); };
 A.copyto = (d) => { top().to = d.value; renderLayer(); };
+A.copyday = (d) => { top().to = d.date; renderLayer(); };
+A.copyopen = (d) => { const st = top(); st.open = !!d.v; st.pick = null; renderLayer(); };
 A.copydo = async () => {
   const st = top();
-  const all = exIdsOn(st.from);
+  const all = exIdsOn(st.from, st.open);
   const ids = st.pick.length === all.length ? null : st.pick;
   if (st.mode === 'move') {
-    const r = await T.moveDay(st.from, st.to, ids);
+    const r = await T.moveDay(st.from, st.to, ids, st.open);
     if (st.from === today() && r.whole) liveWorkoutClear();
-    toast(`Moved ${r.sets} set${r.sets === 1 ? '' : 's'} to ${shortDate(st.to)}`);
+    movedToast(r, st.to, st.from);
   } else {
     const r = await T.copyDay(st.from, st.to, ids);
     toast(`Copied ${r.sets} set${r.sets === 1 ? '' : 's'}${r.asPlan ? ' as planned' : ''}`);
@@ -160,7 +172,16 @@ A.pdpick = async (d) => {
   render();
   toast(`${p.days[dy].name} (week ${wk}) added${copy ? ' as a copy' : ''} · tap a set when it's done`);
 };
-A.copyout = (d) => push({ type: 'copy', mode: d.m, from: ui.date, to: d.m === 'move' ? '' : today() === ui.date ? '' : today() });
+A.copyout = (d) => push({ type: 'copy', mode: d.m, from: d.from || ui.date, pick: d.id ? [d.id] : null, to: d.to || (ui.date === today() ? (d.m === 'move' ? C.addDays(today(), 1) : '') : today()) });
+// Straight from the cards: what's left of a workout goes to today, no questions.
+A.leftgo = async (d) => {
+  const r = await T.moveDay(d.from, today(), null, true), back = ui.date;
+  ui.date = today();
+  if (S.settings.wview === 'focus') ui.focus = {};
+  render();
+  movedToast(r, today(), back);
+};
+A.leftdrop = async (d) => { await T.leaveOver(d.from); render(); toast(`Left on ${shortDate(d.from)}`); };
 
 // ---------- tag one day to a program day: { type: 'progtag', date, prog, wk, dy } ----------
 export function sheetProgTag(st) {

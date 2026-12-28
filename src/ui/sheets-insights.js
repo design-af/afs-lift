@@ -1,6 +1,7 @@
 // AFS Lift UI: sheets-insights. Split from main.js; see src/main.js for boot.
 import { weekBars } from './weekly.js';
 import * as C from '../calc.js';
+import { clockOf, ticks } from '../clock.js';
 import * as S from '../store.js';
 import * as K from '../calories.js';
 import * as P from '../programs.js';
@@ -21,9 +22,9 @@ export function weekSummary(ws) {
   const dates = [...new Set(work.map((s) => s.date))].sort();
   let mins = 0;
   for (const d of dates) {
-    const w = S.get('notes', 'w|' + d);
+    const w = clockOf(d);
     if (w?.start && w?.end) { mins += (w.end - w.start) / 60000; continue; }
-    const ats = sets.filter((s) => s.date === d && s.at > 1e12).map((s) => s.at);
+    const ats = ticks(d);
     if (ats.length > 1) mins += (Math.max(...ats) - Math.min(...ats)) / 60000 + 3;
   }
   const prs = [];

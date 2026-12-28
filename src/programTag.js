@@ -3,6 +3,7 @@
 import * as S from './store.js';
 import * as C from './calc.js';
 import * as P from './programs.js';
+import { fit } from './clock.js';
 
 const TAG = ['prog', 'run', 'wk', 'dy', 'item', 'block', 'extra'];
 export const untagged = (s) => { const o = { ...s }; for (const k of TAG) delete o[k]; return o; };
@@ -31,28 +32,60 @@ export async function copyDay(from, to, exIds = null) {
   return { sets: out.length, asPlan };
 }
 
-// Move sets to another day. Moving the whole day also moves its notes and workout time. Program tags
-// move with the sets, so a program day moved to another date is still that program day.
-export async function moveDay(from, to, exIds = null) {
+// Sets still to do on a day, by exercise (skipped ones aren't: you decided on those).
+export const openOn = (date) => onDate(date).filter((s) => !C.isDone(s) && !s.skipped);
+// Your last workout when some of it wasn't done: { date, sets }, for up to a week. Left alone once you say so.
+export function leftOver(date) {
+  let last = '';
+  for (const s of S.data.sets) if (s.date < date && s.date > last && C.isDone(s)) last = s.date;
+  if (!last || last < C.addDays(date, -7)) return null;
+  const sets = openOn(last).filter((s) => !s.left);
+  return sets.length ? { date: last, sets } : null;
+}
+export async function leaveOver(date) { await S.putMany('sets', openOn(date).map((s) => ({ ...s, left: true }))); }
+
+// Move sets to another day. Moving the whole day also moves its notes and workout time, unless that time was
+// spent on an earlier day than the one it goes to (see clock.js). Program tags move with the sets, so a program
+// day moved to another date is still that program day.
+// open: only the sets still to do. What's logged stays on its day, and the rest joins the end of the new one.
+// Returns { sets, whole, undo }.
+export async function moveDay(from, to, exIds = null, open = false) {
   const all = onDate(from);
-  const src = all.filter((s) => !exIds || exIds.includes(s.exerciseId));
-  await S.putMany('sets', src.map((s) => ({ ...s, date: to })));
+  let src = (open ? openOn(from) : all).filter((s) => !exIds || exIds.includes(s.exerciseId));
   const whole = src.length === all.length;
-  if (whole) {
-    for (const n of dayNotes(from)) {
-      const id = renote(n.id, from, to);
-      if (!S.get('notes', id)) await S.put('notes', { ...n, id });
-      await S.del('notes', n.id);
-    }
-  } else {
-    // per-exercise notes ("date|exId") follow their exercise
-    for (const n of dayNotes(from).filter((n) => exIds.some((id) => n.id === `${from}|${id}`))) {
-      const id = renote(n.id, from, to);
-      if (!S.get('notes', id)) await S.put('notes', { ...n, id });
-      await S.del('notes', n.id);
-    }
+  const ids = new Set(src.map((s) => s.exerciseId));
+  const before = { sets: src, notes: [] }, made = [];
+  const put = async (n) => { const was = S.get('notes', n.id); if (was) before.notes.push(was); else made.push(n.id); await S.put('notes', n); };
+  const take = async (n, id) => {
+    before.notes.push(n);
+    const keep = n.id === 'w|' + from ? fit({ ...n, id }, to) : { ...n, id };
+    if (!S.get('notes', id) && (id !== 'w|' + to || keep.start)) await put(keep);
+    await S.del('notes', n.id);
+  };
+  let moved = src.map((s) => ({ ...s, date: to }));
+  if (open) {
+    const ord = S.get('notes', 'ord|' + from)?.order || [], place = (s) => { const i = ord.indexOf(s.exerciseId); return i < 0 ? ord.length : i; };
+    src = [...src].sort((a, b) => place(a) - place(b) || C.setOrder(a, b));
+    const t0 = Math.max(0, ...onDate(to).map((s) => s.t || 0)) || Date.now();
+    moved = src.map(({ at, left, ...s }, i) => ({ ...s, date: to, t: t0 + 1 + i, ...(whole ? {} : { movedFrom: s.movedFrom || from }) }));
   }
-  return { sets: src.length, whole };
+  const ss = whole ? [] : P.supersets(from).map((g) => g.filter((id) => ids.has(id))).filter((g) => g.length > 1);
+  await S.putMany('sets', moved);
+  if (whole) for (const n of dayNotes(from)) await take(n, renote(n.id, from, to));
+  else {
+    // the note on an exercise ("date|exId") goes with it, unless some of its sets stay
+    for (const n of dayNotes(from)) {
+      const id = n.id.slice(from.length + 1);
+      if (n.id === `${from}|${id}` && ids.has(id) && !onDate(from).some((s) => s.exerciseId === id)) await take(n, renote(n.id, from, to));
+    }
+    if (ss.length) await put({ id: 'ss|' + to, groups: [...P.supersets(to), ...ss] });
+  }
+  const undo = async () => {
+    await S.putMany('sets', before.sets);
+    for (const id of made) if (S.get('notes', id)) await S.del('notes', id);
+    await S.putMany('notes', before.notes);
+  };
+  return { sets: src.length, whole, undo };
 }
 
 // Past days with logged sets, newest first: [{ date, sets, exIds }].

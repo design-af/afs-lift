@@ -10,6 +10,8 @@ import { bodyFigure } from './body.js';
 import { MUSCLE, MUSCLES, musclesOf } from '../muscles.js';
 import { markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
+import { clockOf, ticks } from '../clock.js';
+import * as T from '../programTag.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
@@ -95,7 +97,7 @@ export function viewLog() {
   retargetEmpty(all);
   const tagged = P.dayTag(all);
   const prog = tagged && S.get('programs', tagged.prog);
-  const fin = S.get('notes', 'w|' + ui.date);
+  const fin = clockOf(ui.date);
   const title = prog ? esc(prog.name) : 'Workout';
   const ss = P.supersets(ui.date);
   const seen = new Set();
@@ -112,9 +114,9 @@ export function viewLog() {
     blocks.push(members.length > 1 ? `<div class="wss"><div class="wsslabel">Superset · alternate sets</div>${html}</div>` : html);
   }
   const focusView = S.settings.wview === 'focus' && units.length;
-  const carry = carryCard();
+  const carry = leftCard() + carryCard();
   const moved = P.movedOut(ui.date);
-  const movedLine = moved.length ? `<p class="movedout muted small">${moved.map((m) => `${esc(ex(m.exId)?.name || 'Exercise')} → done ${m.to === ui.date ? 'here' : `<button class="linkbtn" data-act="gotodate" data-date="${m.to}">${esc(shortDate(m.to))}</button>`}`).join(' · ')}</p>` : '';
+  const movedLine = moved.length ? `<p class="movedout muted small">${moved.map((m) => `${esc(ex(m.exId)?.name || 'Exercise')} → ${m.done ? 'done' : 'moved to'} ${m.to === ui.date ? 'here' : `<button class="linkbtn" data-act="gotodate" data-date="${m.to}">${esc(shortDate(m.to))}</button>`}`).join(' · ')}</p>` : '';
   const elapsed = workoutElapsed(ui.date);
   syncLiveWorkout(ui.date, title, fin);
   const what = prog ? `${title} · Wk ${tagged.wk} · ${esc(prog.days[tagged.dy]?.name || `Day ${tagged.dy + 1}`)}` : 'Workout';
@@ -215,13 +217,13 @@ export function retargetEmpty(all) {
 // Workout time in the notification bar: shown once today's first set is logged, gone when you tap Finish.
 let liveTitle = '';
 // the workout notification again with fresh numbers (after you type into a set)
-export function resyncLive(date) { if (date === today() && liveTitle) syncLiveWorkout(date, liveTitle, S.get('notes', 'w|' + date)); }
+export function resyncLive(date) { if (date === today() && liveTitle) syncLiveWorkout(date, liveTitle, clockOf(date)); }
 export function syncLiveWorkout(date, title, fin) {
   if (date !== today()) return;
   liveTitle = title;
   refreshNext(date); // the rest notification follows any change to the day (a warm-up added, a set moved)
   const all = setsOn(date);
-  const ats = all.filter(C.isDone).map((s) => s.at).filter((t) => t > 1e12);
+  const ats = ticks(date, all);
   const r = workoutRec(date);
   keepAwake(S.settings.keepAwake !== false && !fin?.end && !r.pausedAt && (isRunning(r) || ats.length > 0));
   if (fin?.end || S.settings.liveTimers === false) return liveWorkoutClear();
@@ -596,12 +598,14 @@ function newDayView() {
       <section class="card restcard"><div class="restmoon">${icon('moon')}</div><h3>Rest day</h3>
         <p class="muted">${P.autoRest(ui.date) ? 'Nothing was logged this day, so it counts as a rest day. ' : ''}The day arrows step over rest days, except today and tomorrow.</p>
         <div class="btns"><button class="primary" data-act="add">Log a workout</button><button data-act="restday" data-on="">Not a rest day</button></div></section>
+      ${leftCard()}
       ${noteHtml}
     </div>`;
   }
   const p = P.active();
   const st = p && P.status(p);
   const plan = planCard(p, st);
+  const left = leftCard();
   const last = lastWorkoutBefore(ui.date);
   const sub = plan && st?.next ? `Up next · ${esc(p.days[st.next.dy].name)}` : st?.finished ? 'Program complete' : ui.date < today() ? 'Nothing logged' : 'No workout yet';
   const tile = (act, ic, title, extra = '') => `<button class="ntile" data-act="${act}" ${extra}>${icon(ic)}<b>${title}</b></button>`;
@@ -614,6 +618,7 @@ function newDayView() {
     S.data.programs.length && !p ? tile('tab', 'programs', 'Start a program', 'data-tab="programs"') : '',
   ].filter(Boolean);
   return `${dayHead(sub)}<div class="scroll newday fit ${plan ? 'hasplan' : ''}">
+      ${left}
       ${plan}
       ${noteHtml}
       <div class="ntiles n${tiles.length}">${tiles.join('')}</div>
@@ -687,6 +692,18 @@ function planCard(p, st) {
     <div class="pgrid">${cells}</div>
     <div class="btns">${btns}${ahead ? '' : `<button data-act="skipday" data-id="${p.id}">Skip day</button>`}</div>
   </section>`;
+}
+// A workout you didn't finish: on its own day, and on today's page, one tap brings what's left to today.
+// Tapping the names opens the full choice (which exercises, which day).
+function leftCard() {
+  const here = ui.date === today();
+  if (ui.date > today()) return '';
+  const l = here ? T.leftOver(today()) : setsOn(ui.date).some(C.isDone) && ui.date >= C.addDays(today(), -7) ? { date: ui.date, sets: T.openOn(ui.date) } : null;
+  if (!l?.sets.length) return '';
+  const names = [...new Set(l.sets.map((s) => s.exerciseId))].map((id) => esc(ex(id)?.name || 'Exercise'));
+  const n = l.sets.length;
+  return `<section class="card carry left"><div class="carryrow"><button class="carrywhat" data-act="copyout" data-m="move" data-from="${l.date}" data-to="${today()}"><span class="muted small">${here ? esc(dateLabel(l.date)).toUpperCase() : 'NOT FINISHED'} · ${n} SET${n === 1 ? '' : 'S'} LEFT</span><b>${names.join(', ')}</b></button>
+    <div class="carrybtns"><button class="chip on" data-act="leftgo" data-from="${l.date}">${here ? 'Bring here' : 'Move to today'}</button>${here ? `<button class="icon" data-act="leftdrop" data-from="${l.date}" aria-label="Leave it there">${icon('x')}</button>` : ''}</div></div></section>`;
 }
 // Exercises you skipped on an earlier program day: fit them in first or last today, or leave them skipped.
 function carryCard() {

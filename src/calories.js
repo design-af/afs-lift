@@ -15,6 +15,7 @@
 import * as S from './store.js';
 import * as C from './calc.js';
 import * as P from './programs.js';
+import { clockOf, ticks } from './clock.js';
 
 export function bodyKgOn(date) {
   let best = null, any = null;
@@ -28,11 +29,11 @@ export function bodyKgOn(date) {
 
 // the workout's start and end (ms) and minutes, from its clock, else from when sets were logged
 export function workoutWindow(date) {
-  const w = S.get('notes', 'w|' + date);
+  const w = clockOf(date);
   if (w?.start && w?.end && w.end > w.start) return { start: w.start, end: w.end, mins: (w.end - w.start - (w.pausedMs || 0)) / 60000 };
   // still going: so far
   if (w?.start && !w.end && Date.now() - w.start < 12 * 3600e3) { const end = w.pausedAt || Date.now(); return { start: w.start, end, mins: (end - w.start - (w.pausedMs || 0)) / 60000, live: true }; }
-  const ats = S.data.sets.filter((s) => s.date === date && C.isDone(s) && s.at > 1e12).map((s) => s.at);
+  const ats = ticks(date);
   if (ats.length < 2) return null;
   const start = Math.min(...ats) - 120000, end = Math.max(...ats) + 60000;
   return { start, end, mins: (end - start) / 60000 };
@@ -81,7 +82,7 @@ export function setMinutes(date) {
 }
 
 // ---- the watch's number (Health Connect), kept on the workout record as `watch`
-export const watchKept = (date) => S.get('notes', 'w|' + date)?.watch || null;
+export const watchKept = (date) => clockOf(date)?.watch || null;
 const fresh = new Map(); // date → time asked this session
 export async function refreshWatch(date, read) {
   if (!S.settings.hcCalories || !read) return watchKept(date);
@@ -97,7 +98,7 @@ export async function refreshWatch(date, read) {
   if (!r) return kept;
   const got = { active: r.active != null ? Math.round(r.active) : null, total: r.total != null ? Math.round(r.total) : null, hrAvg: r.hrAvg ?? null, hrMax: r.hrMax ?? null, sources: r.sources || [], at: Date.now() };
   if (got.active == null && got.total == null && got.hrAvg == null) return kept;
-  const rec = S.get('notes', 'w|' + date) || { id: 'w|' + date, start: win.start, end: win.end };
+  const rec = clockOf(date) || { id: 'w|' + date, start: win.start, end: win.end };
   await S.put('notes', { ...rec, watch: got });
   return got;
 }

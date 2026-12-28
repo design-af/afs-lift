@@ -654,10 +654,10 @@ export async function dropCarry(from, exId) {
   const sets = S.data.sets.filter((s) => s.date === from && s.exerciseId === exId && s.carry);
   await S.putMany('sets', sets.map((s) => ({ ...s, carry: undefined })));
 }
-// Exercises from this day done on a later day: [{exId, to}]
+// Exercises from this day moved to a later day: [{exId, to, done}]
 export function movedOut(date) {
   const m = new Map();
-  for (const s of S.data.sets) if (s.movedFrom === date && !m.has(s.exerciseId)) m.set(s.exerciseId, { exId: s.exerciseId, to: s.date });
+  for (const s of S.data.sets) if (s.movedFrom === date) { const g = m.get(s.exerciseId) || { exId: s.exerciseId, to: s.date, done: false }; g.done ||= C.isDone(s); m.set(s.exerciseId, g); }
   return [...m.values()];
 }
 

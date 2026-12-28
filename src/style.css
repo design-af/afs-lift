@@ -661,6 +661,8 @@ button.primary { font-family: var(--display); font-size: 19px; font-weight: 800;
 /* workout time sheet */
 .welapsed, .wdone { background: var(--bg2); border-radius: 12px; padding: 6px 10px; color: var(--fg); }
 .wtbig { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 14px; }
+.wtrow { display: flex; gap: 8px; }
+.wtrow button { flex: 1; }
 .wtbig b { font: 800 72px/1 var(--display); font-variant-numeric: tabular-nums; }
 .unitin { position: relative; display: block; }
 .unitin span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mute); }
@@ -1208,6 +1210,11 @@ details.moresteps[open] > summary { display: none; }
 .carrybtns { display: flex; gap: 6px; align-items: center; }
 .carrybtns .icon { width: 32px; height: 32px; }
 .wfocus + .carry, .carry + .wfocus { margin-top: 0; }
+/* what's left of an unfinished workout: one row, the names open the full choice */
+.wtools ~ .carry, .wscroll > .carry { margin: 10px 12px; }
+.carry.left .carryrow { padding-top: 0; }
+.carry.left .carrywhat { background: none; padding: 0; text-align: left; align-items: flex-start; font-weight: 400; }
+.carry.left .carrywhat b { max-width: 100%; }
 .wroll.wskipped { color: var(--muted); }
 .wroll.wskipped svg { opacity: .7; }
 .movedout { margin: 6px 4px 0; }

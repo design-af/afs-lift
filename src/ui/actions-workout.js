@@ -10,6 +10,7 @@ import { $, W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, re
 import { actionSheet, dayGroups, dayOrder, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { checkWorkoutDone, restFor } from './actions.js';
+import * as T from '../programTag.js';
 import { ensureStarted, isRunning, workoutRec } from './sheets-workout.js';
 
 // ---------------------------------------------------------------- workout actions
@@ -328,12 +329,14 @@ A.wmenu = async (d) => {
     { k: 'ss', label: P.supersetOf(ui.date, d.id) ? 'Change superset' : 'Superset with…', icon: 'swap' },
     ...(list.some((x) => x.prog && !C.isDone(x) && !x.skipped) ? [{ k: 'skipex', label: list.some(C.isDone) ? 'Skip the sets left' : 'Skip this exercise today', value: list.some(C.isDone) ? '' : 'make it up next workout', icon: 'x' }] : []),
     ...(list.some((x) => x.skipped && !C.isDone(x)) && !list.some((x) => !C.isDone(x) && !x.skipped) ? [{ k: 'unskipex', label: 'Un-skip this exercise', icon: 'undo' }] : []),
+    { k: 'move', label: 'Move to another day', icon: 'cal' },
     { k: 'remove', label: 'Remove from this workout', icon: 'trash', danger: true },
   ]);
   if (!k) return;
   if (k === 'note') A.wexnote({ id: d.id });
   if (k === 'adjust') { ui.stack.push({ type: 'exercise', exId: d.id, date: ui.date, hidden: true }); A.adjust(); ui.stack.splice(ui.stack.length - 2, 1); renderLayer(); }
   if (k === 'ss') push({ type: 'picker', purpose: 'superset', ssFor: d.id, date: ui.date });
+  if (k === 'move') return A.copyout({ m: 'move', id: d.id });
   if (k === 'skipex') return A.wskipex({ id: d.id });
   if (k === 'unskipex') return A.wunskipex({ id: d.id });
   if (k === 'remove') {
@@ -390,7 +393,7 @@ A.wdaymenu = async () => {
     ...(groups.size > 1 ? [{ k: 'reorder', label: 'Reorder exercises', value: 'and link supersets', icon: 'updown' }] : []),
     { k: 'fb', label: (S.get('notes', 'fb|' + ui.date) ? 'Edit' : 'Give') + ' workout feedback', icon: 'muscle' },
     { k: 'copy', label: 'Copy this workout to another day', icon: 'copy' },
-    { k: 'move', label: 'Move this workout to another day', icon: 'cal' },
+    { k: 'move', label: setsOn(ui.date).some(C.isDone) && T.openOn(ui.date).length ? 'Move what’s unfinished to another day' : 'Move this workout to another day', icon: 'cal' },
     { k: 'copyfrom', label: 'Copy a previous workout here', icon: 'copy' },
     { k: 'progtag', label: setsOn(ui.date).some((s) => s.prog) ? 'Change program day' : 'Tag as a program day', icon: 'programs' },
     { k: 'progday', label: 'Add a program day', icon: 'programs' },
