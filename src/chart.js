@@ -3,7 +3,7 @@ import { parseIso } from './calc.js';
 
 const W = 340, H0 = 190, PL = 40, PR = 12, PT = 14, PB = 26;
 
-export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)', extra = [], h = H0, dots: showDots = true, marks = [], gap = 0 } = {}) {
+export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 'var(--accent)', extra = [], h = H0, dots: showDots = true, marks = [], gap = 0, span = 0 } = {}) {
   const H = h;
   if (!points.length) return `<div class="chart-empty">Nothing logged in this range yet.</div>`;
   const xs = points.map((p) => parseIso(p.date).getTime());
@@ -12,6 +12,8 @@ export function lineChart(points, { fmt = (v) => String(Math.round(v)), color = 
   let x0 = Math.min(...xa), x1 = Math.max(...xa);
   if (x0 === x1) { x0 -= 864e5 * 3; x1 += 864e5 * 3; }
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // span: the least the axis covers, so a small wobble doesn't look like a swing
+  if (y1 - y0 < span) { const mid = (y0 + y1) / 2; y0 = mid - span / 2; y1 = mid + span / 2; }
   const pad = (y1 - y0) * 0.12 || Math.abs(y1) * 0.1 || 1;
   y0 = Math.max(0, y0 - pad);
   y1 += pad;

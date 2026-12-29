@@ -46,6 +46,7 @@ import { sheetFoodAdd, sheetFoodEdit, sheetFoodItem, sheetFoodMove, sheetFoodPla
 import { sheetCaffeine, sheetFoodFill, sheetNutrients, sheetStaple, sheetStaples, sheetSupp, sheetSupps } from './ui/food-plan.js';
 import { sheetFasting } from './ui/fasting.js';
 import { sheetCheckin, sheetFoodProg, sheetProgSetup } from './ui/food-prog.js';
+import { sheetLast7 } from './ui/food-week.js';
 import { sheetScan, sheetScanPaste } from './ui/scans.js';
 import { sheetWeightImport } from './ui/weights.js';
 import { sheetMfImport } from './ui/macrofactor.js';
@@ -79,6 +80,7 @@ Object.assign(SHEETS, {
   npsetup: sheetProgSetup,
   foodprog: sheetFoodProg,
   npcheck: sheetCheckin,
+  last7: sheetLast7,
   foodfill: sheetFoodFill,
   staples: sheetStaples,
   staple: sheetStaple,

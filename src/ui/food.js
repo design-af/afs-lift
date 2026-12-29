@@ -12,6 +12,7 @@ import { hcWorkoutStats, isNative, scanBarcode } from '../native.js';
 import { A, top, ui } from './state.js';
 import { cafBox, dailyBox, suppsBtn } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
+import { weekStrip } from './food-week.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
 import { askFast, fastStrip, mayLog, openMin, outside } from './fasting.js';
@@ -154,7 +155,7 @@ export function viewFood() {
       <button class="icon flip" data-act="foodday" data-d="1" aria-label="Day after">${icon('back')}</button>
     </header>
     <div class="scroll food">
-      ${progStrip(date)}${week(date)}${summary(date)}${fastStrip(date)}
+      ${progStrip(date)}${week(date)}${weekStrip(date)}${summary(date)}${fastStrip(date)}
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'No food logged on this day.' : ahead ? 'Nothing planned yet.' : 'No food logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
       ${timeline(date)}
