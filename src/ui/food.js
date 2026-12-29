@@ -181,6 +181,9 @@ A.foodhour = (d) => {
   for (const id of ids) all ? st0.sel.delete(id) : st0.sel.add(id);
   render();
 };
+// swiping a row: just that one, whatever is selected
+A.foodswedit = (d) => { const l = S.get('supplog', d.id); if (!l) return A.foodedit1(d); if (S.get('supps', l.supp)) A.suppopen({ id: l.supp }); else toast('This supplement was deleted'); };
+A.foodswdel = async (d) => { const msg = `Removed ${things([d.id])}`, food = await F.remove([d.id]), supp = await X.untake([d.id]); st0.sel.delete(d.id); render(); undoable(msg, async () => { await food(); await supp(); }); };
 const undoable = (msg, undo) => toastAction(msg, 'Undo', async () => { await undo(); render(); });
 A.foodremove = async () => { const ids = [...st0.sel], msg = `Removed ${things(ids)}`, food = await F.remove(ids), supp = await X.untake(ids); st0.sel.clear(); render(); undoable(msg, async () => { await food(); await supp(); }); };
 // ticking planned foods as eaten

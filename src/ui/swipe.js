@@ -1,8 +1,10 @@
-// AFS Lift UI: swipe a set row (list view). Right: plate calculator at that set's weight.
+// AFS Lift UI: swiping a row. A food in the Macros log: right to edit, left to delete, with Undo.
+// A set (list view). Right: plate calculator at that set's weight.
 // Left: delete it, after "Are you sure?" (with "don't ask again for this exercise today"), then Undo.
 // The row follows your finger once the move is clearly sideways; past ~35% of its width it counts.
 import * as S from '../store.js';
 import * as C from '../calc.js';
+import { A } from './state.js';
 import { W, esc, ex, modal, render, toastAction, uOf } from './core.js';
 import { openPlates } from './sheets-tools.js';
 
@@ -30,15 +32,31 @@ async function askDelete(s) {
   return true;
 }
 
-let g = null; // { row, id, x0, y0, dx, on }
-const rowOf = (t) => t.closest?.('.wscroll .wrow:not(.whead)');
+// what each kind of row does: right and left get the row's id, and `back` to slide it home again. A left that goes
+// ahead resolves true once the row may fade out, and `gone` then takes it off.
+const KINDS = [
+  { rows: '.wscroll .wrow:not(.whead)',
+    right: (id, row, back) => { const set = S.get('sets', id); back(); if (set) openPlates(set.exerciseId, rowKg(row, set), set.id); else render(); },
+    left: async (id) => { const set = S.get('sets', id); if (!set) render(); return !!set && askDelete(set); },
+    gone: async (id) => {
+      const set = S.get('sets', id);
+      await S.del('sets', id);
+      render();
+      toastAction('Set deleted', 'Undo', async () => { await S.put('sets', set); render(); });
+    } },
+  // a food or supplement in the log goes straight away, as Remove does, with Undo
+  { rows: '.fhour .frow', right: (id, row, back) => { back(); A.foodswedit({ id }); }, left: () => true, gone: (id) => A.foodswdel({ id }) },
+];
+
+let g = null; // { kind, row, id, x0, y0, dx, on }
+const reset = (row) => { row.classList.remove('swiping', 'swdel', 'swgo'); row.style.translate = ''; };
 
 document.addEventListener('pointerdown', (ev) => {
   if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-  const row = rowOf(ev.target);
+  const kind = KINDS.find((k) => ev.target.closest?.(k.rows)), row = kind && ev.target.closest(kind.rows);
   const id = row?.querySelector('[data-id]')?.dataset.id;
   if (!row || !id) return;
-  g = { row, id, x0: ev.clientX, y0: ev.clientY, dx: 0, on: false, pid: ev.pointerId };
+  g = { kind, row, id, x0: ev.clientX, y0: ev.clientY, dx: 0, on: false, pid: ev.pointerId };
 }, { passive: true });
 
 document.addEventListener('pointermove', (ev) => {
@@ -55,35 +73,26 @@ document.addEventListener('pointermove', (ev) => {
   g.row.style.translate = `${dx}px 0`;
   const past = Math.abs(dx) > g.row.offsetWidth * 0.35;
   g.row.classList.toggle('swdel', past && dx < 0);
-  g.row.classList.toggle('swplates', past && dx > 0);
+  g.row.classList.toggle('swgo', past && dx > 0);
   g.row.dataset.dir = dx < 0 ? 'l' : 'r';
 }, { passive: true });
 
 const end = async (ev) => {
   if (!g || ev.pointerId !== g.pid) return;
-  const { row, id, dx, on } = g;
+  const { kind, row, id, dx, on } = g;
   g = null;
   if (!on) return;
   // swallow the click that follows a drag
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
   document.addEventListener('click', stop, { capture: true, once: true });
   setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 50);
-  if (Math.abs(dx) <= row.offsetWidth * 0.35) {
-    row.classList.remove('swiping', 'swdel', 'swplates');
-    row.style.translate = '';
-    return;
-  }
-  const set = S.get('sets', id);
-  const back = () => { row.classList.remove('swiping', 'swdel', 'swplates'); row.style.translate = ''; };
-  if (!set) return render();
-  if (dx > 0) { back(); openPlates(set.exerciseId, rowKg(row, set), set.id); return; }
+  if (Math.abs(dx) <= row.offsetWidth * 0.35) return reset(row);
+  if (dx > 0) return kind.right(id, row, () => reset(row));
   row.style.translate = '-110% 0';
-  if (!(await askDelete(set))) { back(); return; }
+  if (!(await kind.left(id))) return reset(row);
   row.classList.add('gone');
   await new Promise((r) => setTimeout(r, 160));
-  await S.del('sets', id);
-  render();
-  toastAction('Set deleted', 'Undo', async () => { await S.put('sets', set); render(); });
+  await kind.gone(id);
 };
 document.addEventListener('pointerup', end);
-document.addEventListener('pointercancel', (ev) => { if (g && ev.pointerId === g.pid) { g.row.classList.remove('swiping', 'swdel', 'swplates'); g.row.style.translate = ''; g = null; } });
+document.addEventListener('pointercancel', (ev) => { if (g && ev.pointerId === g.pid) { reset(g.row); g = null; } });

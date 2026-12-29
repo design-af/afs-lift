@@ -1177,8 +1177,8 @@ details.moresteps[open] > summary { display: none; }
 .flog.on { background: var(--bg3); color: var(--mute); }
 @media (max-height: 760px) { .fstep button, .fins .win, .flog { height: 46px; } }
 .finlist { margin: 4px 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
-.wrow.swplates::after { color: var(--accent); }
-.wrow.swplates { box-shadow: 0 0 0 1px var(--accent); }
+.wrow.swgo::after { color: var(--accent); }
+.wrow.swgo { box-shadow: 0 0 0 1px var(--accent); }
 .chkline { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .chkline input { width: 20px; height: 20px; accent-color: var(--accent); }
 /* muscle not recovered: a small flag on exercises (workout, add-exercise list) */
@@ -2072,3 +2072,13 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .l7lift > div b { font: 800 21px/1 var(--display); font-variant-numeric: tabular-nums; }
 .l7lift > div b small { font: 500 12px/1 var(--body); color: var(--mute); }
 .l7lift > div em { font-style: normal; font-size: 12.5px; text-align: right; color: var(--mute); }
+/* swipe a food in the log: right to edit, left to delete */
+.fhour { overflow-x: clip; }
+.fhour .frow { touch-action: pan-y; position: relative; transition: translate .16s ease-out, opacity .16s; }
+.fhour .frow.swiping { transition: none; z-index: 2; background: var(--bg2); }
+.fhour .frow.gone { transition: opacity .16s; opacity: 0; }
+.frow.swiping::after { position: absolute; top: 50%; translate: 0 -50%; font-size: 13px; font-weight: 700; color: var(--mute); pointer-events: none; }
+.frow.swiping[data-dir="l"]::after { content: 'Delete'; left: calc(100% + 16px); }
+.frow.swiping[data-dir="r"]::after { content: 'Edit'; right: calc(100% + 16px); }
+.frow.swdel::after { color: var(--bad); }
+.frow.swgo::after { color: var(--accent); }
