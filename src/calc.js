@@ -147,8 +147,8 @@ export function loadPlan(target, { base = 0, sides = 2, ratio = 1, plates = [], 
 }
 // The plates on one side for every set of an exercise, picked together so the whole exercise takes the fewest
 // plate changes: loading up, every change between sets, and unloading. sums = weight per side for each set, in
-// order, each one makeable. Plates go on and come off from the outside, so each answer is listed in the order
-// it sits, inside first. start = what's already on. Among equals: fewer plates off between sets, then heavier ones.
+// order, each one makeable. Plates go on and come off from the outside, and always step down in size: nothing
+// goes on outside a smaller plate, so the small one comes off first. Each answer is listed inside first. start = what's already on. Among equals: fewer plates off between sets, then heavier ones.
 export function planLoads(sums, { plates = [], limits = {}, start = [] } = {}) {
   const I = (x) => Math.round(x * 1000);
   const T = sums.map(I).filter((x, i, a) => !i || x !== a[i - 1]); // the same weight twice changes nothing
@@ -172,7 +172,7 @@ export function planLoads(sums, { plates = [], limits = {}, start = [] } = {}) {
     const key = (cnt.reduce((a, c, x) => a * radix[x] + c, 0) * n + i) * n + j;
     if (memo.has(key)) return memo.get(key);
     let best = NONE;
-    for (let x = 0; x < sizes.length && work < 400000; x++) {
+    for (let x = Math.max(0, cnt.findLastIndex((c) => c > 0)); x < sizes.length && work < 400000; x++) {
       if (cnt[x] >= lims[x]) continue;
       let far = i;
       while (far <= j && T[far] >= sum + us[x]) far++;

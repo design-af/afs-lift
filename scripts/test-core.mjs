@@ -198,15 +198,21 @@ t('plates planned over a whole exercise', () => {
   assert.deepEqual(plan([45], { start: [45, 25, 25] }), [[45]]);
   assert.deepEqual(plan([25], { start: [45] }), [[25]]);
   assert.deepEqual(C.plateChange([45, 25, 5], [45, 45]), { off: [5, 25], on: [45] });
-  // against every way of loading three sets, with the plates in any order
+  // the pullover: the 5 comes off before another 25 goes on, never 45·25·5·25·10
+  const no35 = { limits: { ...two, 35: 0 } };
+  assert.deepEqual(plan([55, 75, 110, 82.5], no35), [[45, 10], [45, 25, 5], [45, 25, 25, 10, 5], [45, 25, 10, 2.5]]);
+  assert.deepEqual(plan([110], { ...no35, start: [45, 25, 5] }), [[45, 25, 25, 10, 5]]); // with the warm-ups logged
+  assert.deepEqual(plan([25, 70]), [[25], [45, 25]]);
+  // against every way of loading three sets, with the plates stepping down in size
   const few = [25, 10, 5], lim = { 25: 2, 10: 2, 5: 2 }, all = [[]];
-  for (const s of all) for (const p of few) if (s.length < 5 && s.filter((x) => x === p).length < 2) all.push([...s, p]);
+  for (const s of all) for (const p of few) if (s.length < 6 && !(p > s.at(-1)) && s.filter((x) => x === p).length < 2) all.push([...s, p]);
   const sum = (s) => s.reduce((a, p) => a + p, 0), puts = (seq) => seq.reduce((a, s, i) => a + C.plateChange(seq[i - 1] || [], s).on.length, 0);
   for (const sums of [[10, 25, 40], [15, 30, 45], [25, 35, 20], [30, 15, 40], [5, 35, 60], [40, 30, 20]]) {
     const [a, b, c] = sums.map((x) => all.filter((s) => sum(s) === x));
     let best = Infinity;
     for (const x of a) for (const y of b) { const xy = puts([x, y]); if (xy < best) for (const z of c) best = Math.min(best, xy + C.plateChange(y, z).on.length); }
     const got = C.planLoads(sums, { plates: few, limits: lim });
+    assert.ok(got.every((x) => x.every((p, i) => !i || p <= x[i - 1])), 'heaviest inside');
     assert.deepEqual(got.map(sum), sums); assert.equal(puts(got), best, sums.join());
   }
   // a long pyramid with plenty of plates stays quick

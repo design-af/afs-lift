@@ -29,6 +29,7 @@ SEED = """async () => {
   add('tdb', 'Dumbbell Press', { kind: 'db2', log: 'total' }, [[100, 10], [150, 8]]);
   add('teach', 'Crossover', { kind: 'stack2', log: 'each' }, [[50, 12], [60, 12]]);
   add('trow', 'Plate Row', { kind: 'plates', base: 10 * lb, sides: 2 }, [[100, 8, 'warm'], [150, 5, 'warm'], [200, 4], [200, 4]]);
+  add('tpull', 'Plate Pullover', { kind: 'plates', base: 0, sides: 2, off: { lb: [35] } }, [[110, 8, 'warm'], [150, 5, 'warm'], [220, 8], [165, 20]]);
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
@@ -53,6 +54,9 @@ async def steps(b, w, h):
         t = text(await line('Plate Row').inner_text())
         check(f'{w}x{h} plates: another 25 goes on, nothing comes off', t == 'Each side 45 → 45·25 add 25 → 45·25·25 add 25', t)
         if SHOTS: await line('Plate Row').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/row_{w}x{h}.png')
+        t = text(await line('Plate Pullover').inner_text())
+        check(f'{w}x{h} plates step down in size, the small one off first', '45·25·5 strip 10, add 25, 5 → 45·25·25·10·5 strip 5, add 25, 10, 5' in t, t)
+        if SHOTS: await line('Plate Pullover').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/pull_{w}x{h}.png')
         wide = await pg.evaluate("() => [...document.querySelectorAll('.plsteps, .plsteps *')].some((e) => e.getBoundingClientRect().right > innerWidth)")
         check(f'{w}x{h} the line fits across', not wide)
         if SHOTS: await line('Two Stack').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/loads_{w}x{h}.png')
