@@ -8,13 +8,13 @@ import * as X from '../exlib.js';
 import { gvFigure } from './gv-ui.js';
 import { bodyFigure } from './body.js';
 import { MUSCLE, MUSCLES, musclesOf } from '../muscles.js';
-import { markSore, recoveryData, soreTag } from './sore.js';
+import { hoursLeft, markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { clockOf, ticks } from '../clock.js';
 import * as T from '../programTag.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
-import { A, ui } from './state.js';
-import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
+import { A, top, ui } from './state.js';
+import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, renderLayer, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
 import { PLATE_KINDS, loPlates, loadingFor, onList, onRack, plateLoads, rackList, rackOf, stackOf, unitOf } from '../loading.js';
@@ -439,14 +439,14 @@ export function recoveryFill(r) {
 A.soremenu = async (d) => {
   const r = recoveryData().find((x) => x.c.key === d.k);
   if (!r) return;
-  const left = Math.max(1, Math.ceil(r.restedH - r.effHours));
   const items = [{ k: 'add', icon: 'plus', label: r.sore ? 'Still sore · add another 24 h' : 'Still sore · add 24 h' }];
   if (r.sore) items.push({ k: 'clear', icon: 'check', label: `Not sore anymore · remove ${r.sore} h` });
-  const k = await actionSheet(`${r.c.name} · ${r.state === 'recovering' ? `${left} h left` : 'ready'}`, items);
+  const k = await actionSheet(`${r.c.name} · ${r.state === 'recovering' ? `${hoursLeft(r)} h left` : 'ready'}`, items);
   if (k === 'add') await markSore(d.k, 24);
   else if (k === 'clear') await markSore(d.k, -r.sore);
   else return;
   render();
+  if (top()) renderLayer(); // opened from a flag on a page (the exercise list)
 };
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
 A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">Grey: not trained in 4 weeks. Tap the title for the body map.</p><p class="muted small">${RINFO}</p><div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
@@ -469,7 +469,7 @@ export function recoveryCard(opt = {}) {
   const leftOf = (r) => r.restedH - r.effHours;
   const list = [...rows].sort((a, b) => rank[a.state] - rank[b.state] || leftOf(b) - leftOf(a)).map((r) => {
     // time until recovered; once it's there, just "ready"
-    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))} h</b><em>left</em>` : `<b class="rready">Ready</b><em></em>`;
+    const right = r.state === 'recovering' ? `<b>${hoursLeft(r)} h</b><em>left</em>` : `<b class="rready">Ready</b><em></em>`;
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${r.c.key}" aria-label="${esc(r.c.name)}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span title="${r.light ? 'Light hit' : ''}">${esc(r.c.name)}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? `<sup class="soremark">sore</sup>` : ''}</span>${right}</button></li>`;
   }).join('');
   const ready = rows.filter((r) => r.state !== 'recovering').length;
@@ -498,7 +498,7 @@ function recoveryAll() {
   const list = sorted.map((k) => {
     const r = by.get(k), name = esc(MUSCLE[k].label);
     if (!recent(r)) return `<li class="stale"><button class="rrow" data-act="open" data-sheet="hub:muscles:bodymap" aria-label="${name}: ${r ? `last trained ${ago(r.hours)} ago` : 'never trained'}"><i></i><span>${name}</span><em>${r ? ago(r.hours) : '—'}</em></button></li>`;
-    const right = r.state === 'recovering' ? `<b>${Math.max(1, Math.ceil(r.restedH - r.effHours))}h</b>` : `<b class="rok" aria-hidden="true">${icon('check')}</b>`;
+    const right = r.state === 'recovering' ? `<b>${hoursLeft(r)}h</b>` : `<b class="rok" aria-hidden="true">${icon('check')}</b>`;
     return `<li class="${r.state}"><button class="rbtn" data-act="soremenu" data-k="${k}" aria-label="${name}: ${r.state === 'recovering' ? 'recovering' : 'rested'}${r.sore ? ', marked still sore' : ''}. Tap to mark still sore"><i style="background:${recoveryFill(r)}"></i><span>${name}${r.light && r.state !== 'well' ? '<sup>·</sup>' : ''}${r.sore ? '<sup class="soremark">sore</sup>' : ''}</span>${right}</button></li>`;
   }).join('');
   const fill = (k) => recoveryFill(by.get(k));

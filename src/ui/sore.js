@@ -32,33 +32,39 @@ export async function markSore(key, add = 24) {
   await S.saveSettings({ sore: live });
 }
 
-// Muscles not recovered for a workout on this date: today, as of now, counting only earlier days (today's
-// own sets don't count, or every exercise would be flagged after its first set); a coming day, as of the
-// same time on that day, counting everything up to it. Past days get no flags.
-let memo = { k: '', v: new Map() };
+// Muscles to flag for a workout on this date, each with the same numbers as the Home map: its time left
+// from now. The date only decides which are flagged. Today: muscles still recovering from earlier days
+// (today's own sets don't raise a flag, or every exercise would have one after its first set). A coming
+// day: muscles that won't be recovered by this time on that day. Past days get no flags.
+let memo = null; // kept for one redraw only, so a flag can't fall behind the map
 export function notReady(date) {
   const t = today();
   if (!date || date < t) return new Map();
-  const days = Math.round((Date.parse(date + 'T12:00:00') - Date.parse(t + 'T12:00:00')) / 864e5);
-  const at = Date.now() + days * 864e5;
-  const k = `${date}|${t}|${S.data.sets.length}|${JSON.stringify(S.settings.sore || {})}|${Math.floor(Date.now() / 600e3)}`;
-  if (memo.k !== k) memo = { k, v: new Map(recoveryData(date, at).filter((r) => r.state === 'recovering' && r.hours < C.NOT_TRAINED_H).map((r) => [r.c.key, r])) };
-  return memo.v;
+  if (!memo) { memo = { home: null, by: new Map() }; queueMicrotask(() => { memo = null; }); }
+  if (!memo.by.has(date)) {
+    const days = Math.round((Date.parse(date + 'T12:00:00') - Date.parse(t + 'T12:00:00')) / 864e5);
+    const recovering = (r) => r.state === 'recovering' && r.hours < C.NOT_TRAINED_H;
+    memo.home ??= new Map(recoveryData().filter(recovering).map((r) => [r.c.key, r]));
+    const flagged = recoveryData(date, Date.now() + days * 864e5).filter((r) => recovering(r) && memo.home.has(r.c.key));
+    memo.by.set(date, new Map(flagged.map((r) => [r.c.key, memo.home.get(r.c.key)])));
+  }
+  return memo.by.get(date);
 }
 
-// The flag: a dot, the muscles still recovering and the hours left ("Chest · 20 h left").
+// Hours until a muscle is recovered, as every place that shows it rounds them.
+export const hoursLeft = (r) => Math.max(1, Math.ceil(r.restedH - r.effHours));
+
+// The flags: a dot, the muscle and its hours left ("Chest · 20 h left"), one for each main muscle still
+// recovering. Tapping one opens that muscle's recovery, as tapping it on the Home map does.
 // inHeader: under the exercise's category label, so a muscle with the same name isn't repeated
 export function soreTag(e, date, inHeader = false) {
   const nr = notReady(date);
   if (!e || !nr.size) return '';
-  const hit = musclesOf(e).filter((m) => m.primary && nr.has(m.key)).map((m) => nr.get(m.key));
-  if (!hit.length) return '';
-  const left = (r) => Math.max(1, Math.ceil(r.restedH - r.effHours));
-  const sore = hit.some((r) => r.sore > 0);
-  const names = hit.map((r) => r.c.name).join(', ');
-  const title = hit.map((r) => `${r.c.name}: ${r.sore > 0 ? 'still sore, ' : 'recovering, '}${left(r)} h left`).join('; ');
-  // just the time until it's recovered ("27 h left"), with the muscle when it isn't the category's own name
-  const h = `${Math.max(...hit.map(left))} h left`;
-  const text = inHeader && names.toLowerCase() === (cat(e)?.name || '').toLowerCase() ? h : `${names} · ${h}`;
-  return `<em class="soretag" title="${esc(title)}" aria-label="${esc(title)}">${esc(text)}</em>`;
+  const catName = (cat(e)?.name || '').toLowerCase();
+  return musclesOf(e).filter((m) => m.primary && nr.has(m.key)).map((m) => {
+    const r = nr.get(m.key), h = `${hoursLeft(r)} h left`;
+    const title = `${r.c.name}: ${r.sore > 0 ? 'still sore, ' : 'recovering, '}${h}`;
+    const text = inHeader && r.c.name.toLowerCase() === catName ? h : `${r.c.name} · ${h}`;
+    return `<em class="soretag" data-act="soremenu" data-k="${esc(m.key)}" title="${esc(title)}" aria-label="${esc(title)}">${esc(text)}</em>`;
+  }).join('');
 }

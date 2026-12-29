@@ -12,7 +12,7 @@ import { accentHex, onAccent } from './theme.js';
 import { A, ui } from './state.js';
 import { modal, render, renderLayer, today, unit } from './core.js';
 import { clubData, bodyweightKg } from './sheets-insights.js';
-import { recoveryData } from './sore.js';
+import { hoursLeft, recoveryData } from './sore.js';
 import * as K from '../calories.js';
 import * as T from '../fasting.js';
 import { askFast, mayLog, syncFastAlerts } from './fasting.js';
@@ -61,7 +61,7 @@ export const INSIGHTS = [
   ['recovering', 'Muscles still recovering', () => {
     const r = recoveryData().filter((x) => x.state === 'recovering').sort((a, b) => (b.restedH - b.effHours) - (a.restedH - a.effHours));
     if (!r.length) return { label: 'Recovering', value: 'All rested' };
-    return { label: 'Recovering', value: r.slice(0, 2).map((x) => `${x.c.name} ${Math.ceil(x.restedH - x.effHours)}h left`).join(', ') + (r.length > 2 ? ` +${r.length - 2}` : '') };
+    return { label: 'Recovering', value: r.slice(0, 2).map((x) => `${x.c.name} ${hoursLeft(x)}h left`).join(', ') + (r.length > 2 ? ` +${r.length - 2}` : '') };
   }],
   ['last', 'Last workout', () => {
     const last = S.data.sets.filter(C.isDone).reduce((a, s) => (s.date > a ? s.date : a), '');

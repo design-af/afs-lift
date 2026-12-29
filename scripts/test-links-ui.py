@@ -291,6 +291,47 @@ async def keeping(b, errs):
     after = await pg.evaluate(DUMP); w = {r['date']: r['value'] for r in after['records']}
     check('FitNotes replaces workouts and leaves programs, scans and other weigh-ins', {s['id'] for s in after['sets']} == {'fn1'} and any(p['id'] == 'p1' for p in after['programs']) and w == {'2026-12-01': 82, '2026-12-20': 80} and len(after['records']) == 2, (w, [s['id'] for s in after['sets']]))
 
+async def recovering(b, errs):
+    # a recovery flag says the same as the Home map, on any day, and tapping it opens that muscle
+    cats = BASE['categories'] + [{'id': 'c2', 'name': 'Biceps', 'color': '#ffb020'}, {'id': 'c3', 'name': 'Upper back', 'color': '#3080ff'}]
+    exs = BASE['exercises'] + [{'id': 'cu', 'name': 'EZ-Bar Curl', 'type': 'weight_reps', 'categoryId': 'c2', 'muscles': {'primary': ['biceps'], 'secondary': []}}, {'id': 'rw', 'name': 'Curl Row Combo', 'type': 'weight_reps', 'categoryId': 'c3', 'muscles': {'primary': ['biceps', 'chest'], 'secondary': []}}]
+    items = [{'id': f'i{x}', 'exerciseId': x, 'sets': 2, 'reps': 8, 'mode': 'weight', 'rule': 'linear', 'startKg': 40} for x in ('bp', 'cu', 'rw')]
+    prog = {**PROGRAM, 'days': [{**d, 'items': items} for d in PROGRAM['days']]}
+    now = int(await (await page(b, [], {})).evaluate('Date.now()'))
+    done = lambda id, x, date, ago: {'id': id, 'date': date, 'exerciseId': x, 'kg': 40, 'reps': 8, 't': 0, 'done': True, 'at': now - int(ago * 3600e3)}
+    # curls 3.5 h ago (36 h to recover), bench yesterday, 27.1 h ago (48 h): recovered by this time tomorrow
+    pg = await page(b, errs, {'sets': [done('a', 'cu', D, 3.5), done('b', 'bp', day(-1), 27.1)], 'exercises': exs, 'categories': cats, 'programs': [prog]}); T = pg.wait_for_timeout
+    left = lambda k: pg.inner_text(f'.rlist [data-k="{k}"] b')
+    await tab(pg, 'home'); home = {k: (await left(k)).lower() for k in ('biceps', 'chest')}
+    check('the map counts from the last set', home == {'biceps': '33h', 'chest': '21h'}, home)
+    await tab(pg, 'log'); await pg.click('[data-act=day][data-d="1"]'); await T(200)
+    tags = await pg.locator('.pcell .soretag').all_inner_texts()
+    check("tomorrow's flags have the map's time, only for what won't be ready", tags == ['Biceps · 33 h left'] * 2, tags)
+    if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/tomorrow.png')
+    await pg.locator('.pcell .soretag').first.click(); await T(200)
+    check('tapping a flag opens the muscle, not the exercise', 'biceps · 33 h left' in (await pg.inner_text('.asheet header')).lower() and not await pg.locator('#layer.open').count())
+    if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/tapped.png')
+    await pg.click('.asheet [data-k=add]'); await T(300)
+    tags = await pg.locator('.pcell .soretag').all_inner_texts(); check('marking it sore from there updates the flags', tags == ['Biceps · 57 h left'] * 2, tags)
+    await tab(pg, 'home'); check('and the map', (await left('biceps')).lower() == '57h')
+    # today: yesterday's bench is flagged, this morning's curls aren't
+    await tab(pg, 'log'); await pg.click('[data-act=day][data-d="-1"]'); await T(200)
+    await pg.locator('[data-act=add], [data-act=addex]').first.click(); await T(300)
+    if await pg.locator('#pick-q').count():
+        await pg.fill('#pick-q', 'c'); await T(200)
+        tags = await pg.locator('.pickrow .soretag').all_inner_texts(); check("today's own sets raise no flag, earlier days' do", set(tags) == {'Chest · 21 h left'}, tags)
+        if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/picker.png')
+        await pg.locator('.pickrow .soretag').first.click(); await T(200); await pg.click('.asheet [data-k=add]'); await T(300)
+        tags = await pg.locator('.pickrow .soretag').all_inner_texts(); check('the exercise list updates in place', set(tags) == {'Chest · 45 h left'} and await pg.input_value('#pick-q') == 'c', tags)
+    else: check('exercise list opened', False, await pg.inner_text('#main'))
+    # a set ticked today moves the map and its flag together
+    pg = await page(b, errs, {'exercises': exs, 'categories': cats, 'programs': [prog], 'sets': [done('b', 'bp', day(-1), 27.1)] + [{**done(f'n{i}', 'bp', D, 0), 'done': False, 'at': None, 't': i} for i in range(2)]}); T = pg.wait_for_timeout
+    await tab(pg, 'log')
+    before = await pg.inner_text('.wex .soretag')
+    if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/workout.png')
+    await pg.locator('[data-act=wcheck]').first.click(); await T(400); after = await pg.inner_text('.wex .soretag')
+    await tab(pg, 'home'); check('ticking a set changes both at once', before == '21 h left' and after == '48 h left' and (await left('chest')).lower() == '48h', (before, after, await left('chest')))
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
@@ -299,7 +340,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, tapped, keeping)])
+        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, tapped, keeping, recovering)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
