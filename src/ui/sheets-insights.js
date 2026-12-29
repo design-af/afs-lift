@@ -12,7 +12,7 @@ import { W, cat, dateLabel, esc, ex, fmtSet, icon, prsFor, sheetHead, shortDate,
 // ---- weekly report
 function weekKcal(dates) {
   let app = 0, watch = 0, nWatch = 0;
-  for (const d of dates) { const e = K.estimate(d); if (e?.kcal) app += e.kcal; const wv = K.watchKept(d); if (wv?.active != null) { watch += wv.active; nWatch++; } }
+  for (const d of dates) { const e = K.estimate(d); if (e?.kcal) app += e.kcal; const wv = K.watchKept(d); if (wv?.lift != null) { watch += wv.lift; nWatch++; } }
   return { app, watch, nWatch };
 }
 export function weekSummary(ws) {

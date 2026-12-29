@@ -5,7 +5,8 @@ import * as C from './calc.js';
 import * as K from './calories.js';
 import * as F from './food.js';
 
-// ---- exercise buffer: the lower of the app's and the watch's active calories for the day's workout.
+// ---- exercise buffer: the lower of the app's and the watch's active calories for the day's workout. The watch
+// only has a say when it logged lifting: steps between sets aren't what the workout burned.
 // Spare room on top of the target, never part of it: both numbers are rough, so only the smaller one counts.
 export function pickBuffer(app, watch) {
   const a = app > 0 ? app : null, w = watch > 0 ? watch : null;
@@ -17,10 +18,7 @@ export function pickBuffer(app, watch) {
 export function buffer(date) {
   if (S.settings.foodBuffer === false) return null;
   const app = K.estimate(date), w = S.settings.hcCalories ? K.watchKept(date) : null;
-  let watch = w?.active ?? null;
-  // a watch that only gives a total: take off what you'd have burned at rest (1 MET)
-  if (watch == null && w?.total != null && app?.kg) watch = Math.max(0, Math.round(w.total - (app.kg * app.mins) / 60));
-  const b = pickBuffer(app?.active, watch), t = F.targetOn(date);
+  const b = pickBuffer(app?.active, w?.lift), t = F.targetOn(date);
   // a training day that already got extra calories only has what's beyond them
   return b && t?.train && t.shift ? (b.kcal > t.shift ? { ...b, kcal: b.kcal - t.shift, less: t.shift } : null) : b;
 }

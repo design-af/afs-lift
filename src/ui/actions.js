@@ -9,6 +9,7 @@ import { ensureStarted } from './sheets-workout.js';
 import { clockOf, ticks } from '../clock.js';
 import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
+import { askAgain } from '../calories.js';
 import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, isNative, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
@@ -925,7 +926,7 @@ A.hcconnect = async () => {
   const a = await Promise.race([hcAvailable(), new Promise((r) => setTimeout(() => r({ available: false, reason: 'Health Connect didn\'t answer' }), 6000))]);
   if (!a.available) return toast(a.reason || 'Health Connect is not available');
   try {
-    const r = await hcConnect();
+    const r = await hcConnect(); askAgain();
     await S.saveSettings({ hcWeight: r.weightRead || r.weightWrite, hcWorkouts: r.workouts, hcCalories: r.calories || r.heart });
     toast(`Connected · weight ${r.weightWrite ? 'on' : 'off'} · workouts ${r.workouts ? 'on' : 'off'} · watch calories ${r.calories ? 'on' : 'off'}`);
     renderLayer();

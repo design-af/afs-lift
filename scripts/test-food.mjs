@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as S from '../src/store.js';
 import * as C from '../src/calc.js';
 import * as F from '../src/food.js';
+import * as K from '../src/calories.js';
 import * as L from '../src/foodplan.js';
 import * as H from '../src/weights.js';
 import * as B from '../src/scans.js';
@@ -63,6 +64,28 @@ await t('buffer: the lower of app and watch, or whichever there is', () => {
   assert.equal(L.pickBuffer(300, 220).kcal, 220); assert.equal(L.pickBuffer(180, 220).kcal, 180);
   assert.equal(L.pickBuffer(300, null).kcal, 300); assert.equal(L.pickBuffer(null, 150).from, 'watch');
   assert.equal(L.pickBuffer(null, 0), null);
+});
+await t('buffer: a watch that only logged walking has no say, one that logged lifting does', async () => {
+  const d = '2026-02-20', at = C.parseIso(d).getTime() + 17 * 3600e3, end = at + 3600e3, win = { start: at, end };
+  await S.saveSettings({ hcCalories: true });
+  await S.put('records', { id: 'bk', measureId: 'bodyweight', date: d, value: 90 });
+  await S.putMany('sets', Array.from({ length: 20 }, (_, i) => ({ id: 'bk' + i, exerciseId: 'x', date: d, kg: 60, reps: 10, done: true, at: at + i * 170e3 })));
+  await S.put('notes', { id: 'w|' + d, start: at, end, watch: { active: 45, total: 135, at: 1 } }); // from before the watch had to log lifting
+  const app = K.estimate(d).active; assert.ok(app > 150);
+  assert.equal(L.buffer(d).kcal, app);
+  const read = async (sessions) => { K.askAgain(); await S.put('notes', { id: 'w|' + d, start: at, end }); return K.refreshWatch(d, async () => ({ active: 45, total: 300, sources: ['s'], ...(sessions ? { sessions } : {}) })); };
+  assert.equal((await read()).seen, null); assert.equal(L.buffer(d).kcal, app); // not allowed to look
+  const s = (type, o = {}) => ({ type, start: at, end, source: 'watch', active: 45, ...o });
+  await read([s(79)]); assert.equal(L.buffer(d).kcal, app); assert.equal(K.moveName(K.watchKept(d).seen), 'walking');
+  await read([s(70, { active: 120 })]); assert.equal(L.buffer(d).kcal, 120); assert.equal(L.buffer(d).from, 'watch');
+  assert.equal((await read([s(70, { total: 230 })])).lift, 140); // total less an hour at rest beats the steps
+  assert.equal((await read([s(70, { active: 900 })])).lift, 900); assert.equal(L.buffer(d).kcal, app); // still the lower
+  assert.equal(K.liftKcal([s(70, { active: 50, end: at + 10 * 6e4 })], win, 90), null); // a sliver of it
+  assert.equal(K.liftKcal([s(70, { active: 200 }), s(81, { active: 190, source: 'copy', end: end - 6e5 })], win, 90), 200);
+  // an old reading is asked for again, however old the workout
+  K.askAgain(); await S.put('notes', { id: 'w|' + d, start: at, end, watch: { active: 45, at: 1 } });
+  assert.equal((await K.refreshWatch(d, async () => ({ active: 45, sessions: [s(70, { active: 130 })] }))).lift, 130);
+  await S.saveSettings({ hcCalories: false });
 });
 await t('maintenance from logs: steady, losing, and not enough yet', () => {
   const days = (k, kcal) => Array.from({ length: k }, (_, i) => ({ date: C.addDays('2026-02-01', i), kcal }));

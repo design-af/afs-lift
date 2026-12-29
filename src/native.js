@@ -174,7 +174,7 @@ export async function hcConnect() {
 // what's allowed now (without asking)
 export async function hcPerms() {
   if (!isNative) return null;
-  try { const r = await WorkoutHealth.hasPermission(); return { workouts: !!r.granted, calories: !!r.calories, heart: !!r.heart }; } catch { return null; }
+  try { const r = await WorkoutHealth.hasPermission(); return { workouts: !!r.granted, calories: !!r.calories, heart: !!r.heart, exercise: !!r.exercise }; } catch { return null; }
 }
 // what a watch (or anything else) recorded in Health Connect during a workout: kcal and heart rate
 export async function hcWorkoutStats(start, end) {

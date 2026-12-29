@@ -270,7 +270,7 @@ export function sheetFoodTargets(st) {
     <label class="lab" for="ft-from">Starting</label><input type="date" id="ft-from" data-chg="ftfrom" value="${st.from}">
     <p class="muted small">Days before this keep the target they had.</p>
     <label class="check"><input type="checkbox" data-chg="ftbuffer" ${S.settings.foodBuffer !== false ? 'checked' : ''}> Show exercise as a buffer</label>
-    <p class="muted small">Spare room on top of your target on training days: the lower of the app's and your watch's active calories. It never raises the target itself.</p>
+    <p class="muted small">Spare room on top of your target on training days: the lower of the app's and your watch's active calories, when your watch logged it as lifting. It never raises the target itself.</p>
     <button class="primary wide" data-act="ftsave">Save targets</button></div>`;
 }
 A.foodtargets = () => { push({ type: 'foodtargets', t: targetForm(F.baseTarget(st0.date)), from: today() }); };

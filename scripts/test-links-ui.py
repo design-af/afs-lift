@@ -2,7 +2,7 @@
 """Headless checks that the app's parts agree with each other (npm run test:links): calendar plan, workout, food targets,
 fasting, supplements, body weight, backups and the widgets. The phone's side is a stand-in that records what the app
 hands over. Sample data only."""
-import asyncio, json, os, signal, sqlite3, subprocess, sys, tempfile, time
+import asyncio, datetime, json, os, signal, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -49,7 +49,7 @@ PHONE = """(() => {
     App: { minimizeApp: none, getInfo: async () => ({ build: '1', version: '1' }) },
     LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: none, cancel: async ({ notifications }) => { for (const n of notifications) delete p.notes[n.id]; }, schedule: async ({ notifications }) => { for (const n of notifications) p.notes[n.id] = { ...n, at: +n.schedule.at }; } },
     WorkoutTimers: { showWorkout: none, clearWorkout: none, showRest: none, clearRest: none, takePending: async () => ({ ids: [] }), keepScreenOn: none },
-    WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: none, saveWorkout: none }, Barcode: { scan: none }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
+    WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: async () => window.watchSaw || {}, saveWorkout: none }, Barcode: { scan: none }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
     Filesystem: { readdir: async () => ({ files: [] }), writeFile: async () => ({ uri: '' }), readFile: async () => { throw new Error('none'); }, stat: async () => { throw new Error('none'); }, deleteFile: none, mkdir: none, getUri: async () => ({ uri: '' }) },
   };
   // what Capacitor puts in the page on Android
@@ -107,6 +107,22 @@ async def planning(b, errs):
     w = await widget(pg); check('a weigh-in turns the workout into a food buffer and kcal on the bar', w['food'][D]['t']['spare'] == 0 and 'kcal' in w['bar']['days'][D]['s'], (w['food'][D]['t'], w['bar']['days'][D]))
     await pg.evaluate(SEED, {'data': {**{k: v for k, v in (await pg.evaluate(DUMP)).items() if k != 'settings'}}, 'settings': {**SETTINGS, 'foodTargets': [{'from': '2026-01-01', 'kcal': 2200, 'p': 160, 'c': 220, 'f': 70}]}})
     await pg.reload(); await pg.wait_for_selector('#nav button'); w = await widget(pg); check('which is only spare room when the target has no training extra', w['food'][D]['t']['kcal'] == 2200 and w['food'][D]['t']['spare'] > 0, w['food'][D]['t'])
+
+async def watch(b, errs):
+    async def shot(pg, n):
+        if os.environ.get('SHOT'): await pg.screenshot(path=f"{os.environ['SHOT']}/watch-{n}.png")
+    # a finished hour of lifting, with the watch's step calories saved on it by an earlier version
+    START = int(datetime.datetime.fromisoformat(f'{D}T07:00:00-05:00').timestamp() * 1000)
+    sets = [{**x, 'id': f'k{i}', 'done': True} for i in range(8) for x in SETS(D, 1, 0, True)[:1]]
+    pg = await page(b, errs, {'sets': sets, 'records': [{'id': 'bw', 'measureId': 'bodyweight', 'date': D, 'value': 90}], 'notes': [{'id': f'w|{D}', 'start': START, 'end': START + 3600000, 'watch': {'active': 12, 'total': 110, 'at': 1}}]}, {'hcCalories': True, 'foodTargets': [{'from': '2026-01-01', 'kcal': 2200, 'p': 160}]}, phone=True); T = pg.wait_for_timeout
+    head = lambda: pg.inner_text('.fsum')
+    async def saw(o): await pg.add_init_script(f'window.watchSaw = {json.dumps(o)}'); await pg.reload(); await pg.wait_for_selector('#nav button'); await tab(pg, 'food'); await T(400)
+    async def sheet(): await tab(pg, 'log'); await pg.click('[data-act=wtime]'); await T(300); return await pg.inner_text('.kcal')
+    S1 = lambda kind, **o: {'active': 12, 'total': 400, 'sources': ['com.sec.android.app.shealth'], 'sessions': [{'type': kind, 'start': START, 'end': START + 3600000, 'source': 'w', 'active': 12, **o}]}
+    await tab(pg, 'food'); await T(400); h = await head(); check('step calories saved earlier no longer cut the buffer', 'exercise buffer' in h and '+12 kcal' not in h, h)
+    await saw(S1(79)); h = await head(); k = await sheet(); check('nor does a walk during the workout, and the time sheet says why', '+12 kcal' not in h and 'from walking, not lifting' in k, (h, k)); await shot(pg, 'walk')
+    await saw({'active': 12, 'total': 110}); k = await sheet(); check('without Exercise allowed it says how to turn it on', 'allow Exercise' in k, k); await shot(pg, 'ask')
+    await saw(S1(70, total=130)); h = await head(); k = await sheet(); check("a lifting session's own calories count when lower", '+40 kcal' in h and 'watch' in h and '40 kcal active' in k, (h, k)); await shot(pg, 'lift')
 
 async def stale(b, errs):
     # set up yesterday, never begun
@@ -340,7 +356,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, stale, midnight, phone, tapped, keeping, recovering)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, tapped, keeping, recovering)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

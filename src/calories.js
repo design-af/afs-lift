@@ -11,7 +11,8 @@
 //    you'd burn anyway.
 //    Expect it to be off by 25–30% either way.
 // 2. Your watch: what Health Connect has for the workout's time window (active and total kcal, heart
-//    rate), read when you look and kept on the workout once found (watches sync late).
+//    rate), read when you look and kept on the workout once found (watches sync late). Active kcal are often
+//    only the step counter's, so a number counts as lifting only when the watch logged a lifting session then.
 import * as S from './store.js';
 import * as C from './calc.js';
 import * as P from './programs.js';
@@ -82,22 +83,48 @@ export function setMinutes(date) {
 }
 
 // ---- the watch's number (Health Connect), kept on the workout record as `watch`
+// Health Connect's exercise types that can be a lifting session: other workout, boot camp, calisthenics,
+// HIIT, strength training, weightlifting
+const LIFTS = new Set([0, 10, 13, 36, 70, 81]);
+const MOVES = { 8: 'cycling', 9: 'cycling', 25: 'the elliptical', 37: 'hiking', 53: 'rowing', 54: 'rowing', 56: 'running', 57: 'running', 68: 'stairs', 69: 'stairs', 79: 'walking' };
+export const lifted = (types) => (types || []).some((k) => LIFTS.has(k));
+export const moveName = (types) => [...new Set((types || []).map((k) => MOVES[k]).filter(Boolean))].join(' and ');
+// What the watch's own lifting sessions burned (active kcal), or null when it logged none for at least half of
+// the workout. Samsung Health and others write a session's calories as a total and leave active kcal to the
+// step counter, so the total less what you'd burn at rest (1 MET) counts when it's higher.
+export function liftKcal(sessions, win, kg) {
+  const by = new Map();
+  for (const x of sessions || []) {
+    const mins = (Math.min(x.end, win.end) - Math.max(x.start, win.start)) / 60000;
+    if (!LIFTS.has(x.type) || !(mins > 0)) continue;
+    const worked = x.total > 0 && kg ? x.total - (kg * mins) / 60 : 0, kcal = Math.max(x.active || 0, worked);
+    const o = by.get(x.source) || { mins: 0, kcal: 0 };
+    o.mins += mins; if (kcal > 0) o.kcal += kcal;
+    by.set(x.source, o);
+  }
+  // the same workout can come through two apps: take the fuller one, never their sum
+  const best = [...by.values()].filter((o) => o.kcal > 0 && o.mins >= (win.end - win.start) / 120000).sort((a, b) => b.mins - a.mins)[0];
+  return best ? Math.round(best.kcal) : null;
+}
 export const watchKept = (date) => clockOf(date)?.watch || null;
 const fresh = new Map(); // date → time asked this session
+export const askAgain = () => fresh.clear();
 export async function refreshWatch(date, read) {
   if (!S.settings.hcCalories || !read) return watchKept(date);
   const win = workoutWindow(date);
   if (!win) return null;
   const kept = watchKept(date);
-  // settled once it's a day old and we have numbers; otherwise ask again at most every 5 minutes
-  if (kept?.active != null && Date.now() - win.end > 24 * 3600e3) return kept;
+  // settled once it's a day old and we know what the numbers were from; otherwise ask again at most every 5 minutes
+  if (kept?.seen && Date.now() - win.end > 24 * 3600e3) return kept;
   if (Date.now() - (fresh.get(date) || 0) < 5 * 60e3) return kept;
   fresh.set(date, Date.now());
   let r;
   try { r = await read(win.start, win.end); } catch { return kept; }
   if (!r) return kept;
-  const got = { active: r.active != null ? Math.round(r.active) : null, total: r.total != null ? Math.round(r.total) : null, hrAvg: r.hrAvg ?? null, hrMax: r.hrMax ?? null, sources: r.sources || [], at: Date.now() };
-  if (got.active == null && got.total == null && got.hrAvg == null) return kept;
+  const got = { active: r.active != null ? Math.round(r.active) : null, total: r.total != null ? Math.round(r.total) : null, hrAvg: r.hrAvg ?? null, hrMax: r.hrMax ?? null, sources: r.sources || [], at: Date.now(),
+    // lift: kcal from lifting; seen: the kinds of exercise the watch logged, null when we may not look
+    lift: liftKcal(r.sessions, win, bodyKgOn(date)), seen: r.sessions ? r.sessions.map((x) => x.type) : null };
+  if (got.active == null && got.total == null && got.hrAvg == null && got.lift == null) return kept;
   const rec = clockOf(date) || { id: 'w|' + date, start: win.start, end: win.end };
   await S.put('notes', { ...rec, watch: got });
   return got;

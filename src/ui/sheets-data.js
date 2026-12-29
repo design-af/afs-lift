@@ -99,8 +99,8 @@ export function sheetSettings(st) {
     const a = await Promise.race([hcAvailable(), new Promise((r) => setTimeout(() => r({ available: false, reason: 'Health Connect didn\'t answer. Is it installed and up to date?' }), 6000))]);
     if (!a.available) { el.textContent = `Not available: ${a.reason || 'install Health Connect from the Play Store'}`; return; }
     const pm = await hcPerms();
-    const on = pm ? [pm.workouts && 'saving workouts', pm.calories && 'reading calories', pm.heart && 'reading heart rate'].filter(Boolean) : [];
-    el.textContent = on.length ? `Connected: ${on.join(', ')}.` : 'Health Connect is available. Tap Connect, allow what you want, then pick what to sync.';
+    const on = pm ? [pm.workouts && 'saving workouts', pm.calories && 'reading calories', pm.heart && 'reading heart rate', pm.exercise && 'telling lifting from walking'].filter(Boolean) : [];
+    el.textContent = on.length ? `Connected: ${on.join(', ')}.${pm.calories && !pm.exercise ? ' Connect again and allow Exercise to use the lifting calories from your watch.' : ''}` : 'Health Connect is available. Tap Connect, allow what you want, then pick what to sync.';
   };
   const sel = (id, opts, val) => `<select id="${id}" data-setting>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   // collapsible sections, so the page fits on one screen when they're closed

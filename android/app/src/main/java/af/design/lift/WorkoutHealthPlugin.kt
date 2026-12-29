@@ -9,8 +9,10 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -35,10 +37,11 @@ import java.time.ZoneId
 class WorkoutHealthPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val writePerm = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+    private val sessionPerm = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val activePerm = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
     private val totalPerm = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     private val heartPerm = HealthPermission.getReadPermission(HeartRateRecord::class)
-    private val allPerms = setOf(writePerm, activePerm, totalPerm, heartPerm)
+    private val allPerms = setOf(writePerm, sessionPerm, activePerm, totalPerm, heartPerm)
 
     private fun client(call: PluginCall): HealthConnectClient? {
         if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) {
@@ -57,6 +60,7 @@ class WorkoutHealthPlugin : Plugin() {
                 call.resolve(JSObject()
                     .put("granted", granted.contains(writePerm))
                     .put("calories", granted.contains(activePerm) || granted.contains(totalPerm))
+                    .put("exercise", granted.contains(sessionPerm))
                     .put("heart", granted.contains(heartPerm)))
             } catch (e: Exception) {
                 call.reject(e.message ?: "Couldn't check Health Connect permissions")
@@ -112,6 +116,8 @@ class WorkoutHealthPlugin : Plugin() {
 
     // What Health Connect has for a time window (a workout): each total read separately, so a missing
     // permission or no data for one doesn't hide the others. Null = nothing recorded.
+    // `sessions` is each exercise another app logged then, with that app's calories for the part inside the
+    // window, so lifting can be told from walking. Left out when reading exercise isn't allowed.
     @PluginMethod
     fun readStats(call: PluginCall) {
         val c = client(call) ?: return
@@ -136,6 +142,29 @@ class WorkoutHealthPlugin : Plugin() {
             one(TotalCaloriesBurnedRecord.ENERGY_TOTAL) { out.put("total", it.inKilocalories) }
             one(HeartRateRecord.BPM_AVG) { out.put("hrAvg", it) }
             one(HeartRateRecord.BPM_MAX) { out.put("hrMax", it) }
+            try {
+                // without this check Health Connect may answer with only the app's own workouts
+                if (c.permissionController.getGrantedPermissions().contains(sessionPerm)) {
+                    val list = com.getcapacitor.JSArray()
+                    // asked from earlier on: a session can begin before the workout does here
+                    val wide = TimeRangeFilter.between(Instant.ofEpochMilli(start - 6 * 3600_000L), Instant.ofEpochMilli(end))
+                    for (x in c.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, wide)).records) {
+                        val from = maxOf(x.startTime.toEpochMilli(), start)
+                        val to = minOf(x.endTime.toEpochMilli(), end)
+                        val pkg = x.metadata.dataOrigin.packageName
+                        if (to <= from || pkg == context.packageName) continue
+                        val o = JSObject().put("type", x.exerciseType).put("start", from).put("end", to).put("source", pkg)
+                        val part = TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to))
+                        for ((key, metric) in listOf("active" to ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, "total" to TotalCaloriesBurnedRecord.ENERGY_TOTAL)) {
+                            try {
+                                c.aggregate(AggregateRequest(setOf(metric), part, setOf(DataOrigin(pkg))))[metric]?.let { o.put(key, it.inKilocalories) }
+                            } catch (_: Exception) { }
+                        }
+                        list.put(o)
+                    }
+                    out.put("sessions", list)
+                }
+            } catch (_: Exception) { }
             origins.remove(context.packageName)
             out.put("sources", com.getcapacitor.JSArray(origins.toList()))
             call.resolve(out)

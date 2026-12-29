@@ -26,7 +26,7 @@ SEED = """async () => {
   for (let i = 1; i <= 24; i++) { if (i === 4) continue; tx.objectStore('foodlog').put({ id: 'm' + i, date: iso(-i), min: 750, i: now - i * 864e5, food: meal, qty: 1500, u: 'g' }); }
   for (let i = 0; i <= 24; i += 3) tx.objectStore('records').put({ id: 'b' + i, measureId: 'bodyweight', date: iso(-i), value: 80 });
   for (let i = 0; i < 16; i++) tx.objectStore('sets').put({ id: 's' + i, exerciseId: ex[0].id, date: iso(0), order: i, kg: 60, reps: 10, done: true, at: now - (90 - i * 5) * 6e4 });
-  tx.objectStore('notes').put({ id: 'w|' + iso(0), start: now - 95 * 6e4, end: now - 5 * 6e4, watch: { active: 90, total: 200, at: now } });
+  tx.objectStore('notes').put({ id: 'w|' + iso(0), start: now - 95 * 6e4, end: now - 5 * 6e4, watch: { active: 40, total: 200, lift: 90, seen: [70], at: now } });
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
