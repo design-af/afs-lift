@@ -807,17 +807,19 @@ export function ageFactor(age) {
   if (age <= 40) return 1;
   return Math.max(0.65, 1 - 0.01 * (age - 40));
 }
-export function liftScore(e1rmKg, bodyKg, liftKey, sex = 'm', age = 0) {
+// lift: one of SCORE_LIFTS by key, or anything with its own ref (see standards.js).
+const refOf = (lift, sex, age) => (SCORE_LIFTS[lift] || lift).ref[sex === 'f' ? 'f' : 'm'] * ageFactor(age);
+export function liftScore(e1rmKg, bodyKg, lift, sex = 'm', age = 0) {
   if (!(e1rmKg > 0) || !(bodyKg > 0)) return 0;
-  const ref = SCORE_LIFTS[liftKey].ref[sex === 'f' ? 'f' : 'm'] * ageFactor(age);
+  const ref = refOf(lift, sex, age);
   return Math.round(100 * (1 - Math.exp(-Math.LN2 * 2 * (e1rmKg / bodyKg) / ref)));
 }
 export const LEVELS = [[0, 'Beginner'], [30, 'Novice'], [50, 'Intermediate'], [70, 'Advanced'], [85, 'Elite']];
 export const scoreLevel = (score) => LEVELS.findLast(([from]) => score >= from)?.[1] || LEVELS[0][1];
 // The one-rep max (kg) where each level after Beginner starts: liftScore turned around. Scores are
 // rounded, so a level starts half a point early.
-export function levelMaxes(bodyKg, liftKey, sex = 'm', age = 0) {
-  const ref = SCORE_LIFTS[liftKey].ref[sex === 'f' ? 'f' : 'm'] * ageFactor(age);
+export function levelMaxes(bodyKg, lift, sex = 'm', age = 0) {
+  const ref = refOf(lift, sex, age);
   return LEVELS.slice(1).map(([from, name]) => ({ name, kg: (-Math.log2(1 - (from - 0.5) / 100) / 2) * ref * bodyKg }));
 }
 

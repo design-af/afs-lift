@@ -1,5 +1,6 @@
 // Checks the pure logic (units, PRs, plates, CSV import) before every build.
 import assert from 'node:assert/strict';
+import { standardFor } from '../src/standards.js';
 import * as C from '../src/calc.js';
 import { expandCompact } from '../src/programImport.js';
 import { softKey } from '../src/exlib.js';
@@ -115,6 +116,17 @@ t('streaks and effort', () => {
   assert.equal(m.get('legs'), 1);
 });
 
+t('which strength standard an exercise is scored against', () => {
+  const as = Object.fromEntries(Object.entries({
+    'Seated Leg Curl Machine': 'Seated leg curl', 'Seated Machine Fly': 'Machine chest fly', 'Rear Delt Machine Fly': 'Machine reverse fly', 'Flat Dumbell Bench Press': 'Dumbbell bench press', 'Preacher Curl Machine': 'Machine biceps curl',
+    'Leg Press Calf Raise': 'Leg press calf raise', 'Leg Press (In/Middle)': 'Sled leg press', 'Lateral Leg Press Machine': 'Sled leg press', 'Lat Pulldown (Cable, Single Arm)': 'One-arm lat pulldown', 'Upright Row': 'Upright row', 'Iso Lateral Bench Press': 'Machine chest press',
+    'DB RDL': 'Dumbbell Romanian deadlift', 'Close Grip Barbell Bench Press': 'Close-grip bench press', 'Barbell Bench Press': 'Bench press', 'Back Squat': 'Squat', 'Triceps Pushdown': 'Triceps pushdown', 'Skull Crusher': 'Lying triceps extension', 'Pull-Ups': 'Pull-up', 'Machine Crunch': 'Machine crunch',
+    'Rotary Torso Machine': null, 'Cable Fly': null, 'Tricep Cable (Single Arm)': null, 'Deficit Deadlift': null, 'Kettlebell Shrug': null, 'Plank': null, 'Nordic Ham Curl': null, 'Bulgarian Split Squat': null, 'Reverse Lunge': null,
+  }).map(([n, want]) => [n, [standardFor(n)?.label ?? null, want]]));
+  for (const [n, [got, want]] of Object.entries(as)) assert.equal(got, want, n);
+  // the Score page's lifts sit on the same scale here
+  for (const [n, k] of [['Barbell Squat', 'squat'], ['Deadlift', 'deadlift'], ['Bench Press', 'hpress'], ['Overhead Press', 'vpress'], ['Pull-Up', 'pull']]) for (const x of ['m', 'f']) assert.ok(Math.abs(standardFor(n).ref[x] - C.SCORE_LIFTS[k].ref[x]) < 0.001, n + x);
+});
 t('warm-ups, prescriptions, body, score', () => {
   const w = C.warmupSets(100, 20, 2.5);
   assert.deepEqual(w.map((s) => s.kg), [20, 40, 60, 80]);

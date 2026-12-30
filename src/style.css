@@ -345,8 +345,9 @@ button.icon.sm { padding: 4px; }
 .lvltrack em { position: absolute; top: 0; bottom: 0; padding-left: 5px; border-left: 2px solid var(--bg2); font: 600 12px/24px var(--body); color: var(--mute); }
 .lvltrack em.hit { color: var(--accent-fg); }
 .allsort { margin-bottom: 10px; }
-.allsort button { padding: 8px 4px; white-space: nowrap; }
-.maxrow .allnum { text-align: right; flex: none; }
+.allsort button { flex: 1 1 auto; padding: 8px 4px; white-space: nowrap; }
+button.liftrow { width: 100%; text-align: left; font-weight: 500; }
+.donerow > div:first-child { flex: 1; min-width: 0; }
 .lscore { text-align: right; }
 .lscore b { font-size: 22px; }
 .mrow.bal .mbar.center0 i { position: absolute; }
