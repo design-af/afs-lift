@@ -13,6 +13,7 @@ import { targetLines } from './log.js';
 import { kcalLine, kcalRefresh } from './kcal-ui.js';
 import { nutritionCard } from './food-prog.js';
 import { short } from './log.js';
+import * as Fd from '../food.js';
 import { planBar } from './cal-plan.js';
 
 // ---------------------------------------------------------------- Calendar
@@ -69,6 +70,12 @@ export function viewCalendar() {
       ${sel ? calDayCard(sel) : ''}
     </div>`;
 }
+// what you ate that day, and a way to it
+function foodLine(date) {
+  if (!Fd.logged(date)) return '';
+  const n = Fd.dayTotal(date), t = Fd.targetOn(date);
+  return `<button class="calfood" data-act="npgoday" data-date="${date}"><b>${C.num(n.kcal, 0)}</b>${t?.kcal ? ` of ${C.num(t.kcal, 0)}` : ''} kcal eaten <span class="muted">·</span> <b>${C.num(n.p, 0)}</b> g protein${date !== today() && Fd.dayState(date) !== 'full' ? ' <span class="muted">partly logged</span>' : ''}</button>`;
+}
 // What you did on the selected day: each exercise's sets in one line, the note, and a way in.
 export function calDayCard(date) {
   const sets = S.data.sets.filter((s) => s.date === date).sort(C.setOrder);
@@ -101,11 +108,11 @@ export function calDayCard(date) {
   const body = exIds.length ? exIds.map(line).join('')
     : fday ? `<p class="muted small">${f.setUp ? 'Set up' : 'Planned'} · week ${f.wk}${(fp.deloadWeeks || []).includes(f.wk) ? ' · deload' : ''}</p>${fitems.map(fline).join('')}`
     : sets.length ? `<p class="muted small">${sets.length} sets planned, none logged.</p>`
-    : rest ? `<p class="muted small">${P.autoRest(date) ? 'Nothing logged, so it counts as a rest day.' : 'Marked as a rest day.'}</p>` : '<p class="muted small">Nothing logged.</p>';
+    : rest ? `<p class="muted small">${P.autoRest(date) ? 'Nothing logged, so it counts as a rest day.' : 'Marked as a rest day.'}</p>` : '<p class="muted small">No sets logged.</p>';
   return `<section class="card calday">
     <div class="caldhead"><div><span class="muted small">${esc(dateLabel(date))}${dateLabel(date).includes(',') ? '' : ` · ${shortDate(date)}`}</span><h3>${title}</h3></div>
       <button class="chip" data-act="gotodate" data-date="${date}">${sets.length ? 'Open' : 'Log'} →</button></div>
-    ${exIds.length ? kcalLine(date) : ''}
+    ${exIds.length ? kcalLine(date) : ''}${foodLine(date)}
     ${note ? `<p class="small calnote">${esc(note)}</p>` : ''}
     ${body}
   </section>`;
@@ -196,31 +203,6 @@ export function graphBlock(e, st, opt = {}) {
     ${pts.length ? `<div class="daystats"><div><b>${fmt(best.y)}${suffix}</b><span>best · ${shortDate(best.date)}</span></div><div><b>${fmt(last.y)}${suffix}</b><span>latest · ${shortDate(last.date)}</span></div><div><b>${pts.length}</b><span>sessions</span></div></div>` : ''}`;
 }
 
-// Working sets per muscle group (category): this week vs last week, with a 4-week average tick.
-export function muscleBlock() {
-  ui.mv ||= 'this';
-  const ws = C.weekStartOf(today(), S.settings.weekStart);
-  const from = ui.mv === 'this' ? ws : C.addDays(ws, -7);
-  const to = C.addDays(from, 7);
-  const cur = C.setsByCategory(S.data.sets, ex, from, to);
-  const prev = C.setsByCategory(S.data.sets, ex, C.addDays(from, -7), from);
-  const four = C.setsByCategory(S.data.sets, ex, C.addDays(from, -28), from);
-  const cats = S.data.categories.filter((c) => (cur.get(c.id) || prev.get(c.id) || four.get(c.id)) && S.data.exercises.some((e) => e.categoryId === c.id && e.type !== 'distance_time' && e.type !== 'time'));
-  if (!cats.length) return '';
-  const max = Math.max(...cats.map((c) => Math.max(cur.get(c.id) || 0, (four.get(c.id) || 0) / 4, prev.get(c.id) || 0)), 1);
-  cats.sort((a, b) => (cur.get(b.id) || 0) - (cur.get(a.id) || 0));
-  const rows = cats.map((c) => {
-    const n = cur.get(c.id) || 0, p = prev.get(c.id) || 0, avg = (four.get(c.id) || 0) / 4;
-    const diff = n - p;
-    return `<div class="mrow"><span class="mname">${esc(c.name)}</span>
-      <div class="mbar"><i style="width:${(n / max) * 100}%;background:${c.color}"></i>${avg ? `<em style="left:${(avg / max) * 100}%"></em>` : ''}</div>
-      <b>${n}</b><span class="mdiff ${diff > 0 ? 'up' : diff < 0 ? 'down' : 'muted'}">${diff > 0 ? '+' : ''}${diff || '='}</span></div>`;
-  }).join('');
-  return `<h2>Sets per muscle group</h2>
-    <div class="chips"><button class="chip sm ${ui.mv === 'this' ? 'on' : ''}" data-act="mv" data-v="this">This week</button><button class="chip sm ${ui.mv === 'last' ? 'on' : ''}" data-act="mv" data-v="last">Last week</button></div>
-    <div class="card mcard">${rows}<p class="muted small">Working sets by category. ± is against the week before; the tick is your 4-week average.</p></div>`;
-}
-
 // The 30-day PR list (its own page; Progress shows the count).
 function recentPRs() {
   const since = C.addDays(today(), -30);
@@ -237,14 +219,6 @@ export function sheetPRs() {
   return `${sheetHead('PRs · last 30 days')}<div class="scroll">
     ${recent.length ? recent.map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}">
       <span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">None yet. Keep pushing.</p>'}</div>`;
-}
-// One exercise's graph (picked from Progress).
-export function sheetGraphs() {
-  if (!ui.prog.exId || !ex(ui.prog.exId)) ui.prog.exId = defaultProgressExercise();
-  const e = ex(ui.prog.exId);
-  return `${sheetHead('Exercise graphs')}<div class="scroll">
-    ${e ? `<button class="exselect" data-act="progpick" style="--cat:${cat(e).color}"><span class="muted small">${esc(cat(e).name)}</span><b>${esc(e.name)}</b>${icon('down')}</button>
-      ${graphBlock(e, ui.prog)}` : `<div class="empty"><p class="muted">Log some sets and your graphs show up here.</p></div>`}</div>`;
 }
 export function sheetBodyMap() { return `${sheetHead('Muscles worked')}<div class="scroll">${bodyMapBlock()}</div>`; }
 

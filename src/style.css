@@ -1555,7 +1555,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .t3full .chips button { flex: none; min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
 .t3full .chips button.on { background: var(--accent); color: var(--accent-fg); }
 .t3cred { margin: 0; text-align: center; font-size: 11px; }
-.t3cred .link { font-size: inherit; background: none; padding: 0; min-height: 0; border: 0; color: var(--accent); }
+.t3cred .link, p .link[data-sheet], span .link[data-sheet] { font: inherit; display: inline; background: none; padding: 0; min-height: 0; border: 0; color: var(--accent); }
 .t3list { display: flex; flex-direction: column; gap: 6px; }
 .t3opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid transparent; color: inherit; min-height: 52px; }
 .t3opt b { font-weight: 600; }
@@ -1611,6 +1611,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fsum { padding: 12px 14px; }
 .ftwo { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }
 .fbig { display: flex; flex-direction: column; min-width: 0; }
+button.fbig { align-items: stretch; padding: 0; background: none; border-radius: 0; text-align: left; min-height: 0; font-weight: inherit; }
 .flab, .fsub { font-size: 13px; color: var(--mute); }
 .fbig > b { font: 800 54px/.95 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fbig > b small { font: 600 15px/1 var(--body); color: var(--mute); margin-left: 5px; }
@@ -1830,7 +1831,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fweek i { height: 22px; width: 22px; }
 .fweek button { padding: 4px 0 5px; }
 .fsum { display: block; width: 100%; text-align: left; padding: 10px 12px; font-weight: 500; }
-.fms, .fsub { display: grid; grid-template-columns: minmax(0, 1.18fr) repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 7px; }
+.fms, .fsum .fsub { display: grid; grid-template-columns: minmax(0, 1.18fr) repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 7px; }
 .fm > span, .fm > small { display: block; font-size: 12px; line-height: 1.2; color: var(--mute); white-space: nowrap; }
 .fm > small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .fm > b { display: flex; align-items: center; height: 32px; font: 800 30px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1846,7 +1847,7 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .npstrip.slim .npbar { flex: 1; width: auto; min-width: 30px; }
 .npstrip.slim .npbar i b { overflow: visible; }
 .npstrip.slim .go { margin: 0; padding: 6px 12px; font-size: 14px; }
-@media (max-width: 380px) { .fms, .fsub { gap: 7px; } .fm > b { font-size: 27px; } }
+@media (max-width: 380px) { .fms, .fsum .fsub { gap: 7px; } .fm > b { font-size: 27px; } }
 
 /* the log as a grid: hour or tick, then calories, protein, carbs, fat, then the add button's column */
 .fhour { --l: 52px; --r: 40px; }
@@ -2137,3 +2138,10 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .fask p small { display: block; font-size: 12.5px; color: var(--mute); }
 .fask p a { color: var(--accent); }
 .fask .fahow { border: 0; padding: 0 0 8px; font-size: 14px; }
+
+/* the week's food and weight in the weekly report, and a day's food in the calendar */
+.repfood { display: grid; gap: 8px; }
+.repfood .brow { width: 100%; text-align: left; font-weight: 500; margin: 0; }
+.repfood .brow span { color: var(--fg); }
+.repfood small { display: block; color: var(--mute); font-size: 13px; }
+.calfood { display: block; width: 100%; min-height: 36px; padding: 6px 0; background: none; border-radius: 0; text-align: left; font-size: 14px; font-weight: 500; }

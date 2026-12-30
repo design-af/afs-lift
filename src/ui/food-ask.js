@@ -49,7 +49,7 @@ function form(st) {
     ${fit}
     <label class="lab" for="fa-rules">Always keep in mind (saved for next time)</label><input id="fa-rules" data-fin="ask" data-f="rules" value="${esc(st.rules)}" placeholder="e.g. no shellfish, I don't like olives" autocomplete="off">
     ${st.err ? `<p class="small fwarn">${esc(st.err)}</p>` : ''}
-    <p class="muted small">${key ? `Sends this${out ? ', any photos' : ''} and what's left of your macros to Claude with your API key.${out ? ' With a name, it looks the restaurant up online.' : ''}` : 'Needs your Claude API key: More → Settings → Claude.'}</p>
+    <p class="muted small">${key ? `Sends this${out ? ', any photos' : ''} and what's left of your macros to Claude with your API key.${out ? ' With a name, it looks the restaurant up online.' : ''}` : 'Needs your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button>.'}</p>
     ${key || isNative ? '' : '<button class="wide" data-act="asksample">Show a sample answer</button>'}
     </div><div class="ffoot"><button class="primary" data-act="askgo" ${key && !st.busy ? '' : 'disabled'}>${st.busy ? busyText(st) : out ? 'What should I order?' : 'Suggest a meal'}</button></div>`;
 }

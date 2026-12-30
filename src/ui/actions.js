@@ -72,7 +72,7 @@ A.back = async () => {
   }
   pop();
 };
-A.open = (d) => (d.sheet.startsWith('hub:') ? openHub(...d.sheet.slice(4).split(':')) : push({ type: d.sheet }));
+A.open = (d) => (d.sheet.startsWith('hub:') ? openHub(...d.sheet.slice(4).split(':')) : push({ type: d.sheet, ...(d.focus ? { focus: d.focus } : {}) }));
 A.hubtab = (d) => hubTab(d.t);
 A.note = () => push({ type: 'note', date: ui.date });
 A.savenote = async () => {
@@ -207,7 +207,6 @@ A.metric = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.pro
 A.range = (d) => { const st = top()?.type === 'exercise' ? top().graph : ui.prog; st.range = d.r; top()?.type === 'exercise' ? renderLayer() : render(); };
 A.chartpt = (d) => { const [date, v] = d.tip.split('|'); const r = $(top() ? '#layer #readout' : '#main #readout'); if (r) r.textContent = `${shortDate(date)}: ${v}`; };
 A.progpick = () => push({ type: 'picker', purpose: 'progress' });
-A.mv = (d) => { ui.mv = d.v; render(); };
 
 A.step = (d) => {
   const inp = $('#' + d.f);
@@ -527,6 +526,17 @@ export function sharedSlots(aId, bId) {
   }
   return out;
 }
+// what you wrote about an exercise on a day, and the joint pain you gave it, go where its sets go. Days where both
+// were done keep theirs apart when undoing, since there's no telling them apart any more.
+async function moveNotes(fromId, toId, dates) {
+  for (const date of new Set(dates)) {
+    if (setsOn(date, fromId).length) continue;
+    const n = S.get('notes', `${date}|${fromId}`), to = S.get('notes', `${date}|${toId}`);
+    if (n) { await S.put('notes', { ...n, id: `${date}|${toId}`, text: [to?.text, n.text].filter(Boolean).join('\n') }); await S.del('notes', n.id); }
+    const fb = F.fbOf(date);
+    if (fb?.joints?.[fromId] != null) { const { [fromId]: v, ...joints } = fb.joints; await S.put('notes', { ...fb, joints: { ...joints, [toId]: Math.max(v, joints[toId] ?? 0) } }); }
+  }
+}
 export async function mergeExercises(from, into, { ask = true, quiet = false } = {}) {
   const shared = sharedSlots(from.id, into.id);
   const warn = shared.length ? `<br><br><b class="warnline">They're separate exercises in ${esc(shared.join(', '))}.</b> Merging puts both slots on ${esc(into.name)}.` : '';
@@ -534,6 +544,9 @@ export async function mergeExercises(from, into, { ask = true, quiet = false } =
   const moved = setsFor(from.id);
   await S.putMany('sets', moved.map((x) => ({ ...x, exerciseId: into.id })));
   await P.renameInDays(from.id, into.id, moved.map((x) => x.date)); // same place in each day's order and supersets
+  await moveNotes(from.id, into.id, moved.map((x) => x.date));
+  const scored = Object.keys(S.settings.scoreMap || {}).filter((k) => S.settings.scoreMap[k] === from.id); // picked by hand for the strength score and clubs
+  if (scored.length) await S.saveSettings({ scoreMap: { ...S.settings.scoreMap, ...Object.fromEntries(scored.map((k) => [k, into.id])) } });
   const progPaths = [];
   for (const p of S.data.programs) {
     const paths = pathsOf(p, from.id);
@@ -550,7 +563,7 @@ export async function mergeExercises(from, into, { ask = true, quiet = false } =
   await S.put('exercises', {
     ...cur, max1rm: Math.max(cur.max1rm || 0, from.max1rm || 0), aliases: [...(cur.aliases || []), ...added],
     formUrl: cur.formUrl || from.formUrl || '', fedb: cur.fedb || from.fedb || '', notes: [cur.notes, from.notes].filter(Boolean).join('\n'),
-    merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, programs: progPaths, at: Date.now() }],
+    merged: [...(cur.merged || []), ...fromMerged, { ex: fromRec, sets: moved.map((x) => x.id), aliases: added, maxBefore: cur.max1rm || 0, programs: progPaths, ...(scored.length ? { scored } : {}), at: Date.now() }],
   });
   await S.del('exercises', from.id);
   // today's planned sets now have the merged history to go on
@@ -588,6 +601,9 @@ export async function unmergeExercise(intoId, at) {
   const goBack = S.data.sets.filter((x) => x.exerciseId === intoId && (back.has(x.id) || (x.item && items.has(x.item))));
   await S.putMany('sets', goBack.map((x) => ({ ...x, exerciseId: ex0.id })));
   await P.renameInDays(intoId, ex0.id, goBack.map((x) => x.date));
+  await moveNotes(intoId, ex0.id, goBack.map((x) => x.date));
+  const scored = (rec.scored || []).filter((k) => S.settings.scoreMap?.[k] === intoId);
+  if (scored.length) await S.saveSettings({ scoreMap: { ...S.settings.scoreMap, ...Object.fromEntries(scored.map((k) => [k, ex0.id])) } });
   const drop = new Set(rec.aliases.map((a) => a.toLowerCase()));
   const notSame = [...new Set([...(into.notSame || []), ex0.id])];
   await S.put('exercises', { ...into, aliases: (into.aliases || []).filter((a) => !drop.has(a.toLowerCase())), merged: into.merged.filter((m) => m !== rec), max1rm: rec.maxBefore ?? into.max1rm, notSame });

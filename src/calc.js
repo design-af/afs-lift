@@ -799,8 +799,10 @@ export function weeksToClub(cur, rate, goalKg = CLUB_KG) {
   return r > 0 ? (goalKg - total) / r : null;
 }
 
+// an age someone can be, or 0: a slip like 210 for 21 would throw off the levels and resting calories
+export const okAge = (v) => { const n = parseInt(v, 10); return n >= 13 && n <= 100 ? n : 0; };
 export function ageFactor(age) {
-  if (!(age > 0)) return 1;
+  if (!okAge(age)) return 1;
   if (age < 18) return 0.85;
   if (age <= 40) return 1;
   return Math.max(0.65, 1 - 0.01 * (age - 40));

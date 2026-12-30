@@ -43,6 +43,15 @@ export function last7(end) {
   const days = back(end, 7), lifted = liftDays(days[0].date, end);
   return { end, from: days[0].date, days: days.map((d) => ({ ...d, lift: lifted.has(d.date), goal: Object.fromEntries(KEYS.map((k) => [k, goal(d.t, k)])) })), ...averages(days) };
 }
+// a calendar week for the weekly report: its full days so far, and the average weigh-in against the week before.
+// null when there's neither food nor a weigh-in in it
+export function calendarWeek(ws) {
+  const we = C.addDays(ws, 6), max = endFor(iso()), end = we < max ? we : max, days = [];
+  for (let d = ws; d <= end; d = C.addDays(d, 1)) days.push(dayOf(d));
+  const kg = (a, b) => mean(S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date >= a && r.date <= b).map((r) => r.value));
+  const now = kg(ws, we), was = kg(C.addDays(ws, -7), C.addDays(ws, -1)), a = averages(days);
+  return a.full || now ? { ...a, end, kg: now, change: now && was ? now - was : null } : null;
+}
 // the 7 days before `end`'s, and the rolling average on each of the last `n` days
 export function rolling(end, n = 28) {
   const days = back(end, n + 6), before = averages(days.slice(-14, -7)), points = [], target = [];

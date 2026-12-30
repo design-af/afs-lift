@@ -5,6 +5,7 @@ import { clockOf, ticks } from '../clock.js';
 import * as S from '../store.js';
 import * as K from '../calories.js';
 import * as P from '../programs.js';
+import { calendarWeek, off } from '../foodweek.js';
 import { lineChart } from '../chart.js';
 import { top } from './state.js';
 import { W, cat, dateLabel, esc, ex, fmtSet, icon, prsFor, sheetHead, shortDate, today, unit } from './core.js';
@@ -43,6 +44,15 @@ export function deltaTag(a, b, fmt = (x) => x) {
   if (Math.abs(d) < 1e-9) return '<span class="muted small">same as the week before</span>';
   return `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))} vs the week before</span>`;
 }
+// the same week's food and body weight: what the training ran on
+function weekFood(ws) {
+  const w = calendarWeek(ws), n0 = (v) => C.num(v, 0);
+  if (!w) return '';
+  const k = w.full ? off('kcal', w.avg.kcal, w.target.kcal) : null;
+  const food = w.full ? `<button class="card brow" data-act="last7" data-end="${w.end}"><span>${n0(w.avg.p)} g protein a day${w.target.p ? `, target ${n0(w.target.p)}` : ''}<small>${w.full} full day${w.full === 1 ? '' : 's'} logged${k == null ? '' : k ? `, ${n0(Math.abs(k))} kcal ${k > 0 ? 'over' : 'under'} target` : ', on target'}</small></span><b>${n0(w.avg.kcal)} kcal</b></button>` : '';
+  const kg = w.kg ? `<button class="card brow" data-act="open" data-sheet="body"><span>Average weight${w.change != null ? `<small>${Math.abs(C.toUnit(w.change, unit())) < 0.05 ? 'same as the week before' : `${w.change > 0 ? 'up' : 'down'} ${C.num(Math.abs(C.toUnit(w.change, unit())), 1)} on the week before`}</small>` : ''}</span><b>${C.num(C.toUnit(w.kg, unit()), 1)} ${unit()}</b></button>` : '';
+  return `<h2>Food and weight</h2><div class="repfood">${food}${kg}</div>`;
+}
 export function sheetReport(st) {
   const cur = C.weekStartOf(today(), S.settings.weekStart);
   st.ws ||= C.addDays(cur, -7);
@@ -69,6 +79,7 @@ export function sheetReport(st) {
           ${(() => { const k = weekKcal(w.dates); return k.app ? `<div><b>≈${k.app}</b><span>kcal (app estimate)</span></div>${S.settings.hcCalories && k.watch ? `<div><b>${k.watch}</b><span>active kcal (watch, ${k.nWatch} of ${w.dates.length})</span></div>` : ''}` : ''; })()}
         </div>
       </div>
+      ${weekFood(w.ws)}
       <h2>New PRs (${w.prs.length})</h2>
       ${w.prs.length ? w.prs.slice(0, 12).map((s) => `<div class="card prrow" data-act="openex" data-id="${s.exerciseId}" data-date="${s.date}" style="--cat:${cat(ex(s.exerciseId)).color}"><span class="pr">${icon('trophy')}</span><div><b>${esc(ex(s.exerciseId)?.name)}</b><span class="muted small">${shortDate(s.date)}</span></div><span>${fmtSet(s, ex(s.exerciseId))}</span></div>`).join('') : '<p class="muted">No new PRs this week.</p>'}
       <h2>Sets per muscle</h2>
@@ -77,7 +88,7 @@ export function sheetReport(st) {
       ${topLifts.map(([id, v]) => `<div class="card brow" data-act="openex" data-id="${id}"><span>${esc(ex(id)?.name)}</span><b>${kU(v)}</b></div>`).join('')}
       <h2>Workouts</h2>
       ${w.dates.map((d) => { const n = S.get('notes', d); return `<div class="card brow" data-act="gotodate" data-date="${d}"><span>${dateLabel(d)}${dateLabel(d).includes(',') ? '' : ` · ${shortDate(d)}`}</span><b>${S.data.sets.filter((s) => s.date === d && C.isWork(s)).length} sets</b>${n ? `<span class="snote">${esc(n.text)}</span>` : ''}</div>`; }).join('')}
-      ` : `<div class="empty"><p class="muted">No workouts logged this week.</p></div>`}
+      ` : `<div class="empty"><p class="muted">No workouts logged this week.</p></div>${weekFood(w.ws)}`}
     </div>`;
 }
 
@@ -90,10 +101,15 @@ export function photoGrid(st) {
     <p class="muted small">Tap up to 4 photos to compare them side by side. Photos stay on this phone (and in full backups).</p>
     <div class="photogrid">${photos.map((p) => `<button class="ph ${st.pick.includes(p.id) ? 'on' : ''}" data-act="photopick" data-id="${p.id}"><img src="${p.data}" alt=""><span>${shortDate(p.date)}</span>${st.pick.includes(p.id) ? `<i>${st.pick.indexOf(p.id) + 1}</i>` : ''}</button>`).join('') || '<p class="muted">No photos yet.</p>'}</div>`;
 }
+// the closest weigh-in within a week of a photo
+const photoWeight = (date) => {
+  const off = (r) => Math.abs(C.parseIso(r.date) - C.parseIso(date)) / 864e5, r = S.data.records.filter((x) => x.measureId === 'bodyweight' && x.value > 0 && off(x) <= 7).sort((a, b) => off(a) - off(b))[0];
+  return r ? ` · ${C.num(C.toUnit(r.value, unit()), 1)} ${unit()}` : '';
+};
 export function sheetPhotoCompare(st) {
   const list = st.ids.map((id) => S.get('photos', id)).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : 1));
   return `${sheetHead('Compare')}
-    <div class="scroll"><div class="cmpgrid n${list.length}">${list.map((p) => `<figure><img src="${p.data}" alt=""><figcaption>${shortDate(p.date)}<button class="icon sm" data-act="delphoto" data-id="${p.id}" aria-label="Delete photo">${icon('x')}</button></figcaption></figure>`).join('')}</div>
+    <div class="scroll"><div class="cmpgrid n${list.length}">${list.map((p) => `<figure><img src="${p.data}" alt=""><figcaption><span>${shortDate(p.date)}${photoWeight(p.date)}</span><button class="icon sm" data-act="delphoto" data-id="${p.id}" aria-label="Delete photo">${icon('x')}</button></figcaption></figure>`).join('')}</div>
     ${list.length > 1 ? `<p class="muted small center">${Math.round((C.parseIso(list[list.length - 1].date) - C.parseIso(list[0].date)) / 864e5)} days apart</p>` : ''}</div>`;
 }
 export async function compressImage(file, max = 1280) {
@@ -163,7 +179,7 @@ export function sheetStrength(st) {
   const overall = scored.length ? Math.round(scored.reduce((a, k) => a + res[k].score, 0) / scored.length) : 0;
   const profile = `<div class="card form profile">
       <div class="row3"><div><label class="lab">Sex</label><select data-score="sex"><option value="m" ${S.settings.sex !== 'f' ? 'selected' : ''}>Male</option><option value="f" ${S.settings.sex === 'f' ? 'selected' : ''}>Female</option></select></div>
-      <div><label class="lab">Age</label><input data-score="age" inputmode="numeric" value="${S.settings.age || ''}" placeholder="—"></div>
+      <div><label class="lab">Age</label><input data-score="age" inputmode="numeric" value="${C.okAge(S.settings.age) || ''}" placeholder="—"></div>
       <div><label class="lab">Body weight</label><button class="chip ghost bwbtn" data-act="open" data-sheet="body">${bw ? `${W(bw)} ${unit()}` : 'Add'}</button></div></div></div>`;
   if (!bw) return `${sheetHead('Strength score')}<div class="scroll">${profile}<div class="empty"><p class="muted">Log your body weight in the Body tracker first; the score is relative to it.</p></div></div>`;
   let body = '';

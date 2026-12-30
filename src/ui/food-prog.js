@@ -52,7 +52,7 @@ export function nutritionCard() {
 const cmOf = (d) => (U() === 'lb' ? (dec(d.ft) * 12 + dec(d.inch)) * 2.54 : dec(d.cm));
 function draft(st) {
   const d = st.d, w = L.weightNow(), ex = L.expenditure(), kg = st.id ? d.kg : w?.kg, me = B.at(w?.kg);
-  const cm = cmOf(d), rest = me ? B.resting(me.lean) : kg && cm > 100 && S.settings.age > 0 ? L.resting({ kg, cm, age: S.settings.age, sex: S.settings.sex }) : 0;
+  const cm = cmOf(d), rest = me ? B.resting(me.lean) : kg && cm > 100 && C.okAge(S.settings.age) ? L.resting({ kg, cm, age: S.settings.age, sex: S.settings.sex }) : 0;
   const how = d.how || (ex.ready ? 'logs' : me ? 'guess' : 'known');
   const burn = how === 'logs' ? (ex.ready ? ex.kcal : 0) : how === 'known' ? dec(d.burn) : rest ? Math.round((rest * d.act) / 10) * 10 : 0;
   const p = kg && burn >= 800 ? { id: st.id || S.uid(), name: (d.name || '').trim() || st.tplName || 'Nutrition program', start: d.start, phases: d.phases.map((x) => N.paced(x, burn, kg)), burn, how, act: Number(d.act), kg, per: me && d.per !== 'weight' ? 'lean' : 'weight', lean: d.lean || 'auto', protein: Number(d.protein), fat: Number(d.fat), shift: Number(d.shift) || 0, days: Number(d.days) || 0, checkins: d.checkins || [] } : null;
@@ -60,21 +60,21 @@ function draft(st) {
 }
 const preview = (st) => {
   const { w, how, p } = draft(st);
-  if (!w) return '<p class="muted small">Log your body weight first (More → Body). The program needs it.</p>';
+  if (!w) return '<p class="muted small"><button class="link" data-act="open" data-sheet="body">Log your body weight</button> first. The program needs it.</p>';
   if (!p) return `<p class="muted small">${how === 'known' ? 'Enter your maintenance calories to see the plan.' : how === 'guess' ? 'Enter your height and age to see the plan.' : 'Pick one of the other two starting points to see the plan.'}</p>`;
   const o = N.outlook(p, w.kg);
   return `<div class="card nplan">${o.map((x) => `<div class="${cls(x.rate)}"><i></i><span><b>${N.paceName(x.rate)}</b><small>${x.weeks} weeks${x.cal ? `, ${N.CALS.find(([v]) => Math.abs(v - x.cal) < 0.001)?.[1] || `${r0(Math.abs(x.cal) * 100)}% ${x.cal < 0 ? 'under' : 'over'} TDEE`}` : ''}</small></span><span><b>${r0(x.target.kcal)}</b><small>${x.target.p} P · ${x.target.c} C · ${x.target.f} F</small></span><span><b>${wt(x.to, 0)}</b><small>by the end</small></span></div>`).join('')}
     ${[...new Set(o.flatMap((x) => x.target.notes))].map((n) => `<p class="small fwarn">${n}</p>`).join('')}
     <p class="muted small">Only the first week is fixed. Each check-in works it out again from what you ate and weighed.</p></div>`;
 };
-const stale = (w) => (w && w.date < C.addDays(today(), -14) ? `<p class="small fwarn">Your last weigh-in was ${day(w.date)}. Weigh in first and the plan starts from where you are now.</p>` : '');
+const stale = (w) => (w && w.date < C.addDays(today(), -14) ? `<p class="small fwarn">Your last weigh-in was ${day(w.date)}. <button class="link" data-act="open" data-sheet="body">Weigh in</button> first and the plan starts from where you are now.</p>` : '');
 export function sheetProgSetup(st) {
   const d = st.d, { w, ex, how, me, rest } = draft(st), lean = me && d.per !== 'weight', tr = N.training();
   const inp = (k, l, ph = '') => `<div><label class="lab" for="np-${k}">${l}</label><input id="np-${k}" data-fin="np" data-f="${k}" inputmode="decimal" value="${esc(d[k] ?? '')}" placeholder="${ph}"></div>`;
   const src = {
     logs: ex.ready ? `<p class="muted small">Your last ${ex.days} full days and ${ex.weighs} weigh-ins put it near ${r0(ex.kcal)} kcal, training included.</p>` : `<p class="muted small">Not enough yet: ${ex.days} of ${L.NEED.days} full days and ${ex.weighs} of ${L.NEED.weighs} weigh-ins. Start from one of the other two and your logs take over within about three weeks.</p>`,
     known: `${inp('burn', 'Calories that keep your weight steady', 'kcal a day')}<p class="muted small">MacroFactor's expenditure number works well here.</p>`,
-    guess: me ? `<p class="muted small">${wt(me.lean, 0)} lean burns about ${r0(rest)} kcal a day at rest. How you spend the day outside the gym does the rest.</p>${chips('act', L.ACTIVITY, d.act)}<p class="muted small">Follows your weight and your scans until your food log takes over, over about three weeks.</p>` : `<div class="row2">${U() === 'lb' ? inp('ft', 'Height (ft)') + inp('inch', 'and inches') : inp('cm', 'Height (cm)')}</div><div class="row2"><div><label class="lab" for="np-age">Age</label><input id="np-age" data-fin="np" data-f="age" inputmode="numeric" value="${S.settings.age || ''}"></div><div><label class="lab">Formula for</label>${chips('sex', [['m', 'Male'], ['f', 'Female']], S.settings.sex)}</div></div>
+    guess: me ? `<p class="muted small">${wt(me.lean, 0)} lean burns about ${r0(rest)} kcal a day at rest. How you spend the day outside the gym does the rest.</p>${chips('act', L.ACTIVITY, d.act)}<p class="muted small">Follows your weight and your scans until your food log takes over, over about three weeks.</p>` : `<div class="row2">${U() === 'lb' ? inp('ft', 'Height (ft)') + inp('inch', 'and inches') : inp('cm', 'Height (cm)')}</div><div class="row2"><div><label class="lab" for="np-age">Age</label><input id="np-age" data-fin="np" data-f="age" inputmode="numeric" value="${C.okAge(S.settings.age) || ''}"></div><div><label class="lab">Formula for</label>${chips('sex', [['m', 'Male'], ['f', 'Female']], S.settings.sex)}</div></div>
       <label class="lab">Outside the gym</label>${chips('act', L.ACTIVITY, d.act)}<p class="muted small">Can be off by several hundred calories. Your logs correct it over the first three weeks.</p>`,
   }[how];
   const lbP = U() === 'lb', perLean = (v) => (lbP ? C.num(v, 2) : C.num(v / B.LB, 1)), autoLean = lean ? (d.lean && d.lean !== 'auto' ? d.lean : B.proteinPerLb(me.pct, S.settings.sex)) : 0;
@@ -148,7 +148,7 @@ export function sheetFoodProg() {
     <p class="flead">${st.waiting ? `Starts ${day(p.start)}` : st.over ? 'Program finished' : `Week ${st.week} of ${st.weeks}: ${N.paceName(st.phase.rate).toLowerCase()}`}</p>${phaseBar(p, st)}
     ${st.due ? `<button class="primary wide" data-act="npcheck">Week ${st.due} check-in</button>` : st.waiting || st.over ? '' : `<p class="muted small">Next check-in ${day(st.next)}</p>`}
     <div class="card"><div class="ftwo"><div class="fbig"><span class="flab">TDEE</span><b>${r0(b.kcal)}<small>kcal</small></b>${`<div class="fbar"><i style="width:${b.share * 100}%"></i></div>`}<span class="fsub">${b.share >= 1 ? 'All from your logs' : b.share ? `${r0(b.share * 100)}% from your logs so far` : p.how === 'guess' && me ? 'From your lean mass for now' : 'Your starting number'}</span></div>
-      <div class="fbig"><span class="flab">Weight</span><b>${w ? C.num(C.toUnit(w.kg, U()), 1) : '–'}<small>${U()}</small></b><span class="fsub">${wk.change != null ? `${signed(wk.change)} on last week` : 'Weigh in to see the trend'}</span></div></div>${me ? `<p class="muted small scanfoot">About ${wt(me.lean, 0)} lean and ${C.num(me.pct, 0)}% fat${p.per === 'lean' ? '. Protein is set from the lean part.' : '.'} <button data-act="openscans">Scans</button></p>` : ''}</div>
+      <button class="fbig" data-act="open" data-sheet="body"><span class="flab">Weight</span><b>${w ? C.num(C.toUnit(w.kg, U()), 1) : '–'}<small>${U()}</small></b><span class="fsub">${wk.change != null ? `${signed(wk.change)} on last week` : wk.weighs ? 'No weigh-in the week before' : 'Weigh in this week'}</span></button></div>${me ? `<p class="muted small scanfoot">About ${wt(me.lean, 0)} lean and ${C.num(me.pct, 0)}% fat${p.per === 'lean' ? '. Protein is set from the lean part.' : '.'} <button data-act="openscans">Scans</button></p>` : ''}</div>
     <h2>This week</h2><div class="card"><div class="npdots">${wk.states.map((x) => `<button class="${mark[x.state]} ${x.date === today() ? 'today' : ''}" data-act="npgoday" data-date="${x.date}"><span>${C.parseIso(x.date).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><b>${x.state === 'none' ? '–' : r0(x.n.kcal)}</b><small>${x.state === 'none' ? '' : `${r0(x.n.p)} P`}</small></button>`).join('')}</div>
       <p class="muted small">${wk.full ? `${wk.full} full day${wk.full === 1 ? '' : 's'}, averaging ${r0(wk.kcal)} kcal and ${r0(wk.p)} g protein.` : 'No full days yet.'}${t ? ` Target ${r0(t.kcal)} kcal, ${r0(t.p)} g${t.shift ? ` (${t.train ? 'training' : 'rest'} day)` : ''}.` : ''} ${wk.trained} workout${wk.trained === 1 ? '' : 's'}.</p></div>
     <h2>Weight against the plan</h2>${pts.length ? lineChart(pts, { fmt: (v) => C.num(v, 1), h: 170, dots: pts.length < 40, extra: [{ points: plan, dash: true, color: 'var(--mute)' }] }) + '<p class="muted small npkey"><i></i> Weigh-ins <i class="dash"></i> Plan</p>' : '<p class="muted small">Weigh in to start the line.</p>'}
@@ -181,6 +181,6 @@ A.npaccept = async (d) => { const st = top(), p = N.active(), c = st.c; await N.
 document.addEventListener('input', (ev) => {
   const el = ev.target, st = top();
   if (el.dataset?.fin !== 'np' || !st?.d) return;
-  if (el.dataset.f === 'age') S.saveSettings({ age: Math.round(dec(el.value)) }); else st.d[el.dataset.f] = el.value;
+  if (el.dataset.f === 'age') S.saveSettings({ age: C.okAge(el.value) }); else st.d[el.dataset.f] = el.value;
   const o = $('#np-out'); if (o && el.dataset.f !== 'name') o.innerHTML = preview(st);
 });

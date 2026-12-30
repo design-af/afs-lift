@@ -91,7 +91,7 @@ A.usdaget = async () => { try { const r = await U.refresh(usdaTick); if (r) toas
 export function sheetSettings(st) {
   const s = S.settings;
   st.after = async (layer) => {
-    if (st.focus === 'warmups') { const d = $('#warmups', layer); if (d) { d.open = true; d.scrollIntoView(); } st.focus = null; }
+    if (st.focus) { const d = $(`#${st.focus}`, layer); if (d) { d.open = true; d.scrollIntoView(); } st.focus = null; }
     aboutAfter(st, layer);
     U.load().then(usdaTick);
     const el = $('#hc-status', layer);
@@ -110,7 +110,7 @@ export function sheetSettings(st) {
       ${sec('', 'Appearance', 'Accent colour, start page', `
       <div class="accents" role="radiogroup" aria-label="Accent colour">${T_.ACCENTS.map(([k, l, hex]) => `<button role="radio" aria-checked="${(s.accent || 'blue') === k}" class="${(s.accent || 'blue') === k ? 'on' : ''}" data-act="setaccent" data-v="${k}" style="--sw:${hex}"><i></i><span>${l}</span></button>`).join('')}
         <label class="${/^#/.test(s.accent || '') ? 'on' : ''}" style="--sw:${T_.accentHex()}"><input type="color" id="st-accent" value="${T_.accentHex()}" aria-label="Custom accent colour"><i></i><span>Custom</span></label></div>
-      <label class="lab">Open the app to</label>${sel('st-start', W_.START_PAGES, s.startPage || 'log')}`)}
+      <label class="lab">Open the app to</label>${sel('st-start', W_.START_PAGES, s.startPage || 'home')}`)}
       ${sec('', 'Units & equipment', `${s.unit}, ${s.distUnit}, bar and plates`, `
       <label class="lab">Weight unit</label>${sel('st-unit', [['kg', 'Kilograms (kg)'], ['lb', 'Pounds (lb)']], s.unit)}
       <label class="lab">Distance unit</label>${sel('st-dunit', [['km', 'Kilometres'], ['mi', 'Miles'], ['m', 'Metres']], s.distUnit)}
@@ -150,7 +150,7 @@ export function sheetSettings(st) {
       <label class="lab">USDA key <span class="muted small">kept on this phone, and in your backups and exports</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
       <p class="small" id="usda-state">${usdaLine()}</p><button class="wide" data-act="usdaget" ${s.usdaKey ? '' : 'disabled'}>Download USDA foods now</button>
       <p class="muted small">With a free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button>, brands come up as you type, and the USDA's current basic foods and dishes are kept on this phone and checked for updates every month.</p>`)}
-      ${sec('', 'Claude', 'API key for programs and described meals', `
+      ${sec('claude', 'Claude', 'API key for programs and described meals', `
       <label class="lab">API key <span class="muted small">for generating programs and describing meals; kept on this phone, and in your backups and exports</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}
       ${sec('', 'About & updates', 'Version, updates, credits', aboutBody(st))}

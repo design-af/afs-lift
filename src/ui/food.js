@@ -442,7 +442,7 @@ function scanTab(st) {
     ${isNative && !st.supp ? pick('label-photo2', 'wide', 'Read a label I already photographed', '', busy) : ''}
     ${pics ? `${key ? `<label class="lab" for="fp-note">Anything the picture can't show (optional)</label><input id="fp-note" data-fin="note" value="${esc(st.note || '')}" placeholder="e.g. cooked in butter, I ate half">${pick('food-photo2', 'wide', 'Send Claude a picture I already took')}` : ''}
     ${st.photoErr ? `<p class="small fwarn">${esc(st.photoErr)}</p>` : ''}
-    <p class="muted small">${key ? 'A meal picture goes to Claude with your API key and comes back as estimates to check on your plate. It can also read a label your phone can\'t.' : 'Labels need no key. Meal photos need your Claude API key: More → Settings → Claude.'}</p>` : ''}
+    <p class="muted small">${key ? 'A meal picture goes to Claude with your API key and comes back as estimates to check on your plate. It can also read a label your phone can\'t.' : 'Labels need no key. Meal photos need your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button>.'}</p>` : ''}
     <label class="lab" for="fs-code">Barcode number</label><div class="frowin"><input id="fs-code" data-fin="code" inputmode="numeric" autocomplete="off" value="${esc(st.code || '')}" placeholder="Under the bars"><button data-act="foodcode" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Looking…' : 'Look up'}</button></div>
     ${st.scanMsg ? `<div class="card"><p>${esc(st.scanMsg)}</p>${st.code ? `${st.supp ? '' : snap('Read its label', '', 'wide')}<button class="wide" data-act="foodnew" data-code="1">${st.supp ? 'Create it from the label' : 'Type it in from the label'}</button>` : ''}</div>` : ''}
     <p class="muted small">Your own foods are checked first, then ${S.settings.usdaKey ? 'the USDA and Open Food Facts' : 'Open Food Facts and the USDA'}.</p></div>`;
@@ -452,7 +452,7 @@ function describeTab(st) {
   return `<div class="form"><label class="lab" for="fd-text">What did you have?</label><textarea id="fd-text" data-fin="text" rows="4" placeholder="2 eggs, a slice of toast with butter, black coffee">${esc(st.text)}</textarea>
     <button class="primary wide" data-act="fooddescribe" ${st.busy || !key ? 'disabled' : ''}>${st.busy ? 'Working it out…' : 'Find foods'}</button>
     ${st.descErr ? `<p class="small fwarn">${esc(st.descErr)}</p>` : ''}
-    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your Claude API key: More → Settings → Claude.'}</p>${st.into || st.picks ? '' : '<button class="link fmore" data-act="foodask">Haven\'t eaten yet? Ask Claude what to have</button>'}</div>`;
+    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button>.'}</p>${st.into || st.picks ? '' : '<button class="link fmore" data-act="foodask">Haven\'t eaten yet? Ask Claude what to have</button>'}</div>`;
 }
 export function sheetFoodAdd(st) {
   st.after = (layer) => {

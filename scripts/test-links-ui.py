@@ -402,6 +402,55 @@ async def label(b, errs):
     d = await pg.evaluate(DUMP); f = d['foods'][-1]
     check('it is saved and logged with the corrected number, without the picture', f['name'] == 'Test bar' and round(f['n']['na'] * .52) == 160 and 'shot' not in json.dumps(d['foods']) and len(d['foodlog']) == 1, f)
 
+async def pages(b, errs):
+    # the pages that lean on each other: weigh-ins, photos, age, the weekly report, the calendar, merged exercises
+    rec = lambda d, kg: {'id': f'w{d}', 'measureId': 'bodyweight', 'date': d, 'value': kg}
+    ex2 = {**BASE['exercises'][0], 'id': 'bp2', 'name': 'Flat Bench Press', 'max1rm': 120}
+    old = [{**x, 'exerciseId': 'bp2', 'prog': None, 'run': None, 'item': None} for x in SETS(day(-3), 1, 0, True)]
+    data = {'exercises': [*BASE['exercises'], ex2], 'sets': old, 'programs': [], 'records': [rec('2026-12-23', 91), rec(day(-5), 90)], 'foodlog': [FOOD(f'm{n}{i}', day(n), 600 + i * 200, 1000) for n in (-5, -4) for i in (0, 1)],
+            'notes': [{'id': f'{day(-3)}|bp2', 'text': 'Seat on 4'}, {'id': f'fb|{day(-3)}', 'muscles': {}, 'joints': {'bp2': 3}, 'note': '', 'at': 1}]}
+    pg = await page(b, errs, data, {'age': 210, 'scoreMap': {'hpress': 'bp2'}}); T = pg.wait_for_timeout
+    more = lambda sheet: pg.click(f'#main [data-sheet="{sheet}"]')
+    async def shot(n):
+        if os.environ.get('SHOT'): await pg.screenshot(path=f"{os.environ['SHOT']}/pages-{n}.png")
+    await tab(pg, 'cal')
+    if await pg.locator(f'[data-date="{day(-5)}"]').count() == 0: await pg.click('[data-act=month][data-d="-1"]'); await T(150)
+    await pg.click(f'[data-act=calday][data-date="{day(-5)}"]'); await T(150); t = await pg.inner_text('.calfood'); check("a calendar day says what you ate", '2000 of 1970 kcal' in t and '80 g' in t, t); await shot('calendar')
+    await pg.click('.calfood'); await T(200); check('and opens that day in Macros', await pg.locator('#nav [data-tab=food].on').count() == 1 and await pg.locator('.fhour').count() == 2)
+    # a day left open elsewhere doesn't date what you add now
+    await tab(pg, 'cal'); await pg.click(f'[data-act=calday][data-date="{day(-5)}"]'); await T(200); await tab(pg, 'more'); await more('body'); await T(200)
+    check('a weigh-in is for today, whatever day was on screen', await pg.input_value('#b-date') == D, await pg.input_value('#b-date'))
+    await pg.click('[data-act=bodyview][data-v=photos]'); await T(150); await pg.evaluate("() => { const c = document.createElement('canvas'); c.width = c.height = 9; window.px = c.toDataURL('image/png').split(',')[1]; }")
+    import base64
+    px = base64.b64decode(await pg.evaluate('() => window.px'))
+    await pg.set_input_files('#photo-file', {'name': 'a.png', 'mimeType': 'image/png', 'buffer': px}); await T(500)
+    check('so is a photo', [x['date'] for x in (await pg.evaluate(DUMP))['photos']] == [D])
+    # age
+    await tab(pg, 'more'); await more('hub:strength'); await T(200); await pg.click('[data-t=strength]'); await T(200)
+    check('an age no one has is left blank', await pg.input_value('[data-score=age]') == '')
+    await pg.fill('[data-score=age]', '35'); await pg.locator('[data-score=age]').blur(); await T(250); await pg.fill('[data-score=age]', '210'); await pg.locator('[data-score=age]').blur(); await T(250)
+    check("and can't replace a real one", (await pg.evaluate(DUMP))['settings']['age'] == 35 and await pg.input_value('[data-score=age]') == '35')
+    # the weekly report
+    await tab(pg, 'more'); await more('prog'); await T(200); await pg.click('[data-sheet=report]'); await T(200)
+    t = await pg.inner_text('.repfood'); check('the weekly report has the food and weight it ran on', '2000 kcal' in t and '80 g protein' in t and '2 full days' in t and '198.4 lb' in t and 'down 2.2' in t, t); await shot('report')
+    await pg.click('.repfood [data-act=last7]'); await T(200); check('and leads to that week of food', 'Looking back' in await pg.inner_text('#layer h1') or 'LOOKING BACK' in await pg.inner_text('#layer h1'), await pg.inner_text('#layer h1'))
+    # a page that needs the key opens Settings at it
+    await tab(pg, 'food'); await pg.click('.fendgo [data-act=foodask]'); await T(300); await pg.click('#layer .link[data-focus=claude]'); await T(300)
+    check('Needs your key opens Settings at the key', await pg.locator('#claude[open] #st-key').is_visible()); await shot('key')
+    # merging an exercise takes what hangs on it
+    await tab(pg, 'more'); await more('hub:exercises'); await T(200); await pg.locator('.librow', has_text='Flat Bench Press').click(); await T(200); await pg.click('[data-act=editex]'); await T(300); await pg.click('[data-act=mergeex]'); await T(300)
+    await pg.fill('#pick-q', 'bench'); await T(300); await pg.locator('#pick-list [data-act=pick][data-id=bp]').first.click(); await T(300); await pg.click('.modal [data-m=ok]'); await T(500)
+    d = await pg.evaluate(DUMP); n = {x['id']: x for x in d['notes']}
+    check('a merge moves the note, the joint pain and the lift picked for the score', n.get(f'{day(-3)}|bp', {}).get('text') == 'Seat on 4' and f'{day(-3)}|bp2' not in n and n[f'fb|{day(-3)}']['joints'] == {'bp': 3} and d['settings']['scoreMap'] == {'hpress': 'bp'}, (list(n), d['settings'].get('scoreMap')))
+    await tab(pg, 'more'); await more('hub:exercises'); await T(200); await pg.click('[data-t=exnames]'); await T(200); await pg.click('[data-act=nmtab][data-v=pairs]'); await T(200); await pg.locator('[data-act=nmunmerge]').first.click(); await T(300); await pg.click('.modal [data-m=ok]'); await T(500)
+    d = await pg.evaluate(DUMP); n = {x['id']: x for x in d['notes']}
+    check('and undoing it moves them back', n.get(f'{day(-3)}|bp2', {}).get('text') == 'Seat on 4' and n[f'fb|{day(-3)}']['joints'] == {'bp2': 3} and d['settings']['scoreMap'] == {'hpress': 'bp2'}, (list(n), d['settings'].get('scoreMap')))
+    # with a program, its weight leads to the weigh-ins
+    np = {'id': 'np', 'name': 'Cut', 'start': '2026-12-31', 'phases': [{'rate': -0.5, 'weeks': 8}], 'burn': 2600, 'how': 'known', 'act': 1.375, 'kg': 91, 'per': 'weight', 'lean': 'auto', 'protein': 1.8, 'fat': 0.3, 'shift': 0, 'days': 4, 'checkins': []}
+    pg = await page(b, errs, {**data, 'foodprogs': [np]}); T = pg.wait_for_timeout
+    await tab(pg, 'food'); await pg.click('[data-act=npopen]'); await T(300); h = await pg.locator('.fbig .fsub').first.bounding_box(); check("the program's small print stays on a line or two", h['height'] < 45, h); await shot('program')
+    await pg.click('button.fbig'); await T(200); check('its weight opens the weigh-ins', await pg.locator('#b-val').count() == 1)
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
@@ -410,7 +459,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label, pages)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

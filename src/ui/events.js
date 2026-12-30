@@ -5,7 +5,7 @@ import * as P from '../programs.js';
 import * as S from '../store.js';
 import { gvResults } from './gv-ui.js';
 import { A, top, ui } from './state.js';
-import { $, dUnit, ex, render, renderLayer, toast, unit, uOf, applyFilter } from './core.js';
+import { $, dUnit, ex, render, renderLayer, toast, today, unit, uOf, applyFilter } from './core.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { setEditorLive } from './sheets-tools.js';
 import { compressImage } from './sheets-insights.js';
@@ -189,14 +189,14 @@ document.addEventListener('change', async (ev) => {
     el.value = '';
     try {
       const data = await compressImage(file);
-      await S.put('photos', { id: S.uid(), date: ui.date, data });
+      await S.put('photos', { id: S.uid(), date: today(), data });
       toast('Photo saved');
       renderLayer();
     } catch { toast("Couldn't read that image."); }
   }
   if (el.dataset.score) {
     if (el.dataset.score === 'sex') await S.saveSettings({ sex: el.value });
-    if (el.dataset.score === 'age') await S.saveSettings({ age: parseInt(el.value, 10) || 0 });
+    if (el.dataset.score === 'age') { if (!el.value.trim() || C.okAge(el.value)) await S.saveSettings({ age: C.okAge(el.value) }); else toast('Enter an age from 13 to 100'); }
     renderLayer();
   }
   if (el.dataset.scoremap) {

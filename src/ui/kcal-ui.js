@@ -18,7 +18,7 @@ const watchHtml = (w) => {
 };
 const appHtml = (e) => {
   if (!e) return '<span class="muted small">No logged sets.</span>';
-  if (e.need === 'weight') return '<span class="muted small">Add your body weight (More → Body) to estimate this.</span>';
+  if (e.need === 'weight') return '<span class="muted small"><button class="link" data-act="open" data-sheet="body">Add your body weight</button> to estimate this.</span>';
   if (e.need === 'time') return '<span class="muted small">Needs the workout\'s time.</span>';
   return `<span>≈ <b>${e.kcal}</b> kcal${e.live ? ' so far' : ''}</span><span class="muted small">${e.active} kcal active</span><span class="muted small">${e.counted} of ${e.mins} min counted</span><span class="muted small">${e.met} MET · ${esc(e.why)}</span>`;
 };

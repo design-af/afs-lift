@@ -16,7 +16,7 @@ export function sheetPdfImport(st) {
   const busy = st.phase === 'reading';
   return `${sheetHead('Program from a PDF')}
     <div class="scroll form">
-      ${key ? '' : `<div class="card bad"><p>Add your Claude API key in Settings first.</p></div>`}
+      ${key ? '' : `<div class="card bad"><p>Add your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button> first.</p></div>`}
       <p class="muted small">Claude reads the program's pages and writes an AFS Lift program file you can check before importing. The PDF is sent from this phone to Anthropic's API with your key; nothing else is shared.</p>
       <label class="filebtn ${f ? '' : 'primary'}">${f ? 'Choose a different PDF' : 'Choose a PDF'}<input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden ${busy ? 'disabled' : ''}></label>
       ${f ? `<div class="card"><b>${esc(f.name)}</b><p class="muted small">${f.pages} pages · ${(f.size / 1048576).toFixed(1)} MB</p>

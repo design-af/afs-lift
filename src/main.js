@@ -41,7 +41,7 @@ import { sheetT3View } from './ui/t3-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
 import { sheetWeekly } from './ui/weekly.js';
 import { sheetRunReport } from './ui/runreport.js';
-import { sheetProgress, sheetPRs, sheetGraphs, sheetBodyMap } from './ui/views.js';
+import { sheetProgress, sheetPRs, sheetBodyMap } from './ui/views.js';
 import { sheetFoodAdd, sheetFoodEdit, sheetFoodItem, sheetFoodMove, sheetFoodPlate, sheetFoodTargets, sheetRecipe } from './ui/food.js';
 import { sheetCaffeine, sheetFoodFill, sheetNutrients, sheetStaple, sheetStaples, sheetSupp, sheetSupps } from './ui/food-plan.js';
 import { sheetFasting } from './ui/fasting.js';
@@ -92,7 +92,6 @@ Object.assign(SHEETS, {
   nutrients: sheetNutrients,
   fasting: sheetFasting,
   prs: sheetPRs,
-  graphs: sheetGraphs,
   bodymap: sheetBodyMap,
   reorder: sheetReorder,
   maxchart: sheetMaxChart,

@@ -83,7 +83,7 @@ export function sheetGenerate(st) {
   const sel = (k, opts) => `<select data-gen="${k}">${opts.map((o) => `<option ${f[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   return `${sheetHead('Generate a program')}
     <div class="scroll form">
-      ${S.settings.apiKey ? '' : `<div class="card bad"><b>Needs your Claude API key</b><p>Add it in More → Settings. It stays on this phone and is only used when you tap Generate.</p></div>`}
+      ${S.settings.apiKey ? '' : `<div class="card bad"><b>Needs your Claude API key</b><p><button class="link" data-act="open" data-sheet="settings" data-focus="claude">Add it in Settings</button>. It stays on this phone and is only used when you tap Generate.</p></div>`}
       <div class="row2"><div><label class="lab">Goal</label>${sel('goal', ['Strength', 'Muscle size', 'Strength and size', 'Powerlifting meet prep', 'General fitness', 'Athletic performance'])}</div>
         <div><label class="lab">Experience</label>${sel('level', ['Beginner', 'Intermediate', 'Advanced'])}</div></div>
       <div class="row3"><div><label class="lab">Days / week</label><input data-gen="days" inputmode="numeric" value="${f.days}"></div>
