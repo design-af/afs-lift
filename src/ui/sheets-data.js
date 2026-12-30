@@ -12,6 +12,7 @@ import { A, top, ui } from './state.js';
 import { $, confirmBox, dateLabel, esc, render, renderLayer, sheetHead, shortDate, toast } from './core.js';
 import { importFile } from '../importers.js';
 import { assignMuscles } from '../muscles.js';
+import { remindSettings } from './remind.js';
 import * as T3 from '../ttf3d.js';
 import * as U from '../usda.js';
 
@@ -150,6 +151,7 @@ export function sheetSettings(st) {
       <label class="lab">USDA key <span class="muted small">kept on this phone, and in your backups and exports</span></label><input id="st-usda" data-setting autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.usdaKey || '')}" placeholder="Shared key">
       <p class="small" id="usda-state">${usdaLine()}</p><button class="wide" data-act="usdaget" ${s.usdaKey ? '' : 'disabled'}>Download USDA foods now</button>
       <p class="muted small">With a free key from <button class="link" data-act="openurl" data-url="https://fdc.nal.usda.gov/api-key-signup">USDA FoodData Central</button>, brands come up as you type, and the USDA's current basic foods and dishes are kept on this phone and checked for updates every month.</p>`)}
+      ${sec('reminders', 'Reminders', 'Weigh-ins and nutrition check-ins', remindSettings())}
       ${sec('claude', 'Claude', 'API key for programs and described meals', `
       <label class="lab">API key <span class="muted small">for generating programs and describing meals; kept on this phone, and in your backups and exports</span></label><input id="st-key" data-setting type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-…">
       <label class="lab">Model</label><input id="st-model" data-setting value="${esc(s.model || 'claude-sonnet-5-5')}">`)}

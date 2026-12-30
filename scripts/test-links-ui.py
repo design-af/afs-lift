@@ -57,7 +57,7 @@ PHONE = """(() => {
   window.Capacitor = {
     PluginHeaders: Object.entries(plugins).map(([name, o]) => ({ name, methods: [...Object.keys(o).map((m) => ({ name: m, rtype: 'promise' })), { name: 'addListener', rtype: 'callback' }, { name: 'removeListener' }] })),
     nativePromise: (name, m, o) => plugins[name][m](o || {}),
-    nativeCallback: async (name, m, { eventName }, fn) => { p.on[eventName] = fn; return eventName; },
+    nativeCallback: async (name, m, { eventName }, fn) => { const was = p.on[eventName]; p.on[eventName] = was ? (x) => { was(x); fn(x); } : fn; return eventName; },
   };
 })()"""
 
@@ -451,6 +451,44 @@ async def pages(b, errs):
     await tab(pg, 'food'); await pg.click('[data-act=npopen]'); await T(300); h = await pg.locator('.fbig .fsub').first.bounding_box(); check("the program's small print stays on a line or two", h['height'] < 45, h); await shot('program')
     await pg.click('button.fbig'); await T(200); check('its weight opens the weigh-ins', await pg.locator('#b-val').count() == 1)
 
+async def homing(b, errs):
+    # Home: what's left to eat, a weigh-in, the check-in; and the weekly reminders behind them
+    rec = lambda d, kg: {'id': f'w{d}', 'measureId': 'bodyweight', 'date': d, 'value': kg}
+    np = {'id': 'np', 'name': 'Cut', 'start': '2026-12-30', 'phases': [{'rate': -0.5, 'weeks': 8}], 'burn': 2600, 'how': 'known', 'act': 1.375, 'kg': 91, 'per': 'weight', 'lean': 'auto', 'protein': 1.8, 'fat': 0.3, 'shift': 0, 'days': 4, 'checkins': []}
+    data = {'records': [rec('2026-12-28', 90.7)], 'foodprogs': [np], 'foodlog': [FOOD('a', D, 480)]}
+    pg = await page(b, errs, data, phone=True); T = pg.wait_for_timeout
+    async def shot(n):
+        if os.environ.get('SHOT'): await pg.screenshot(path=f"{os.environ['SHOT']}/home-{n}.png")
+    notes = lambda: pg.evaluate("() => Object.fromEntries(Object.entries(phone.notes).filter(([k]) => k >= 4501 && k < 4520))")
+    at = lambda n, k: n.get(str(k), {}).get('at')
+    ms = lambda d, h='08': pg.evaluate(f"() => +new Date('{d}T{h}:00:00')")
+    tile = lambda i: pg.locator('.home .hstats').nth(1).locator('.htile').nth(i)
+    await tab(pg, 'home'); await shot('due'); t = [await tile(i).inner_text() for i in range(3)]
+    check('Home says what is left to eat, and asks for a weigh-in after a week', 'left' in t[0] and '120' in t[1] and 'g left' in t[1] and '200' in t[2] and 'Weigh in' in t[2], t)
+    check('and that a check-in is ready', 'WEEK 1 CHECK-IN' in (await pg.inner_text('.hcheck')).upper())
+    await pg.clock.run_for(3000); n = await notes()
+    check('the phone is set to ask, a week on', at(n, 4511) == await ms(day(7)) and 'check-in' in n['4511']['title'] and at(n, 4501) is not None, n)
+    await tile(0).click(); await T(200); check('calories open Macros', await pg.locator('#nav [data-tab=food].on').count() == 1); await tab(pg, 'home')
+    await tile(2).click(); await T(200); await shot('weigh'); await pg.click('.modal [data-m=ok]'); await T(200); check('an empty weigh-in saves nothing', len((await pg.evaluate(DUMP))['records']) == 1)
+    await tile(2).click(); await pg.fill('#wi-v', '199.4'); await pg.click('.modal [data-m=ok]'); await T(400)
+    r = [x for x in (await pg.evaluate(DUMP))['records'] if x['date'] == D]; t = await tile(2).inner_text(); check('one tap and a number logs it for today', len(r) == 1 and abs(r[0]['value'] - 90.45) < .01 and '199.4' in t and 'today' in t, (r, t)); await shot('done')
+    await tile(2).click(); await pg.fill('#wi-v', '199'); await pg.click('.modal [data-m=ok]'); await T(300); check('a second one that day replaces it', len((await pg.evaluate(DUMP))['records']) == 2)
+    await pg.click('.hcheck .primary'); await T(300); check('the check-in opens from Home', await pg.locator('[data-act=npaccept]').count() >= 1)
+    await pg.click('[data-act=npaccept][data-v="1"]'); await T(300); check('and Home drops it once done', await pg.locator('.hcheck').count() == 0 and await pg.locator('#nav [data-tab=home].on').count() == 1)
+    # its notification: does nothing once you've weighed in, and opens the box while you haven't
+    rtap = lambda pg, i: pg.evaluate("(id) => phone.on.localNotificationActionPerformed({ actionId: 'tap', notification: { id } })", i)
+    await tab(pg, 'food'); await rtap(pg, 4501); await T(200); check('an old reminder opens nothing', await pg.locator('.modal').count() == 0 and await pg.locator('#nav [data-tab=food].on').count() == 1)
+    pg2 = await page(b, errs, data, phone=True); await tab(pg2, 'food'); await rtap(pg2, 4511); await T(300); check('a reminder opens the weigh-in first', await pg2.locator('#wi-v').count() == 1)
+    await pg2.fill('#wi-v', '199'); await pg2.click('.modal [data-m=ok]'); await T(300); await rtap(pg2, 4511); await T(300); check('then the check-in', await pg2.locator('[data-act=npaccept]').count() >= 1)
+    # settings
+    await tab(pg, 'more'); await pg.click('#main [data-sheet=settings]'); await T(200); await pg.click('#reminders summary'); await shot('settings')
+    await pg.click('#reminders [data-k=weigh]'); await T(300); n = await notes(); check('weigh-ins can be switched off on their own', not any(k.startswith('450') for k in n) and '4511' in n, n)
+    check('and the section stays open', await pg.locator('#reminders[open]').count() == 1)
+    await pg.click('#reminders [data-k=check]'); await T(300); check('and check-ins too', await notes() == {}, await notes())
+    await pg.click('#reminders [data-k=weigh]'); await T(200); await pg.fill('#rm-at', '19:30'); await T(300); n = await notes(); check('the time can be changed', at(n, 4501) == await pg.evaluate(f"() => +new Date('{day(7)}T19:30:00')"), n)
+    # no targets, no weigh-ins, no program: still tidy
+    pg = await page(b, errs, {}, {'foodTargets': []}); T = pg.wait_for_timeout; await tab(pg, 'home'); await shot('empty'); t = await pg.locator('.home .hstats').nth(1).inner_text(); check('with nothing set up it shows what was eaten', 'eaten' in t and 'Weigh in' in t and await pg.locator('.hcheck').count() == 0, t)
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
@@ -459,7 +497,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label, pages)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label, pages, homing)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

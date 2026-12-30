@@ -10,7 +10,7 @@ import { clockOf, ticks } from '../clock.js';
 import { refreshNext, restsAfter } from './actions-workout.js';
 import * as F from '../feedback.js';
 import { askAgain } from '../calories.js';
-import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcSaveWeight, hcReadWeights, hcAvailable, hcConnect, isNative, shareFile } from '../native.js';
+import { keepAwake, liveWorkoutClear, tap, hcSaveWorkout, hcReadWeights, hcAvailable, hcConnect, isNative, shareFile } from '../native.js';
 import * as Timer from '../timer.js';
 import { ensureCategory, seedIfEmpty } from '../seed.js';
 import { importProgram, expandCompact } from '../programImport.js';
@@ -22,6 +22,7 @@ import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { openPlates, plateInv, rackSpec, saveLoading, seU, stepWeight } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
 import { missingMaxes, maxSource } from './sheets-program.js';
+import { saveRecord } from './remind.js';
 import { applyAccent } from './theme.js';
 import { assignMuscles, categoryFor } from '../muscles.js';
 
@@ -902,9 +903,7 @@ A.savebody = async () => {
   const date = $('#b-date').value || today();
   if (!(v > 0)) return toast('Enter a value.');
   const value = m.unit === 'weight' ? C.fromUnit(v, unit()) : v;
-  const existing = S.data.records.find((r) => r.measureId === m.id && r.date === date);
-  await S.put('records', { id: existing?.id || S.uid(), measureId: m.id, date, value, note: '' });
-  if (m.id === 'bodyweight' && S.settings.hcWeight) hcSaveWeight(value, date).catch((e) => toast(`Health Connect: ${e.message || e}`));
+  await saveRecord(m, value, date);
   toast('Saved');
   renderLayer();
 };

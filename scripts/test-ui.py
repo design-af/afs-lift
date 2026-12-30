@@ -414,7 +414,7 @@ async def run():
         # Home tab, then clear today's workout from the day menu
         await pg.click('[data-tab=home]'); await T(400)
         check('Home shows the workout in progress and recovery', await pg.locator('.livecard').count() == 1 and await pg.locator('.recovery').count() == 1, '')
-        check('Home has the week / streak / club tiles', await pg.locator('#main .hstats .htile').count() == 3, '')
+        check('Home has the week, streak and club tiles, then calories, protein and weight', await pg.locator('#main .hstats .htile').count() == 6, '')
         if await pg.locator('.recovery .rlist .rbtn').count():
             await pg.locator('.recovery .rlist .rbtn').first.click(); await T(300)
             await pg.click('.asheet [data-k=add]'); await T(400)

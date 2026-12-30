@@ -95,6 +95,26 @@ export async function scheduleFast(list) {
   }).catch(() => {});
 }
 
+// ---------- weigh-in and check-in reminders, a few weeks of them at a time ----------
+const REMIND_IDS = { weigh: 4501, check: 4511 }, REMIND_N = 4;
+const remindId = (key) => REMIND_IDS[key.slice(0, -1)] + Number(key.at(-1));
+export async function scheduleReminders(list) {
+  if (!isNative) return;
+  await LocalNotifications.cancel({ notifications: Object.values(REMIND_IDS).flatMap((id) => Array.from({ length: REMIND_N }, (_, i) => ({ id: id + i }))) }).catch(() => {});
+  if (!list.length || !(await prepNotifications())) return;
+  await LocalNotifications.createChannel({ id: 'reminders', name: 'Weigh-ins and check-ins', description: 'Once a week at most for each', importance: 3, vibration: true, visibility: 1 }).catch(() => {});
+  await LocalNotifications.schedule({
+    notifications: list.map((r) => ({ id: remindId(r.key), title: r.title, body: r.body, channelId: 'reminders', group: 'afs_reminders', schedule: { at: new Date(r.at), allowWhileIdle: true } })),
+  }).catch(() => {});
+}
+export function onRemindTap(fn) {
+  if (!isNative) return;
+  LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
+    const id = a?.notification?.id, kind = Object.keys(REMIND_IDS).find((k) => id >= REMIND_IDS[k] && id < REMIND_IDS[k] + REMIND_N);
+    if (kind) fn(kind);
+  }).catch?.(() => {});
+}
+
 // ---------- live timers in the notification bar (WorkoutTimersPlugin.kt) ----------
 const Timers = registerPlugin('WorkoutTimers');
 let lastWorkout = '';

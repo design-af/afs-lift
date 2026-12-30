@@ -3,7 +3,10 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { ui } from './state.js';
-import { esc, today, unit, setsOn } from './core.js';
+import { esc, shortDate, today, unit, setsOn } from './core.js';
+import * as F from '../food.js';
+import * as N from '../foodprog.js';
+import { cfg, lastWeigh, weighDue } from '../remind.js';
 import { recoveryCard } from './log.js';
 import { clubData } from './sheets-insights.js';
 
@@ -32,9 +35,26 @@ export function viewHome() {
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home">
       ${live ? hcard('livecard', 'WORKOUT IN PROGRESS', `${done} of ${todaySets.length} sets`, '', `<button class="primary" data-act="today">Continue</button>`, 'data-act="today"') : nextCard()}
-      ${stats}
+      ${checkinCard()}${stats}${bodyTiles(tile)}
       ${recoveryCard({ compact: true })}
     </div>`;
+}
+
+// What's left to eat today and your weight, each a tap from where it's logged.
+function bodyTiles(tile) {
+  const d = today(), t = F.targetOn(d), n = F.dayTotal(d), left = F.leftOn(d);
+  const eat = (label, l, had, u) => { const v = l == null ? had : Math.abs(l), over = l != null && l < -0.5; return tile(`data-act="npgoday" data-date="${d}"`, label, C.num(v, 0), `${u}${l == null ? 'eaten' : over ? 'over' : 'left'}`); };
+  const last = lastWeigh(d), rec = last && S.data.records.find((r) => r.measureId === 'bodyweight' && r.date === last);
+  const due = !rec || (cfg().weigh && weighDue(d));
+  return `<div class="hstats">
+      ${eat('Calories', left?.kcal, n.kcal, '')}
+      ${eat('Protein', t?.p ? left?.p : null, n.p, 'g ')}
+      ${tile(`data-act="weighin"`, 'Weight', rec ? C.num(C.toUnit(rec.value, unit()), 1) : '–', due ? '<em>Weigh in</em>' : last === d ? `${unit()} today` : shortDate(last))}
+    </div>`;
+}
+function checkinCard() {
+  const p = N.active(), wk = p && N.status(p).due;
+  return wk ? hcard('hcheck', `NUTRITION · ${esc(p.name).toUpperCase()}`, `Week ${wk} check-in`, '', '<button class="primary" data-act="npcheck">Check in</button>', 'data-act="npcheck"') : '';
 }
 
 // The top card: one line of what's happening and its buttons beside it, the same size whether a workout

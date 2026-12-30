@@ -269,10 +269,8 @@ export const sheet1RM = sheetPlates;
 export function sheetLibrary(st) {
   const cats = [...S.data.categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   st.after = st.linked ? null : () => { if (st.linked) return; st.linked = true; X.backfillLinks().then(() => { if (top() === st) renderLayer(); }); };
-  const ng = X.findGroups().length;
-  const dupHtml = `<button class="card listbtn" data-act="exnames"><b>Exercise names${ng ? ` · ${ng} possible duplicate${ng === 1 ? '' : 's'}` : ''}</b><span class="muted small">Merge the same lift under different names, and see every pairing</span></button>`;
   return `${sheetHead('Exercises', '<button class="chip" data-act="newex">+ New</button>')}
-    <div class="scroll"><input class="search" type="search" placeholder="Search exercises or muscles" data-filter=".libcat, .librow" autocomplete="off">${dupHtml}
+    <div class="scroll"><input class="search" type="search" placeholder="Search exercises or muscles" data-filter=".libcat, .librow" autocomplete="off">
       ${cats.map((c) => {
         const list = S.data.exercises.filter((e) => e.categoryId === c.id).sort((a, b) => a.name.localeCompare(b.name));
         const key = (e) => esc([e.name, ...(e.aliases || []), c.name].join(' ').toLowerCase());
@@ -280,6 +278,6 @@ export function sheetLibrary(st) {
         <button class="icon sm" data-act="editcat" data-id="${c.id}" aria-label="Edit category">${icon('edit')}</button></h2>
         ${list.map((e) => `<button class="pickrow librow" data-name="${key(e)}" data-act="openex" data-id="${e.id}" style="--cat:${c.color}"><span>${esc(e.name)}${(e.aliases || []).length ? ` <span class="muted small">aka ${esc(e.aliases.join(', '))}</span>` : ''}</span><span class="muted small">${setsFor(e.id).length || ''}</span></button>`).join('')}</section>`;
       }).join('')}
-      <p class="muted small">Exercises are grouped by their main muscle. Tap one for its how-to, history, graphs, 1RM and records; the pencil edits it.</p>
+      <p class="muted small">Exercises are grouped by their main muscle. Tap one for its how-to, history, graphs, 1RM and records; the pencil edits it. Merge duplicates under Names.</p>
     </div>`;
 }

@@ -16,6 +16,7 @@ import { hoursLeft, recoveryData } from './sore.js';
 import * as K from '../calories.js';
 import * as T from '../fasting.js';
 import { askFast, mayLog, syncFastAlerts } from './fasting.js';
+import { listenToReminders, syncReminders } from './remind.js';
 import { openSets } from './actions-workout.js';
 import { isRunning, workoutRec } from './sheets-workout.js';
 import { clockOf } from '../clock.js';
@@ -169,7 +170,7 @@ async function send() {
 export function scheduleWidgetUpdate() {
   if (!isNative) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { send(); syncFastAlerts(); }, 2000); // both follow whatever just changed
+  timer = setTimeout(() => { send(); syncFastAlerts(); syncReminders(); }, 2000); // all follow whatever just changed
 }
 
 // ---- what comes back from them
@@ -211,6 +212,7 @@ export function listenToWidgets() {
   WidgetData.addListener('supps', drainTaps).catch?.(() => {});
   // "Rest is over" comes from another plugin, which can repeat an old tap when Android restarts the app
   onRestOverTap(() => { if ([today(), C.addDays(today(), -1)].some((d) => isRunning(workoutRec(d)))) openFromWidget('sets'); });
+  listenToReminders();
   takeGo(); drainTaps();
 }
 

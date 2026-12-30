@@ -190,12 +190,8 @@ export function sheetStrength(st) {
   if (st.view === 'level') {
     body = `<div class="scorebig"><b>${overall || '—'}</b><span>${overall ? C.scoreLevel(overall) : 'Log the main lifts to get a score'}</span><div class="scorebar"><i style="width:${overall}%"></i>${C.LEVELS.slice(1).map(([t]) => `<em style="left:${t}%"></em>`).join('')}</div>
       <div class="scorelabels">${C.LEVELS.map(([from, name], i) => `<span style="width:${(C.LEVELS[i + 1]?.[0] ?? 100) - from}%">${name}</span>`).join('')}</div></div>
-      ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) + (r.e.type === 'reps' ? ', with your body weight' : '') : 'no matching exercise'}</span></div>
+      ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) + (r.e.type === 'reps' ? ', with your body weight' : '') + (r.ratio ? ` · ${C.num(r.ratio, 2)}× body weight` : '') : 'no matching exercise'}</span></div>
         <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 12 months' : ''}</span></div>${r?.e ? levelBar(k, r, bw, rowAdj(k, r.e)) : ''}</div>`; }).join('')}`;
-  } else if (st.view === 'max') {
-    body = `<table class="rmtable"><thead><tr><th>Lift</th><th>Best e1RM</th><th>× body weight</th></tr></thead><tbody>
-      ${keys.map((k) => { const r = res[k]; return `<tr ${r?.set ? `data-act="gotodate" data-date="${r.set.date}"` : ''}><td><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small block">${r?.e ? esc(r.e.name) : '—'}</span></td><td>${r?.e1 ? `${C.num(C.toUnit(r.e1, unit()), 1)} ${unit()}` : '—'}${r?.set ? `<span class="muted small block">${shortDate(r.set.date)}</span>` : ''}</td><td><b>${r?.ratio ? C.num(r.ratio, 2) + '×' : '—'}</b></td></tr>`; }).join('')}
-      </tbody></table><p class="muted small">Best estimated one-rep max from the last 6 months. Bodyweight pulls include your body weight.</p>`;
   } else {
     const weakest = scored.length > 1 ? scored.reduce((a, k) => (res[k].score < res[a].score ? k : a)) : null;
     body = `<div class="card mcard">${keys.map((k) => { const sc = res[k]?.score || 0; const d = sc - overall; if (!sc) return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><span class="muted small">not logged</span><b>—</b><span></span></div>`; return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><div class="mbar center0"><i style="left:${d < 0 ? 50 + d / 2 : 50}%;width:${Math.abs(d) / 2}%;background:${d < 0 ? 'var(--bad)' : 'var(--ok)'}"></i><em style="left:50%"></em></div><b>${sc || '—'}</b><span class="mdiff ${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${sc ? (d > 0 ? '+' : '') + d : ''}</span></div>`; }).join('')}
@@ -203,7 +199,7 @@ export function sheetStrength(st) {
       ${weakest ? `<div class="card upnext"><span class="muted small">WEAK LINK</span><h3>${C.SCORE_LIFTS[weakest].label}</h3><p class="muted">Bringing it up to your average would lift your overall score the most.</p></div>` : ''}`;
   }
   return `${sheetHead('Strength score')}
-    <div class="tabs">${[['level', 'Level'], ['max', 'Max'], ['balance', 'Balance']].map(([k, l]) => `<button class="${st.view === k ? 'on' : ''}" data-act="scoreview" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['level', 'Level'], ['balance', 'Balance']].map(([k, l]) => `<button class="${st.view === k ? 'on' : ''}" data-act="scoreview" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="scroll">${profile}${body}
       <h2>Which exercise counts</h2>
       ${keys.map((k) => `<div class="maprow"><span>${C.SCORE_LIFTS[k].label}</span><select data-scoremap="${k}"><option value="">Auto${res[k]?.e && !S.settings.scoreMap?.[k] ? ` (${esc(res[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps' || e.type === 'reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
