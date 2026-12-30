@@ -53,13 +53,17 @@ export function loadingFor(exId) {
 
 // Plates you have for an exercise: a count of each size (default 4, i.e. 2 a side) and sizes turned off.
 // Older saves kept a per-side limit instead; those read as count = limit × sides, and 0 = off.
+// 100s and 35s are only on some equipment, so they start off until you turn them on for an exercise (lo.on), or
+// had set how many there are. A count of 4 says nothing: changing any size used to save every size's count.
+export const RARE = { lb: [100, 35] };
 export function plateInv(lo, u) {
   const plates = S.settings.plates[u] || [];
   const cnt = (lo.counts || {})[u] || {}, off = new Set(((lo.off || {})[u] || []).map(Number)), old = (lo.limits || {})[u] || {};
+  const on = new Set(((lo.on || {})[u] || []).map(Number)), rare = RARE[u] || [];
   return plates.map((p) => {
     const L = old[p] ?? old[String(p)];
     const count = cnt[p] ?? cnt[String(p)] ?? (L > 0 ? L * (lo.sides || 2) : 4);
-    return { p, count, off: off.has(p) || L === 0 };
+    return { p, count, off: off.has(p) || L === 0 || (rare.includes(p) && !on.has(p) && !(L > 0) && count === 4) };
   });
 }
 export function invLimits(lo, u) {

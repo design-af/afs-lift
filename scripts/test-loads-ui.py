@@ -29,8 +29,14 @@ SEED = """async () => {
   add('tdb', 'Dumbbell Press', { kind: 'db2', log: 'total' }, [[100, 10], [150, 8]]);
   add('teach', 'Crossover', { kind: 'stack2', log: 'each' }, [[50, 12], [60, 12]]);
   add('trow', 'Plate Row', { kind: 'plates', base: 10 * lb, sides: 2 }, [[100, 8, 'warm'], [150, 5, 'warm'], [200, 4], [200, 4]]);
-  add('tpull', 'Plate Pullover', { kind: 'plates', base: 0, sides: 2, off: { lb: [35] } }, [[110, 8, 'warm'], [150, 5, 'warm'], [220, 8], [165, 20]]);
+  add('tpull', 'Plate Pullover', { kind: 'plates', base: 0, sides: 2 }, [[110, 8, 'warm'], [150, 5, 'warm'], [220, 8], [165, 20]]);
   add('thack', 'Plate Hack', { kind: 'plates', base: 50 * lb, sides: 2, counts: { lb: { 45: 10, 25: 6 } }, off: { lb: [35] } }, [[150, 8, 'warm'], [240, 5]]);
+  // set up before 100s: one that changed another size (35 saved at 4), and one that said how many 35s
+  add('tleg', 'Plate Leg Press', { kind: 'plates', base: 0, sides: 2, counts: { lb: { 45: 10, 35: 4 } }, off: { lb: [] } }, [[70, 8], [400, 8]]);
+  add('told', 'Plate Calf', { kind: 'plates', base: 0, sides: 2, counts: { lb: { 35: 6 } }, off: { lb: [] } }, [[70, 8]]);
+  // settings saved by an earlier build: no 100 on the list
+  const kv = db.transaction('kv', 'readwrite'), g = kv.objectStore('kv').get('settings');
+  g.onsuccess = () => { const { plates100, ...was } = g.result || {}; kv.objectStore('kv').put({ ...was, plates: { kg: [20, 10], lb: [45, 35, 25, 10, 5, 2.5] } }, 'settings'); };
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
@@ -89,6 +95,23 @@ async def steps(b, w, h):
         await pg.fill('#pl-t', '150'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
         await pg.click('#layer.open [data-act=back]'); await T(400)
         t = text(await line('Plate Hack').inner_text()); check(f'{w}x{h} and so is the line under the exercise', t.startswith('Each side 25·25 →'), t)
+        # 100s and 35s start off, also on an exercise set up before, and stay on once tapped
+        chips = lambda: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#layer .plinv')].map((e) => [e.querySelector('.plchip').textContent, [e.classList.contains('off') ? 'off' : 'on', e.querySelector('.plcnt').value]]))")
+        async def plates(name, i=0):
+            await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+            await pg.locator(f'.wex:has-text("{name}") .wset').nth(i).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        await plates('Plate Leg', 1); c = await chips()
+        check(f'{w}x{h} 100s are there, 4 of them, and off with the 35s', c.get('100') == ['off', '4'] and c['35'] == ['off', '4'] and c['45'] == ['on', '10'], str(c))
+        await pg.click('#layer .plchip[data-v="100"]'); await T(300); t = text(await pg.inner_text('#pl-out'))
+        check(f'{w}x{h} turned on, 200 a side is two 100s', '100, 100 each side' in t and (await chips())['35'][0] == 'off', t)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/hundred_{w}x{h}.png')
+        await pg.click('#layer.open [data-act=back]'); await T(400)
+        await plates('Plate Calf'); c = await chips(); check(f'{w}x{h} 35s you had counted stay on', c['35'] == ['on', '6'] and c['100'][0] == 'off', str(c))
+        await pg.click('#layer .plchip[data-v="35"]'); await T(200); await pg.click('#layer .plchip[data-v="35"]'); await T(200); check(f'{w}x{h} a 35 turns off and on again', (await chips())['35'][0] == 'on')
+        await pg.click('#layer.open [data-act=back]'); await T(400)
+        await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.locator('#nav button', has_text='Workout').click(); await T(400)
+        await plates('Plate Leg', 1); c = await chips(); check(f'{w}x{h} and it is all kept', c['100'][0] == 'on' and c['35'][0] == 'off', str(c))
+        await pg.click('#layer.open [data-act=back]'); await T(400)
         box = pg.locator('.wex:has-text("Two Stack") .win[data-wf=kg]').nth(1)
         await box.fill('200'); await T()
         t = text(await line('Two Stack').inner_text())

@@ -3,7 +3,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, plateLoads, rackList, rackOf, rackSpec, stackOf, unitOf, bodyKg } from '../loading.js';
-export { KINDS, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
+export { KINDS, RARE, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
 import { top, ui } from './state.js';
@@ -48,9 +48,11 @@ export async function saveLoading(exId, lo) {
   if (exId && ex(exId)) await S.put('exercises', { ...ex(exId), loading: lo });
   else await S.saveSettings({ loading: lo });
 }
+// each size's colour, by its place on the list; the 100 has its own, so the others kept theirs when it joined
+const plateColor = (p, plates) => (p === 100 ? PALETTE[6] : PALETTE[plates.filter((x) => x !== 100).indexOf(p) % PALETTE.length]);
 export function plateViz(side, plates, sides) {
-  const max = Math.max(...plates, 1);
-  const pl = side.map((p) => `<div class="plate" style="height:${34 + (p / max) * 86}px;background:${PALETTE[plates.indexOf(p) % PALETTE.length]}">${C.num(p, 2)}</div>`).join('');
+  const max = Math.max(...plates.filter((p) => p !== 100), 1); // a 100 is thicker, not much taller
+  const pl = side.map((p) => `<div class="plate" style="height:${34 + Math.min(1, p / max) * 86}px;${p === 100 ? 'width:38px;' : ''}background:${plateColor(p, plates)}">${C.num(p, 2)}</div>`).join('');
   return `<div class="barviz"><div class="sleeve"></div>${pl || '<span class="muted small">empty</span>'}</div>`;
 }
 // The set editor works in the exercise's own unit (kettlebells are kg even when you lift in lb).
@@ -155,13 +157,13 @@ function setupFor(st) {
   const seg = (f, opts) => `<div class="plseg">${opts.map(([v, l]) => `<button class="${lo[f] === v ? 'on' : ''}" data-act="plset" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
   if (PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus') {
     const L = loPlates(lo);
-    const inv = plateInv(L, u).map((x, i) => `<div class="plinv ${x.off ? 'off' : ''}">
-      <button class="plchip" data-act="pltoggle" data-v="${x.p}" style="--pc:${PALETTE[i % PALETTE.length]}" aria-pressed="${!x.off}" aria-label="${C.num(x.p, 2)} ${u} plates ${x.off ? 'off' : 'on'}">${C.num(x.p, 2)}</button>
+    const inv = plateInv(L, u).map((x) => `<div class="plinv ${x.off ? 'off' : ''}">
+      <button class="plchip" data-act="pltoggle" data-v="${x.p}" style="--pc:${plateColor(x.p, plateInv(L, u).map((y) => y.p))}" aria-pressed="${!x.off}" aria-label="${C.num(x.p, 2)} ${u} plates ${x.off ? 'off' : 'on'}">${C.num(x.p, 2)}</button>
       <button class="icon sm" data-act="plcount" data-v="${x.p}" data-d="-1" aria-label="2 fewer" ${x.off || x.count <= 0 ? 'disabled' : ''}>−</button>
       <input class="plcnt" inputmode="numeric" data-chg="plcountset" data-v="${x.p}" value="${x.count}" aria-label="How many ${C.num(x.p, 2)} ${u} plates" ${x.off ? 'disabled' : ''}>
       <button class="icon sm" data-act="plcount" data-v="${x.p}" data-d="1" aria-label="2 more" ${x.off ? 'disabled' : ''}>+</button>
     </div>`).join('');
-    return `<section class="card seplates"><h4>Plates you have <span class="muted small">tap a size to turn it off</span></h4><div class="plinvs">${inv}</div>
+    return `<section class="card seplates"><h4>Plates you have <span class="muted small">tap a size to turn it on or off</span></h4><div class="plinvs">${inv}</div>
       <div class="plsetrows">${lo.kind === 'bwplus' ? `<p class="muted small">You log the weight you add. ${bodyKg() > 0 ? `Your body weight (${C.num(C.toUnit(bodyKg(), u), 1)} ${u}, from Body) is added for the total.` : 'Log your body weight in Body to see the total you move.'}</p>` : num('base', C.toUnit(lo.base || 0, u), lo.kind === 'barbell' ? 'Bar weight' : 'Empty weight')}
       ${lo.kind === 'plates' ? `<div class="plrow"><span>Loaded</span>${seg('sides', [[2, 'Both sides'], [1, 'One side']])}</div>` : ''}
       ${lo.kind !== 'barbell' && lo.kind !== 'bwplus' ? `<div class="plrow"><span>Pulley</span>${seg('ratio', [[1, '1:1'], [2, '2:1, log half']])}</div>` : ''}</div></section>`;

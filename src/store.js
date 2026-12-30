@@ -14,7 +14,8 @@ export const DEFAULT_SETTINGS = {
   rest: 90,
   autoTimer: true,
   bar: 20.4117, // 45 lb
-  plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] },
+  plates: { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [100, 45, 35, 25, 10, 5, 2.5] },
+  plates100: true, // 100 lb plates have been put on a list saved before they existed (withPlates)
   weekStart: 0,
   effort: 'rpe', // 'rpe' | 'rir' | 'off'
   sex: 'm',
@@ -55,6 +56,11 @@ export const DEFAULT_SETTINGS = {
   warmupRange: 'high', // a "2-3" in a program uses the high or low end
 };
 export let settings = structuredClone(DEFAULT_SETTINGS);
+// Saved settings from before the 100 lb plate get it once; taking it off the list after that sticks.
+function withPlates(next, saved) {
+  if (saved?.plates && !saved.plates100) next.plates = { ...saved.plates, lb: [...new Set([100, ...(saved.plates.lb || DEFAULT_SETTINGS.plates.lb)])] };
+  return next;
+}
 
 let db;
 let version = 0; // bumps on every change; views use it to cache derived data
@@ -91,7 +97,7 @@ export async function openStore() {
     index[c] = new Map(data[c].map((o) => [o.id, o]));
   }
   const saved = await req(tx.objectStore('kv').get('settings'));
-  settings = { ...structuredClone(DEFAULT_SETTINGS), ...(saved || {}) };
+  settings = withPlates({ ...structuredClone(DEFAULT_SETTINGS), ...(saved || {}) }, saved);
   version++;
 }
 
@@ -209,6 +215,7 @@ export async function restore(snap) {
   // data that's gone. Your keys stay when the backup has none: they can't be got back from it.
   const { apiKey, usdaKey } = settings;
   const next = { ...structuredClone(DEFAULT_SETTINGS), apiKey, usdaKey, ...Object.fromEntries(Object.entries(snap.settings || {}).filter(([k, v]) => v || !['apiKey', 'usdaKey'].includes(k))) };
+  withPlates(next, snap.settings);
   // one transaction: either all of it goes in or everything here stays
   const lists = Object.fromEntries(COLLECTIONS.map((c) => [c, [...new Map((snap[c] || []).map((o) => [o.id, o])).values()]]));
   const tx = db.transaction([...COLLECTIONS, 'kv'], 'readwrite'), end = done(tx);
