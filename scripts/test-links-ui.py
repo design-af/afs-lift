@@ -215,6 +215,18 @@ async def folding(b, errs):
     async def log(id): await pg.clock.fast_forward(60000); await pg.click(f'.wcheck[data-id={id}]'); await T(250)
     fold = lambda id: pg.click(f'#wx-{id} .wexh [data-act=wcollapse]')
     await tab(pg, 'log'); await log('bp0'); await log('row0'); check('an exercise with sets left stays open when another is started', await shut() == [], await shut())
+    # a logged set's row is shorter, its numbers whole and its check still a finger wide; undoing makes it full size again
+    size = lambda id: pg.evaluate("(id) => document.querySelector(`.wcheck[data-id=${id}]`).closest('.wrow').offsetHeight", id)
+    full, small = await size('bp1'), await size('bp0'); check('a logged set takes less room', small <= full * .7, (small, full))
+    for w, h in ((412, 780), (360, 740), (412, 915)):
+        await pg.set_viewport_size({'width': w, 'height': h}); await T(100)
+        cut = await pg.evaluate("() => [...document.querySelectorAll('.wrow.done .win, .wrow.done .wtgt b')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.className + e.value)")
+        tap = await pg.evaluate("() => { const r = document.querySelector('.wcheck[data-id=bp0]').getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return [[-14, 0], [14, 0], [0, -14], [0, 14]].every(([a, b]) => document.elementFromPoint(x + a, y + b)?.closest('.wcheck')?.dataset.id === 'bp0'); }")
+        check(f'{w}x{h}: numbers whole, check easy to tap', not cut and tap, (cut, tap))
+        if os.environ.get('SHOTS'): await pg.locator('#wx-bp').screenshot(path=os.environ['SHOTS'] + f'/done-row-{w}x{h}.png')
+    await pg.set_viewport_size({'width': 412, 'height': 780}); await pg.evaluate("() => document.getElementById('wx-bp').scrollIntoView()")
+    await pg.click('.wcheck[data-id=bp0]'); await T(200); check('undoing brings it back to full size', await size('bp0') == full, await size('bp0'))
+    await log('bp0')
     await log('bp1'); check('a finished one stays open until the next set', await shut() == [], await shut())
     y = lambda: pg.evaluate("() => document.getElementById('wx-row').getBoundingClientRect().top")
     await pg.evaluate("() => document.getElementById('wx-row').scrollIntoView()"); await log('row1'); check('then folds, though it is not the last on the page', await shut() == ['bp'], await shut())

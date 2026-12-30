@@ -2160,3 +2160,17 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .fanow b { flex: 1; font-size: 17px; }
 .fanow span { font: 700 21px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--mute); }
 .fasafe { font-weight: 600; margin: 0 0 6px; }
+
+/* a logged set takes less room, so the ones left to do stand out; its numbers and its check are all still there to tap */
+.wrow.done { padding: 1px 0; }
+.wrow.done .wset { font-size: 13px; padding: 4px 0; color: var(--mute); }
+.wrow.done .wprev { font-size: 12px; }
+.wrow.done .wtgt { line-height: 1.05; }
+.wrow.done .wtgt b { font-size: 12px; font-weight: 600; color: var(--mute); }
+.wrow.done .wtgt small { font-size: 10px; }
+.wrow.done .win { font-size: 16px !important; padding: 4px 2px; }
+.wrow.done .wcheck, .wrow.warm.done .wcheck { position: relative; width: 22px; height: 22px; margin-right: 6px; }
+.wrow.done .wcheck::before { content: ''; position: absolute; inset: -7px -10px; } /* the whole end of the row is the button */
+.wrow.done .wcheck .ic { width: 13px; height: 13px; }
+.wrow.warm.done .wset { width: 20px; height: 20px; padding: 0; font-size: 11px; color: #1a1503; }
+.wrow.warm.done .wtgt b { color: #e8c547; }
