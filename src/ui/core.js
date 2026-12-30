@@ -205,7 +205,7 @@ export function render() {
 // A hub page is the stack entry of whichever tab is showing ({ type: 'maxes', hub: 'strength' }), so each
 // tab keeps its own state and actions. Switching tabs swaps the entry and remembers the one you left.
 export const HUBS = {
-  strength: { title: 'Strength', tabs: [['maxes', 'Maxes'], ['club', 'Clubs'], ['strength', 'Score']] },
+  strength: { title: 'Strength', tabs: [['maxes', 'Maxes'], ['club', 'Clubs'], ['strength', 'Score'], ['allex', 'All']] },
   muscles: { title: 'Muscles', tabs: [['weekly', 'This week'], ['bodymap', 'Body map']] },
   calc: { title: 'Calculators', tabs: [['plates', 'Plates'], ['onerm', '1RM']] },
   exercises: { title: 'Exercises', tabs: [['library', 'Library'], ['exnames', 'Names']] },

@@ -333,9 +333,20 @@ button.icon.sm { padding: 4px; }
 .scorebar { position: relative; height: 10px; background: var(--bg3); border-radius: 5px; margin: 14px 0 6px; }
 .scorebar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 5px; }
 .scorebar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--bg); }
-.scorelabels { display: flex; justify-content: space-between; font-size: 10px; color: var(--mute); }
-.liftrow { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
+.scorelabels { display: flex; font-size: 10px; color: var(--mute); }
+.scorelabels span { flex: none; text-align: center; }
+.liftrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 14px; }
 .liftrow > div { display: flex; flex-direction: column; }
+.liftrow > .lvlbar { display: block; flex: 0 0 100%; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.lvlme { position: relative; height: 20px; }
+.lvlme b { position: absolute; bottom: 2px; font-size: 14px; line-height: 1; white-space: nowrap; }
+.lvltrack { position: relative; height: 24px; background: var(--bg3); border-radius: 7px; overflow: hidden; }
+.lvltrack i { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+.lvltrack em { position: absolute; top: 0; bottom: 0; padding-left: 5px; border-left: 2px solid var(--bg2); font: 600 12px/24px var(--body); color: var(--mute); }
+.lvltrack em.hit { color: var(--accent-fg); }
+.allsort { margin-bottom: 10px; }
+.allsort button { padding: 8px 4px; white-space: nowrap; }
+.maxrow .allnum { text-align: right; flex: none; }
 .lscore { text-align: right; }
 .lscore b { font-size: 22px; }
 .mrow.bal .mbar.center0 i { position: absolute; }

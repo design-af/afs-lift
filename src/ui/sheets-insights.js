@@ -122,6 +122,8 @@ export function scoreExercise(key) {
   const count = (e) => S.data.sets.filter((s) => s.exerciseId === e.id && C.isWork(s)).length;
   return cands.sort((a, b) => count(b) - count(a))[0] || null;
 }
+// Rows are scored as if the pull were heavier: a row max is about three quarters of a pull-up's.
+const rowAdj = (key, e) => (key === 'pull' && /row/i.test(e.name) ? 0.75 : 1);
 export function liftBest(key, bw) {
   const e = scoreExercise(key);
   if (!e) return null;
@@ -129,8 +131,7 @@ export function liftBest(key, bw) {
     // weighted lifts use the one max rule, same as programs and clubs
     const m = P.maxOf(e.id);
     if (!m.value) return { e, e1: 0 };
-    const rowAdj = key === 'pull' && /row/i.test(e.name) ? 0.75 : 1;
-    return { e, e1: m.value, set: m.set || { kg: m.value, reps: 1, date: m.manualDate }, score: C.liftScore(m.value / rowAdj, bw, key, S.settings.sex, S.settings.age), ratio: m.value / bw };
+    return { e, e1: m.value, set: m.set || { kg: m.value, reps: 1, date: m.manualDate }, score: C.liftScore(m.value / rowAdj(key, e), bw, key, S.settings.sex, S.settings.age), ratio: m.value / bw };
   }
   const since = C.addDays(today(), -365);
   let best = null;
@@ -142,8 +143,16 @@ export function liftBest(key, bw) {
     if (!best || v > best.e1) best = { e1: v, set: s };
   }
   if (!best) return { e, e1: 0 };
-  const rowAdj = key === 'pull' && /row/i.test(e.name) ? 0.75 : 1;
-  return { e, e1: best.e1, set: best.set, score: C.liftScore(best.e1 / rowAdj, bw, key, S.settings.sex, S.settings.age), ratio: best.e1 / bw };
+  return { e, e1: best.e1, set: best.set, score: C.liftScore(best.e1 / rowAdj(key, e), bw, key, S.settings.sex, S.settings.age), ratio: best.e1 / bw };
+}
+// One lift's levels by weight: the bar fills to your 1RM, and each line carries the 1RM that level starts at.
+function levelBar(key, r, bw) {
+  const at = C.levelMaxes(bw, key, S.settings.sex, S.settings.age).map((l) => ({ ...l, kg: l.kg * rowAdj(key, r.e) }));
+  const end = Math.max(at.at(-1).kg * 1.22, r.e1 * 1.04);
+  const pos = (kg) => C.round((kg / end) * 100, 2);
+  const me = pos(r.e1);
+  return `<div class="lvlbar">${r.e1 ? `<div class="lvlme"><b style="left:${me}%;transform:translateX(-${me}%)">${lbOrKg(r.e1)}</b></div>` : ''}
+    <div class="lvltrack"><i style="width:${me}%"></i>${at.map((l) => `<em class="${r.e1 >= l.kg ? 'hit' : ''}" style="left:${pos(l.kg)}%" data-level="${l.name}">${Wr(l.kg)}</em>`).join('')}</div></div>`;
 }
 export function sheetStrength(st) {
   st.view ||= 'level';
@@ -159,10 +168,10 @@ export function sheetStrength(st) {
   if (!bw) return `${sheetHead('Strength score')}<div class="scroll">${profile}<div class="empty"><p class="muted">Log your body weight in the Body tracker first; the score is relative to it.</p></div></div>`;
   let body = '';
   if (st.view === 'level') {
-    body = `<div class="scorebig"><b>${overall || '—'}</b><span>${overall ? C.scoreLevel(overall) : 'Log the main lifts to get a score'}</span><div class="scorebar"><i style="width:${overall}%"></i>${[30, 50, 70, 85].map((t) => `<em style="left:${t}%"></em>`).join('')}</div>
-      <div class="scorelabels"><span>Beginner</span><span>Novice</span><span>Intermediate</span><span>Advanced</span><span>Elite</span></div></div>
-      ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) : 'no matching exercise'}</span></div>
-        <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 6 months' : ''}</span></div></div>`; }).join('')}`;
+    body = `<div class="scorebig"><b>${overall || '—'}</b><span>${overall ? C.scoreLevel(overall) : 'Log the main lifts to get a score'}</span><div class="scorebar"><i style="width:${overall}%"></i>${C.LEVELS.slice(1).map(([t]) => `<em style="left:${t}%"></em>`).join('')}</div>
+      <div class="scorelabels">${C.LEVELS.map(([from, name], i) => `<span style="width:${(C.LEVELS[i + 1]?.[0] ?? 100) - from}%">${name}</span>`).join('')}</div></div>
+      ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) + (r.e.type === 'reps' ? ', with your body weight' : '') : 'no matching exercise'}</span></div>
+        <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 12 months' : ''}</span></div>${r?.e ? levelBar(k, r, bw) : ''}</div>`; }).join('')}`;
   } else if (st.view === 'max') {
     body = `<table class="rmtable"><thead><tr><th>Lift</th><th>Best e1RM</th><th>× body weight</th></tr></thead><tbody>
       ${keys.map((k) => { const r = res[k]; return `<tr ${r?.set ? `data-act="gotodate" data-date="${r.set.date}"` : ''}><td><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small block">${r?.e ? esc(r.e.name) : '—'}</span></td><td>${r?.e1 ? `${C.num(C.toUnit(r.e1, unit()), 1)} ${unit()}` : '—'}${r?.set ? `<span class="muted small block">${shortDate(r.set.date)}</span>` : ''}</td><td><b>${r?.ratio ? C.num(r.ratio, 2) + '×' : '—'}</b></td></tr>`; }).join('')}
@@ -179,6 +188,25 @@ export function sheetStrength(st) {
       <h2>Which exercise counts</h2>
       ${keys.map((k) => `<div class="maprow"><span>${C.SCORE_LIFTS[k].label}</span><select data-scoremap="${k}"><option value="">Auto${res[k]?.e && !S.settings.scoreMap?.[k] ? ` (${esc(res[k].e.name)})` : ''}</option>${S.data.exercises.filter((e) => e.type === 'weight_reps' || e.type === 'reps').sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${e.id}" ${S.settings.scoreMap?.[k] === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>`).join('')}
       <p class="muted small">AFS Lift's own rough guide: each lift is scored against a bodyweight multiple a well-trained lifter of your sex and age would hit (that scores 75). It's for tracking yourself over time, not a ranking.</p>
+    </div>`;
+}
+
+// ---- every exercise you've done
+const ALL_SORTS = [['times', 'Times done'], ['recent', 'Recent'], ['max', '1RM'], ['name', 'A–Z']];
+export function sheetAllEx(st) {
+  st.sort ||= 'times';
+  const days = new Map();
+  for (const s of S.data.sets) if (C.isWork(s) && ex(s.exerciseId)) days.has(s.exerciseId) ? days.get(s.exerciseId).add(s.date) : days.set(s.exerciseId, new Set([s.date]));
+  const rows = [...days].map(([id, d]) => { const e = ex(id); return { e, n: d.size, last: [...d].reduce((a, b) => (b > a ? b : a)), max: e.type === 'weight_reps' ? P.maxOf(id).value || 0 : 0 }; });
+  const by = { times: (a, b) => b.n - a.n, recent: (a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0), max: (a, b) => b.max - a.max, name: () => 0 }[st.sort];
+  rows.sort((a, b) => by(a, b) || a.e.name.localeCompare(b.e.name));
+  const times = (n) => `${n} time${n === 1 ? '' : 's'}`;
+  const cell = (r) => (st.sort === 'max' ? [r.max ? lbOrKg(r.max) : '—', times(r.n)] : st.sort === 'recent' ? [shortDate(r.last), times(r.n)] : [times(r.n), shortDate(r.last)]);
+  return `${sheetHead('All exercises')}
+    <div class="scroll">
+      ${rows.length ? `<div class="segs allsort">${ALL_SORTS.map(([k, l]) => `<button class="${st.sort === k ? 'on' : ''}" data-act="allsort" data-v="${k}">${l}</button>`).join('')}</div>
+      <input type="search" data-filter=".donerow" placeholder="Find an exercise">
+      ${rows.map((r) => { const [big, small] = cell(r); return `<button class="maxrow donerow" data-act="openex" data-id="${r.e.id}" data-name="${esc(r.e.name.toLowerCase())}"><span><b>${esc(r.e.name)}</b><small>${esc(cat(r.e).name)}</small></span><span class="allnum"><b>${big}</b><small>${small}</small></span></button>`; }).join('')}` : '<div class="empty"><p class="muted">Exercises show up here once you log them.</p></div>'}
     </div>`;
 }
 

@@ -933,6 +933,7 @@ A.hcconnect = async () => {
   } catch (e) { toast(`Health Connect: ${e.message || e}`); }
 };
 A.repweek = (d) => { const st = top(); const cur = C.weekStartOf(today(), S.settings.weekStart); const n = C.addDays(st.ws, Number(d.d)); if (n <= cur) { st.ws = n; renderLayer(); } };
+A.allsort = (d) => { top().sort = d.v; renderLayer(); };
 A.scoreview = (d) => { top().view = d.v; renderLayer(); };
 A.wplates = () => {
   const order = dayOrder(ui.date, dayGroups(ui.date));

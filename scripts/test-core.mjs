@@ -128,6 +128,14 @@ t('warm-ups, prescriptions, body, score', () => {
   assert.ok(C.liftScore(200, 80, 'squat') < 100 && C.liftScore(200, 80, 'squat') > 85);
   assert.ok(C.liftScore(140, 80, 'squat', 'm', 60) > 75);
   assert.equal(C.scoreLevel(75), 'Advanced');
+  assert.deepEqual([0, 29, 30, 50, 70, 85, 99].map(C.scoreLevel), ['Beginner', 'Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite', 'Elite']);
+  // the weight each level starts at is where the score's level changes, for every lift, sex and age
+  for (const k of Object.keys(C.SCORE_LIFTS)) for (const sex of ['m', 'f']) for (const age of [0, 16, 35, 62]) {
+    for (const l of C.levelMaxes(92, k, sex, age)) {
+      assert.equal(C.scoreLevel(C.liftScore(l.kg + 0.05, 92, k, sex, age)), l.name);
+      assert.notEqual(C.scoreLevel(C.liftScore(l.kg - 0.05, 92, k, sex, age)), l.name);
+    }
+  }
   assert.ok(C.isWork({ reps: 5 }) && !C.isWork({ reps: 5, kind: 'warm' }));
 });
 

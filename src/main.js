@@ -32,7 +32,7 @@ import { sheetExEdit, sheetExercise, sheetPicker } from './ui/sheets-exercise.js
 import { sheetPDay, sheetNeedMax, sheetAdjust, sheetMaxes, sheetProgEdit, sheetProgImport, sheetProgram } from './ui/sheets-program.js';
 import { sheet1RM, sheetBody, sheetLibrary, sheetPlates } from './ui/sheets-tools.js';
 import { sheetAbout, sheetDatePick, sheetImport, sheetNote, sheetSettings } from './ui/sheets-data.js';
-import { sheetClub, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
+import { sheetClub, sheetAllEx, sheetPhotoCompare, sheetReport, sheetStrength } from './ui/sheets-insights.js';
 import { sheetBackfill, sheetCopy, sheetMovePlan, sheetProgDay, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
@@ -125,6 +125,7 @@ Object.assign(SHEETS, {
   photocmp: sheetPhotoCompare,
   strength: sheetStrength,
   club: sheetClub,
+  allex: sheetAllEx,
   generate: sheetGenerate,
   needmax: sheetNeedMax,
   pdfimport: sheetPdfImport,
