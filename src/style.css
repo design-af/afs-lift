@@ -1943,7 +1943,6 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .fsearch > .icon { display: none; }
 .ffit { align-items: center; gap: 10px; margin: 10px 0 2px; }
 .chip[data-act=foodfit] i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--mute); }
-.ffitof { margin: 12px 0 4px; }
 :root:not(.kb) .kbfit { display: none; }
 .fmore { display: block; margin: 4px auto; padding: 10px; }
 .fsay { margin: 10px 0 0; }

@@ -348,17 +348,18 @@ async def search(b, w, h):
     await pg.set_viewport_size({'width': w, 'height': int(h * .55)}); await T(); on = pg.locator('[data-act=foodfit]:visible'); one = await on.count() == 1; await on.click(); await T(); off = 'that fit' not in (await txt('#food-res')).lower(); await on.click(); await T()
     check('with the keyboard up it stays above the results', one and off and 'that fit' in (await txt('#food-res')).lower()); await shot('36-fits-kb'); await pg.set_viewport_size({'width': w, 'height': h}); await T()
     k = await pg.locator('#food-res .ffood').first.inner_text(); await find('cheese'); ok = await pg.evaluate("() => [...document.querySelectorAll('#food-res .fnum b')].every((e) => Number(e.textContent) <= 1000)"); check('the filter works on a search', ok and await pg.locator('#food-res .ffood').count() > 0); await shot('37-fits-search')
-    # a restaurant's name: how much of its menu fits is on the button, which lists it best first
+    # any keyword: how many of its results fit is on the button, which lists them best first
     count = lambda: pg.inner_text('#food-ban [data-act=foodfit] i'); fitb = '#food-ban [data-act=foodfit]'
-    await pg.click(fitb); r = await find("McDonald's"); n = int(await count()); rows = pg.locator('#food-res .ffood'); check('a restaurant\'s name: the button counts what fits', n > 12 and 'common foods' in r.lower(), [n, r[:200]]); await shot('37a-menu-count')
-    await pg.click(fitb); await T(); r = await txt('#food-res'); m = re.search(r'(\d+) of (\d+) fit', r); one = await rows.first.inner_text()
-    check('and suggests those, most protein for the calories first', m and int(m[1]) == n and int(m[2]) > 55 and await rows.count() == 12 and one.startswith('Bacon Ranch Salad with Grilled Chicken'), r[:300])
+    await pg.click(fitb); r = await find('yogurt'); n = int((await count()).rstrip('+')); rows = pg.locator('#food-res .ffood'); check('a word typed: the button counts what fits', n > 12 and 'common foods' in r.lower(), [n, r[:200]]); await shot('37a-count')
+    await pg.click(fitb); await T(); r = await txt('#food-res'); one = await rows.first.inner_text()
+    check('and lists those in one list, best first', r.lower().startswith('best fit first') and await rows.count() == 12 and one.startswith('Vanilla Greek Yogurt') and (await rows.nth(1).inner_text()).startswith('Greek yogurt, plain'), r[:300])
     check('each shows its carbs and fat too', re.search(r'\d+ P · \d+ C · \d+ F', one), one); await shot('37b-fits-menu')
     for vw, vh in ((360, 740), (412, 780)): await pg.set_viewport_size({'width': vw, 'height': vh}); await T(); await shot(f'37b-fits-menu-{vw}'); await pg.click(f'[data-act=foodfit]:visible'); await T(); await shot(f'37c-menu-count-{vw}'); await pg.click(f'[data-act=foodfit]:visible')
     await pg.set_viewport_size({'width': w, 'height': h}); await T()
-    await pg.click('[data-act=foodmore]'); await T(); check('all of them open', await rows.count() == n)
-    await rows.first.locator('.fplus').click(); await T(300); m2 = int(re.search(r'(\d+) of', await txt('#food-res'))[1]); await pg.click('#toast .tact'); await T(300); check('having one leaves less room for the next', m2 < n, [n, m2])
-    r = await find('chobani vanilla', 1200); check('online brands are suggested too', 'Vanilla Greek Yogurt' in r and ' fit' in r, r[:200])
+    await pg.click('[data-act=foodmore]'); await T(); check('more of them open', 12 < await rows.count() <= 60)
+    r = await find('high protein snack'); check('"high protein snack" picks from everyday foods', await rows.count() > 3 and 'No common food' not in r and 'Greek yogurt' in r and 'Olive oil' not in r, r[:300]); await shot('37d-wish')
+    r = await find('egg'); check('eggs come before egg powder', (await rows.first.inner_text()).startswith('Egg, whole'), r[:200])
+    r = await find('chobani vanilla', 1200); check('online brands are suggested too', 'Vanilla Greek Yogurt' in r and 'best fit' in r.lower(), r[:200])
     await pg.click('[data-t=scan]'); await T(); await pg.fill('#fs-code', '0818290010001'); await pg.click('[data-act=foodcode]'); await T(500); check('your correction is used for the barcode too', '15' in await txt('#fi-out') and 'Your food' in await txt('#layer .sheet'), await txt('#fi-out'))
     await pg.locator('#layer [data-act=back]').first.click(); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
     # short names, and the day bar under a phone's status bar

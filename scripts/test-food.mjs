@@ -250,6 +250,16 @@ await t('fits what\'s left: usual portion within calories, carbs and fat; protei
   assert.deepEqual(names({ kcal: 150, p: 0, c: 60, f: 10 }), ['rice']);
   assert.deepEqual(names({ kcal: 0, p: 20, c: 60, f: 10 }), []);
 });
+await t('best fit for a search: how well it matches counts with the protein, and asked-for kinds are understood', () => {
+  const l = [['Egg, whole', 143, 12.6, 0.7, 9.5, 24], ['Egg, white, dried', 382, 81, 8, 0, 12], ['Egg, whole, cooked, fried', 196, 13.6, 0.8, 14.8, 12], ['Salad dressing, egg', 300, 1, 5, 9, 14]].map(([n, k, p, c, f, s], i) => ({ food: { ...food(n, k, p, c, f), ref: 'bf:' + i }, s }));
+  const got = F.bestFit(l, { kcal: 1000, p: 100, c: 100, f: 40 }, 700, 'egg').map((f) => f.name);
+  assert.deepEqual(got.slice(0, 2), ['Egg, whole', 'Egg, whole, cooked, fried']); assert.equal(got.length, 4);
+  assert.equal(F.bestFit(l, { kcal: 50, p: 100, c: 100, f: 40 }, 700, 'egg').length, 0);
+  assert.equal(F.wishes('egg'), null); assert.equal(F.wishes('McDonald\'s'), null);
+  const w = F.wishes('High-protein chicken snack'); assert.equal(w.rest, 'chicken');
+  assert.ok(w.ok({ kcal: 100, p: 20 }, { name: 'Jerky' })); assert.ok(!w.ok({ kcal: 100, p: 2 }, { name: 'Chips' })); assert.ok(!w.ok({ kcal: 500, p: 80 }, { name: 'Jerky' }));
+  assert.equal(F.wishes('low carb').rest, ''); assert.ok(!F.wishes('low carb').ok({ c: 30 }));
+});
 await t('carbs and fat share a pool; protein and calories keep their own targets', async () => {
   const tg = { kcal: 1800, p: 175, c: 153, f: 54.3 }, at = (o) => { const n = { ...F.zero(), ...o }; n.kcal = o.kcal ?? F.kcalOf(n); return F.poolOf(tg, n); };
   assert.deepEqual([at({}).fat, at({}).carbs], [[40, 75], [105, 185]]); near(at({}).left.c, 153, 0.01);

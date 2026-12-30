@@ -407,9 +407,43 @@ export function fitting(foods, left, min) {
   if (left.p > 0) l.sort((a, b) => b.n.p / b.n.kcal - a.n.p / a.n.kcal);
   return l.map((x) => x.food);
 }
+// Words that ask for a kind of food instead of naming one: "high protein", "low carb", "snack". → { rest, ok(n, food) },
+// rest being what's left to search for and ok whether a portion is that kind; null without any.
+const WISH = [
+  [/\b(?:high|higher|more|extra)[ -]?protein\b|\bprotein[ -]rich\b/, (n) => 4 * n.p >= 0.3 * n.kcal],
+  [/\b(?:low|lower|less|no)[ -]?carbs?\b|\bketo\b/, (n) => n.c <= 10],
+  [/\b(?:low|lower|less|no)[ -]?fat\b/, (n) => n.f <= 4],
+  [/\b(?:low|lower|less|no|zero)[ -]?sugar\b/, (n) => n.su <= 5],
+  [/\b(?:low|lower|fewer)[ -]?(?:cal|cals|calorie|calories|kcal)\b/, (n) => n.kcal <= 150],
+  [/\bhigh[ -]?(?:fiber|fibre)\b/, (n) => n.fi >= 4],
+  [/\bsnacks?\b/, (n, food) => n.kcal >= 40 && n.kcal <= 300 && (!/\b(cooked|grilled|roasted|baked|fried|raw)\b/i.test(food.name) || /\begg/i.test(food.name))],
+];
+export function wishes(q) {
+  let rest = q.toLowerCase();
+  const tests = WISH.filter(([re]) => { const was = rest; rest = rest.replace(re, ' '); return rest !== was; }).map(([, ok]) => ok);
+  return tests.length ? { rest: rest.replace(/\s+/g, ' ').trim(), ok: (n, food) => tests.every((t) => t(n, food)) } : null;
+}
+// needs cooking or mixing first, so it's a poor suggestion
+const UNREADY = /\bdry mix\b|\bunprepared\b|not reconstituted|\bcondensed\b|\bdehydrated\b|, dry\b|\beggs?\b.*\b(dried|raw)\b|(chicken|turkey|poultry|duck|goose|beef|pork|lamb|veal|game|fish|crustaceans|mollusks|salmon|tuna|shrimp|cod|tilapia|steak|potato(es)?)\b.*\braw\b/i;
+// rarely what a plain word means: "salad" isn't a dressing. Fine once you've typed it.
+const ODD = /\b(dressing|spread|topping|gizzards?|giblets|hearts?|livers?|rennin|bran|flour|oil|baby ?food|infant|bouillon|broth|butters)\b/gi;
+// What a search found, best fit first: only usual portions that fit in what's left. How well a food matches the words
+// counts as much as its protein for the calories, so "egg" gives eggs and not egg powder. list: [{ food, s: how well it matches }]
+export function bestFit(list, left, min, q = '') {
+  const said = new Set(words(q)), odd = (name) => (name.match(ODD) || []).some((w) => !said.has(words(w)[0]));
+  const ok = new Set(fitting(list.map((x) => x.food), left, min)), need = left.p > 0 && left.kcal > 0 ? Math.min(0.2, left.p / left.kcal) : 0, seen = new Set();
+  return list.filter((x) => ok.has(x.food)).map((x) => {
+    const n = nutrition({ food: x.food, ...usualAmount(x.food, min) }), d = need ? n.p / n.kcal / need : 0;
+    return { ...x, n, v: x.s + (16 * d) / (d + 1) * (n.kcal / (n.kcal + 40)) - (UNREADY.test(x.food.name) ? 12 : 0) - (odd(x.food.name) ? 10 : 0) };
+  }).sort((a, b) => b.v - a.v)
+    // the table lists some foods over and over with the same numbers
+    .filter(({ food, n }) => { const k = `${words(food.name)[0]}|${food.brand}|${Math.round(n.kcal / 5)}|${Math.round(n.p)}|${Math.round(n.c)}`; return !seen.has(k) && seen.add(k); })
+    .map((x) => x.food);
+}
 // Ranks rows of { t: words of the name, o: words of its other names, food } for a query: every word has to match
 // (the last one can be half typed). Plain foods come before products and long preparations.
-export function rank(rows, q, limit = 30) {
+export const rank = (rows, q, limit = 30) => ranked(rows, q, limit).map((x) => x.food);
+export function ranked(rows, q, limit = 30) {
   const qs = words(q).filter((w) => !NOISE.has(w));
   if (!qs.length) return [];
   const out = [];
@@ -429,7 +463,7 @@ export function rank(rows, q, limit = 30) {
     score += r.b || 0;
     out.push([score, r]);
   }
-  return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, r]) => r.food);
+  return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(([s, r]) => ({ food: r.food, s }));
 }
 export const searchRow = (food, extra = '') => ({ t: words(`${nameOf(food) === food.name ? '' : nameOf(food) + ' '}${food.name} ${food.brand || ''}`), o: words(extra), food });
 export function searchMine(q, limit = 8) {
@@ -437,7 +471,8 @@ export function searchMine(q, limit = 8) {
   const ids = new Set(own.map((r) => r.food.ref));
   const named = Object.values(S.settings.foodNames || {}).map((x) => x.food);
   const hist = once([...latest(400), ...named]).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
-  return { own: rank(own, q, limit), history: rank(hist, q, limit) };
+  const o = ranked(own, q, limit), h = ranked(hist, q, limit), food = (x) => x.food;
+  return { own: o.map(food), history: h.map(food), scored: [...h, ...o] };
 }
 // recommended fiber: 14 g for every 1,000 kcal (US dietary reference intakes); 28 g, the label's daily value, without a target
 export const fiberGoal = (kcal) => (kcal > 0 ? Math.round((kcal * 14) / 1000) : 28);

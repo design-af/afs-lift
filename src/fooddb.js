@@ -7,7 +7,7 @@ import * as S from './store.js';
 import { askClaude } from './claude.js';
 import { PILL, settle } from './labels.js';
 import { isNative } from './native.js';
-import { kcalOf, latest, nameOf, normCode, perPill, rank, respell, searchRow, words, zero } from './food.js';
+import { kcalOf, latest, nameOf, normCode, perPill, rank, ranked, respell, searchRow, words, zero } from './food.js';
 
 let rows = null, loading = null;
 const PLAIN = /, (raw|fresh|cooked|plain)\b/;
@@ -49,10 +49,11 @@ export function respelled(q) {
 // true when a word you typed is one of these foods' brands and not simply a kind of food
 export const typedBrand = (q, foods) => { const v = plainWords(), qs = words(q).filter((w) => w.length > 2 && !v.has(w)); return foods.some((f) => { const b = words(f.brand); return qs.some((w) => b.some((x) => x.startsWith(w))); }); };
 export const everyday = () => (rows || []).filter((r) => r.b >= 12).map((r) => r.food);
-export function searchCommon(q, limit = 30) {
+export const searchCommon = (q, limit) => scoredCommon(q, limit).map((x) => x.food);
+export function scoredCommon(q, limit = 30) {
   if (!rows) return [];
   const seen = new Set();
-  return rank(extra.length ? [...rows, ...extra] : rows, q, limit * 2).filter((f) => { const k = same(f); return !seen.has(k) && seen.add(k); }).slice(0, limit);
+  return ranked(extra.length ? [...rows, ...extra] : rows, q, limit * 2).filter(({ food }) => { const k = same(food); return !seen.has(k) && seen.add(k); }).slice(0, limit);
 }
 
 // ---- online

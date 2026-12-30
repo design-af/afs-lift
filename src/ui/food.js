@@ -333,7 +333,7 @@ A.foodadd = (d) => {
 };
 // what's left of the day being logged, with the plate (and, when planning, the plan) counted
 const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.picks ? picksOn(st.date) : []), ...(st.plan ? F.planOn(st.date) : [])]);
-const fitChip = (st) => `<button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left${!st.fit && st.q?.trim() && st.fits != null ? `<i>${st.fits}</i>` : ''}</button>`;
+const fitChip = (st) => `<button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left${!st.fit && st.q?.trim() && st.fits != null ? `<i>${st.fits > 99 ? '99+' : st.fits}</i>` : ''}</button>`;
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
   if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'Logged together with one tap on Daily.'}</span></div>`;
@@ -378,13 +378,16 @@ const found = (st, food, full) => {
 const group = (st, title, foods, full) => (foods.length ? `<h2>${title}</h2>${foods.map((f) => found(st, f, full)).join('')}` : '');
 // not something to suggest eating as it is
 const UNREADY = /, dry$|(chicken|turkey|beef|salmon|shrimp|steak|potato).*, raw$/i;
-// everything a search finds that fits, yours, common and brands in one list. A restaurant's whole menu counts; for a
-// broad word like chicken only the closest matches do.
-const BROAD = 150;
-function fits(st, mine, common, brands, room) {
-  const seen = new Set(), near = common.length > BROAD ? common.slice(0, 40) : common;
-  const pool = [...mine, ...[...near, ...brands].filter((f) => !UNREADY.test(f.name))].filter((f) => { const k = F.keyOf(f); return !seen.has(k) && seen.add(k); });
-  return { of: pool.length, list: F.fitting(pool, room, st.min) };
+// Everything a search finds that fits what's left, yours, common and brands in one list, best first. "High protein" or
+// "snack" narrow it down; with nothing else typed they pick from your foods and the everyday ones.
+function fits(st, q, brands, room, swapped) {
+  const wish = F.wishes(q), seen = new Set(), yours = (l) => l.map((x) => ({ ...x, s: x.s + 16 }));
+  const search = (t) => [...yours(F.searchMine(t, 60).scored), ...D.scoredCommon(t, 300)];
+  const all = [...search(q), ...F.ranked(brands.map((f) => F.searchRow(f)), q, 60), ...brands.map((food) => ({ food, s: 0 }))];
+  if (wish?.rest) all.push(...search(wish.rest));
+  else if (wish) all.push(...yours([...F.usuals(st.min), ...F.latest(60).filter((f) => f.ref), ...F.mine('custom').map(F.asFood)].map((food) => ({ food, s: 18 }))), ...D.everyday().map((food) => ({ food, s: 18 })));
+  const list = all.filter(({ food }) => { const k = F.keyOf(food); return !swapped.has(food.ref) && !seen.has(k) && seen.add(k) && (!wish || wish.ok(F.nutrition({ food, ...F.usualAmount(food, st.min) }), food)); });
+  return F.bestFit(list, room, st.min, q);
 }
 function results(st) {
   st.found = []; st.fits = null;
@@ -406,13 +409,12 @@ function results(st) {
     return chip() + (group(st, `Usually around ${hourName(Math.floor(st.min / 60))}`, us) + group(st, 'Favourites', fav) + group(st, 'Latest', last)
       || '<p class="muted center fhint">Search for a food. What you log shows up here next time, sorted by the hour you usually have it.</p>');
   }
-  let say = q, m = F.searchMine(q, 60), found0 = D.searchCommon(q, 300);
+  let say = q, m = F.searchMine(q), found0 = D.searchCommon(q, 40);
   // nothing by that spelling: try the nearest words
-  if (!found0.length && !m.own.length && !m.history.length) { const r = D.respelled(q); if (r) { say = r; m = F.searchMine(r, 60); found0 = D.searchCommon(r, 300); } }
-  const b = st.brands?.q === q ? st.brands : null, sized = (l) => l.filter((f) => !swapped.has(f.ref));
-  const fit = room && fits(st, [...m.history, ...m.own], sized(found0), sized(b?.list || []), room);
-  if (fit) st.fits = fit.list.length;
-  m = { own: m.own.slice(0, 8), history: m.history.slice(0, 8) };
+  if (!found0.length && !m.own.length && !m.history.length && !F.wishes(q)) { const r = D.respelled(q); if (r) { say = r; m = F.searchMine(r); found0 = D.searchCommon(r, 40); } }
+  const b = st.brands?.q === q ? st.brands : null;
+  const fit = room && fits(st, say, b?.list || [], room, swapped);
+  if (fit) st.fits = fit.length;
   const seen = new Set([...m.own, ...m.history].map(F.keyOf));
   const fresh = (l) => l.filter((f) => !seen.has(f.ref) && !swapped.has(f.ref));
   const all = fresh(found0).slice(0, 40), common = all.slice(0, st.more ? 40 : 12);
@@ -420,10 +422,10 @@ function results(st) {
   const sup = st.supp ? X.searchCommon(q) : [];
   const plain = () => group(st, 'Common foods', common) + (all.length > common.length ? '<button class="link fmore" data-act="foodmore">Show more</button>' : '');
   const labels = () => group(st, 'Brands', brands);
-  const none = D.commonReady() && !found0.length && !sup.length && !m.own.length && !m.history.length;
-  const list = left ? fit.list.slice(0, st.more ? undefined : 12) : [];
-  const suggested = () => (list.length ? `<p class="muted small ffitof">${fit.list.length} of ${fit.of} fit${left.p > 0 ? ', most protein for the calories first' : ''}</p>${list.map((f) => found(st, f, true)).join('')}${fit.list.length > list.length ? `<button class="link fmore" data-act="foodmore">Show all ${fit.list.length}</button>` : ''}`
-    : fit.of ? `<p class="muted center fhint">${left.kcal < 5 ? 'No calories left in this day\'s target.' : 'None of these fit in what\'s left.'}</p>` : '');
+  const none = !(left && fit.length) && D.commonReady() && !found0.length && !sup.length && !m.own.length && !m.history.length;
+  const list = left ? fit.slice(0, st.more ? 60 : 12) : [];
+  const suggested = () => (list.length ? `<h2>Best fit first</h2>${list.map((f) => found(st, f, true)).join('')}${Math.min(60, fit.length) > list.length ? '<button class="link fmore" data-act="foodmore">Show more</button>' : ''}`
+    : none ? '' : `<p class="muted center fhint">${left.kcal < 5 ? 'No calories left in this day\'s target.' : 'None of these fit in what\'s left.'}</p>`);
   return chip() + (say !== q && !none ? `<p class="muted small fsay">Showing “${esc(say)}”</p>` : '')
     + (left ? suggested() : group(st, 'Supplements', sup) + group(st, 'You\'ve had', m.history) + group(st, 'Yours', m.own)
     + (D.typedBrand(q, brands) ? labels() + plain() : plain() + labels()))
