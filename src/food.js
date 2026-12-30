@@ -432,12 +432,12 @@ export function rank(rows, q, limit = 30) {
   return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, r]) => r.food);
 }
 export const searchRow = (food, extra = '') => ({ t: words(`${nameOf(food) === food.name ? '' : nameOf(food) + ' '}${food.name} ${food.brand || ''}`), o: words(extra), food });
-export function searchMine(q) {
+export function searchMine(q, limit = 8) {
   const own = S.data.foods.filter((f) => f.kind !== 'saved').map((f) => searchRow(asFood(f)));
   const ids = new Set(own.map((r) => r.food.ref));
   const named = Object.values(S.settings.foodNames || {}).map((x) => x.food);
   const hist = once([...latest(400), ...named]).filter((f) => f.ref && !ids.has(f.ref)).map((f) => searchRow(f));
-  return { own: rank(own, q, 8), history: rank(hist, q, 8) };
+  return { own: rank(own, q, limit), history: rank(hist, q, limit) };
 }
 // recommended fiber: 14 g for every 1,000 kcal (US dietary reference intakes); 28 g, the label's daily value, without a target
 export const fiberGoal = (kcal) => (kcal > 0 ? Math.round((kcal * 14) / 1000) : 28);

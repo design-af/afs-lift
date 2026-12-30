@@ -333,7 +333,7 @@ A.foodadd = (d) => {
 };
 // what's left of the day being logged, with the plate (and, when planning, the plan) counted
 const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.picks ? picksOn(st.date) : []), ...(st.plan ? F.planOn(st.date) : [])]);
-const fitChip = (st) => `<button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left</button>`;
+const fitChip = (st) => `<button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left${!st.fit && st.q?.trim() && st.fits != null ? `<i>${st.fits}</i>` : ''}</button>`;
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
   if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'Logged together with one tap on Daily.'}</span></div>`;
@@ -364,18 +364,33 @@ function repeatPick(st) {
   return `<label class="lab">Repeat</label><div class="chips">${[['once', 'Just once'], ['daily', 'Every day'], ['week', 'Weekdays'], ['days', 'Pick days']].map(([v, l]) => `<button class="chip ${k === v ? 'on' : ''}" data-act="foodrepeat" data-v="${v}">${l}</button>`).join('')}</div>${r?.length ? `<div class="fdays">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<button class="${r.includes(i) ? 'on' : ''}" data-act="foodrepday" data-v="${i}" aria-label="${wd(i, 'long')}">${wd(i, 'narrow')}</button>`).join('')}</div>` : ''}`;
 }
 // a food in a list: tap it for the amount, + adds your usual amount straight to the plate
-const found = (st, food) => {
-  const amt = F.usualAmount(food, st.min), e = { food, ...amt }, n = F.nutrition(e), i = st.found.push(food) - 1;
-  return `<div class="ffood"><button class="fmain" data-act="foodpick" data-i="${i}"><span><b>${esc(F.nameOf(food))}</b><small>${esc(F.amountText(e))}${food.brand ? ` · ${esc(food.brand)}` : ''}</small></span><span class="fnum">${st.supp && n.kcal < 1 ? (n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : '') : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small>`}</span></button><button class="fplus" data-act="foodquickadd" data-i="${i}" aria-label="Add ${esc(food.name)}">${icon((st.picks && picksOn(st.date).some((e) => F.keyOf(e.food) === F.keyOf(food))) || (st.staple && S.get('foods', food.ref)?.stock) || (st.supp && X.active().some((s) => s.name === food.name && (s.brand || '') === (food.brand || ''))) ? 'check' : 'plus')}</button></div>`;
+// a restaurant you searched for isn't said again before each of its dishes
+const dish = (st, food) => {
+  const name = F.nameOf(food), said = new Set(F.words(st.q)), l = name.split(' ');
+  while (l.length > 1 && /[A-Z]{2}/.test(l[0]) && F.words(l[0]).every((w) => said.has(w))) l.shift();
+  const s = l.join(' ');
+  return s === name ? s : s[0].toUpperCase() + s.slice(1);
 };
-const group = (st, title, foods) => (foods.length ? `<h2>${title}</h2>${foods.map((f) => found(st, f)).join('')}` : '');
+const found = (st, food, full) => {
+  const amt = F.usualAmount(food, st.min), e = { food, ...amt }, n = F.nutrition(e), i = st.found.push(food) - 1;
+  return `<div class="ffood"><button class="fmain" data-act="foodpick" data-i="${i}"><span><b>${esc(full && st.q ? dish(st, food) : F.nameOf(food))}</b><small>${esc(F.amountText(e))}${food.brand ? ` · ${esc(food.brand)}` : ''}</small></span><span class="fnum">${st.supp && n.kcal < 1 ? (n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : '') : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P${full ? ` · ${r0(n.c)} C · ${r0(n.f)} F` : ''}</small>`}</span></button><button class="fplus" data-act="foodquickadd" data-i="${i}" aria-label="Add ${esc(food.name)}">${icon((st.picks && picksOn(st.date).some((e) => F.keyOf(e.food) === F.keyOf(food))) || (st.staple && S.get('foods', food.ref)?.stock) || (st.supp && X.active().some((s) => s.name === food.name && (s.brand || '') === (food.brand || ''))) ? 'check' : 'plus')}</button></div>`;
+};
+const group = (st, title, foods, full) => (foods.length ? `<h2>${title}</h2>${foods.map((f) => found(st, f, full)).join('')}` : '');
 // not something to suggest eating as it is
 const UNREADY = /, dry$|(chicken|turkey|beef|salmon|shrimp|steak|potato).*, raw$/i;
+// everything a search finds that fits, yours, common and brands in one list. A restaurant's whole menu counts; for a
+// broad word like chicken only the closest matches do.
+const BROAD = 150;
+function fits(st, mine, common, brands, room) {
+  const seen = new Set(), near = common.length > BROAD ? common.slice(0, 40) : common;
+  const pool = [...mine, ...[...near, ...brands].filter((f) => !UNREADY.test(f.name))].filter((f) => { const k = F.keyOf(f); return !seen.has(k) && seen.add(k); });
+  return { of: pool.length, list: F.fitting(pool, room, st.min) };
+}
 function results(st) {
-  st.found = [];
+  st.found = []; st.fits = null;
   const q = st.q.trim(), room = st.into || st.staple || st.supp ? null : roomFor(st), left = st.fit ? room : null;
   // it sits beside the time; here only when that row isn't there: picking for Fill my day, or with the keyboard up
-  const chip = room ? `<div class="chips ffit ${st.picks ? '' : 'kbfit'}">${fitChip(st)}<span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '';
+  const chip = () => (room ? `<div class="chips ffit ${st.picks ? '' : 'kbfit'}">${fitChip(st)}<span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '');
   const swapped = new Set(S.data.foods.map((f) => f.from).filter(Boolean));
   const keep = (l) => (left ? F.fitting(l, left, st.min) : l);
   if (!q && st.supp) return '<p class="muted center fhint">Search by name or brand, or scan the barcode. Tap + to add one serving, or a name to change the amount.</p><button class="wide" data-act="suppown">Enter one myself</button>';
@@ -386,27 +401,33 @@ function results(st) {
     const last = F.latest(40).filter((f) => f.ref && !have.has(F.keyOf(f))).slice(0, 20);
     if (left) {
       const mine = keep([...us, ...fav, ...last]), refs = new Set(mine.map(F.keyOf)), plain = keep(D.everyday().filter((f) => !UNREADY.test(f.name) && !refs.has(f.ref) && !swapped.has(f.ref))).slice(0, 12);
-      return chip + (group(st, 'Yours that fit', mine.slice(0, 12)) + group(st, 'Common foods that fit', plain) || `<p class="muted center fhint">${left.kcal < 5 ? 'No calories left in this day\'s target.' : 'Nothing of yours fits. Try a search.'}</p>`);
+      return chip() + (group(st, 'Yours that fit', mine.slice(0, 12), true) + group(st, 'Common foods that fit', plain, true) || `<p class="muted center fhint">${left.kcal < 5 ? 'No calories left in this day\'s target.' : 'Nothing of yours fits. Try a search.'}</p>`);
     }
-    return chip + (group(st, `Usually around ${hourName(Math.floor(st.min / 60))}`, us) + group(st, 'Favourites', fav) + group(st, 'Latest', last)
+    return chip() + (group(st, `Usually around ${hourName(Math.floor(st.min / 60))}`, us) + group(st, 'Favourites', fav) + group(st, 'Latest', last)
       || '<p class="muted center fhint">Search for a food. What you log shows up here next time, sorted by the hour you usually have it.</p>');
   }
-  let say = q, m = F.searchMine(q), found0 = D.searchCommon(q, 40);
+  let say = q, m = F.searchMine(q, 60), found0 = D.searchCommon(q, 300);
   // nothing by that spelling: try the nearest words
-  if (!found0.length && !m.own.length && !m.history.length) { const r = D.respelled(q); if (r) { say = r; m = F.searchMine(r); found0 = D.searchCommon(r, 40); } }
+  if (!found0.length && !m.own.length && !m.history.length) { const r = D.respelled(q); if (r) { say = r; m = F.searchMine(r, 60); found0 = D.searchCommon(r, 300); } }
+  const b = st.brands?.q === q ? st.brands : null, sized = (l) => l.filter((f) => !swapped.has(f.ref));
+  const fit = room && fits(st, [...m.history, ...m.own], sized(found0), sized(b?.list || []), room);
+  if (fit) st.fits = fit.list.length;
+  m = { own: m.own.slice(0, 8), history: m.history.slice(0, 8) };
   const seen = new Set([...m.own, ...m.history].map(F.keyOf));
   const fresh = (l) => l.filter((f) => !seen.has(f.ref) && !swapped.has(f.ref));
-  const all = keep(fresh(found0)), common = all.slice(0, st.more ? 40 : 12);
-  const b = st.brands?.q === q ? st.brands : null;
-  const brands = keep(fresh(b?.list || []));
+  const all = fresh(found0).slice(0, 40), common = all.slice(0, st.more ? 40 : 12);
+  const brands = fresh(b?.list || []);
   const sup = st.supp ? X.searchCommon(q) : [];
-  const plain = group(st, 'Common foods', common) + (all.length > common.length ? '<button class="link fmore" data-act="foodmore">Show more</button>' : '');
-  const labels = group(st, 'Brands', brands);
+  const plain = () => group(st, 'Common foods', common) + (all.length > common.length ? '<button class="link fmore" data-act="foodmore">Show more</button>' : '');
+  const labels = () => group(st, 'Brands', brands);
   const none = D.commonReady() && !found0.length && !sup.length && !m.own.length && !m.history.length;
-  return chip + (say !== q && !none ? `<p class="muted small fsay">Showing “${esc(say)}”</p>` : '')
-    + group(st, 'Supplements', sup) + group(st, 'You\'ve had', keep(m.history)) + group(st, 'Yours', keep(m.own))
-    + (D.typedBrand(q, brands) ? labels + plain : plain + labels)
-    + (!D.commonReady() ? '<p class="muted small">Loading common foods…</p>' : none ? `<p class="muted small">No common food matches “${esc(q)}”.</p>` : left && !st.found.length ? '<p class="muted small">None of these fit in what\'s left.</p>' : '')
+  const list = left ? fit.list.slice(0, st.more ? undefined : 12) : [];
+  const suggested = () => (list.length ? `<p class="muted small ffitof">${fit.list.length} of ${fit.of} fit${left.p > 0 ? ', most protein for the calories first' : ''}</p>${list.map((f) => found(st, f, true)).join('')}${fit.list.length > list.length ? `<button class="link fmore" data-act="foodmore">Show all ${fit.list.length}</button>` : ''}`
+    : fit.of ? `<p class="muted center fhint">${left.kcal < 5 ? 'No calories left in this day\'s target.' : 'None of these fit in what\'s left.'}</p>` : '');
+  return chip() + (say !== q && !none ? `<p class="muted small fsay">Showing “${esc(say)}”</p>` : '')
+    + (left ? suggested() : group(st, 'Supplements', sup) + group(st, 'You\'ve had', m.history) + group(st, 'Yours', m.own)
+    + (D.typedBrand(q, brands) ? labels() + plain() : plain() + labels()))
+    + (!D.commonReady() ? '<p class="muted small">Loading common foods…</p>' : none ? `<p class="muted small">No common food matches “${esc(q)}”.</p>` : '')
     + (b?.err ? `<p class="small fwarn">${esc(b.err)}</p>` : b && !b.busy && !b.list.length ? '<p class="muted small">No brands match that.</p>' : '')
     + (b && !b.err && !b.busy ? '' : autoBrands(st) && !b?.err ? `<p class="muted small">${b?.busy || q.length > 2 ? 'Searching brands…' : ''}</p>` : `<button class="wide" data-act="foodbrands" ${b?.busy ? 'disabled' : ''}>${b?.busy ? 'Searching brands…' : 'Search brands online'}</button>`)
     + (st.supp ? `<button class="wide" data-act="suppown">Enter “${esc(q)}” myself</button>` : `<button class="wide" data-act="foodnew">Create “${esc(q)}”</button>`);
@@ -416,7 +437,7 @@ const autoBrands = (st) => !!S.settings.usdaKey && !st.supp && navigator.onLine 
 let typing = 0;
 const brandsSoon = (st) => { clearTimeout(typing); if (autoBrands(st) && st.q.trim().length > 2) typing = setTimeout(() => { if (top() === st && st.brands?.q !== st.q.trim()) A.foodbrands(); }, 600); };
 A.foodmore = () => { const st = top(); st.more = true; fill(st); };
-A.foodfit = () => { const st = top(); st.fit = !st.fit; refill(st); $('#layer .flogger')?.scrollTo(0, 0); };
+A.foodfit = () => { const st = top(); st.fit = !st.fit; st.more = false; refill(st); $('#layer .flogger')?.scrollTo(0, 0); };
 function quickTab(st) {
   const q = st.quick;
   const f = (k, l, ph) => `<div><label class="lab" for="fq-${k}">${l}</label><input id="fq-${k}" data-fin="quick" data-f="${k}" inputmode="decimal" value="${q[k] || ''}" placeholder="${ph}"></div>`;
@@ -474,7 +495,7 @@ export function sheetFoodAdd(st) {
     ${st.tab === 'search' ? `<div class="searchwrap fsearch"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><input id="food-q" data-fin="q" type="search" placeholder="${st.supp ? 'Search supplements' : st.plan && !st.picks ? 'Search foods to plan' : 'Search foods'}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search"></div>` : ''}
     <div class="scroll flogger">${body}</div>${foot ? `<div class="ffoot">${foot}</div>` : ''}`;
 }
-const fill = (st) => { const el = $('#food-res'); if (el) el.innerHTML = results(st); };
+const fill = (st) => { const el = $('#food-res'); if (el) el.innerHTML = results(st); const c = $('#food-ban [data-act=foodfit]'); if (c) c.outerHTML = fitChip(st); };
 const refill = (st) => { const b = $('#food-ban'); if (b) b.innerHTML = banner(st); if (st.tab === 'search') fill(st); else renderLayer(); };
 A.foodtab = (d) => { const st = top(); st.tab = d.t; renderLayer(); };
 A.foodlib = (d) => { top().lib = d.v; renderLayer(); };
