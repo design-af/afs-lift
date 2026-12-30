@@ -59,8 +59,8 @@ async def steps(b, w, h, errs):
     # no targets and no key
     await pg.click('[data-tab=food]'); await T(); await pg.locator('.fendgo').scroll_into_view_if_needed(); await wide('a0-tab')
     await pg.click('.fendgo [data-act=foodask]'); await T(); t = await txt('#layer .sheet')
-    check('without a key it says so and shows a sample', 'Needs your Claude API key' in t and await pg.locator('[data-act=askgo]').is_disabled() and 'no calorie target' in t, t)
-    await pg.click('[data-v=out]'); await T(); await pg.click('[data-act=asksample]'); await T(); t = await txt('#layer .sheet')
+    check('without a key it says so and shows a sample', 'Needs your API key' in t and 'Claude' not in t and await pg.locator('[data-act=askgo]').is_disabled() and 'no calorie target' in t, t)
+    await pg.click('[data-v=out]'); await T(); await pg.click('[data-act=asksample]'); await T(5000); t = await txt('#layer .sheet'); check('steps already done stay listed', await pg.locator('.fadone').count() >= 2 and 'Searching for' in t, t); await wide('b0-steps'); await pg.locator('.fask').first.wait_for(timeout=9000); t = await txt('#layer .sheet')
     check('the sample says it is one', 'made-up' in t and 'example.com' in t and 'macros estimated' in t); await home(); await T()
     await set_targets(); await settings(); await pg.fill('#st-key', 'test-key'); await pg.press('#st-key', 'Tab'); await T(); await home(); await pg.click('[data-tab=food]'); await T()
 
@@ -81,7 +81,12 @@ async def steps(b, w, h, errs):
     chicken = {'name': 'Chicken', 'grams': 200, 'kcal': 330, 'protein': 62, 'carbs': 0, 'fat': 7, 'basis': 'estimate'}
     reply.update(options=[{'title': 'Chicken bowl', 'how': 'Roast it.', 'foods': [chicken, {'name': 'Oats', 'staple': 'Oats', 'grams': 50, 'kcal': 1, 'protein': 1, 'carbs': 1, 'fat': 1, 'basis': 'estimate'}]}, {'title': 'Giant roast', 'foods': [{**chicken, 'name': 'Roast', 'kcal': 1500}]}])
     fail.append('Overloaded'); await pg.click('[data-act=askgo]'); await T(400); check('a failure is shown and nothing typed is lost', 'Overloaded' in await txt('#layer .sheet') and await pg.input_value('#fa-text') == 'warm with chicken')
-    hold.append(.6); await pg.click('[data-act=askgo]'); await T(200); check('it says it is working', 'thinking' in (await txt('#layer .ffoot')).lower()); await T(800)
+    hold.append(6); await pg.click('[data-act=askgo]'); await T(300); t = await txt('#layer .sheet'); check('it says it is working, and that you can leave', 'Sending your question' in t and 'You can leave this page' in t and await pg.locator('#layer .faspin').count() == 1, t); a = await txt('#ask-time'); await wide('b1-wait'); await T(1300); check('the clock keeps moving', await txt('#ask-time') != a, a)
+    await pg.click('#layer [data-act=back]'); await T(); check('the Macros tab shows it is still working', 'Working' in await txt('.fendgo')); await wide('b2-tab-working'); await pg.click('.fendgo [data-act=foodask]'); await T(); check('going back in shows the wait again', await pg.locator('#ask-time').count() == 1)
+    await pg.click('#layer [data-act=back]'); await T(); await pg.click('[data-tab=home]'); await pg.locator('#toast .tact').wait_for(timeout=9000); check('a message says when it is ready, on any page', 'ready' in await txt('#toast') and await pg.locator('#toast').is_visible(), await txt('#toast')); await shot('b3-ready')
+    await pg.click('[data-tab=food]'); await T(); check('so does the button', 'Ready' in await txt('.fendgo')); n = len(sent); await pg.click('#toast .tact'); await T(); check('See opens the answer', 'chicken bowl' in (await txt('#layer .sheet')).lower() and len(sent) == n)
+    # stopping
+    hold.append(1.2); await pg.fill('#fa-change', 'spicy'); await pg.click('[data-act=askmore]'); await T(300); await pg.click('[data-act=askstop]'); await T(); check('stopping goes back to where you were', 'chicken bowl' in (await txt('#layer .sheet')).lower() and await pg.input_value('#fa-change') == 'spicy'); await T(1300); check('and the late answer is dropped', await pg.locator('#ask-time').count() == 0 and await pg.input_value('#fa-change') == 'spicy'); await pg.fill('#fa-change', '')
     q = said(); check('the question has the wish, the rules, the staples and half of what is left', all(x in q for x in ('warm with chicken', 'no olives', 'Oats', '600 kcal', '1:')[:4]), q); check('no search for a meal at home', len(sent[-1]['tools']) == 1)
     t = await txt('#layer .sheet'); check('options show their numbers, estimates and what is left', '520 kcal' in t and 'estimate' in t and 'from your staples' in t and 'Leaves 680 kcal' in t and '300 kcal over' in t, t); await wide('a2-options')
     await pg.locator('[data-act=askuse]').nth(1).click(); await T(); check('it lands on the plate', 'Roast' in await txt('#layer .sheet')); await wide('a3-plate')

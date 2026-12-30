@@ -645,4 +645,29 @@ await t('asking: searches, a pause, words instead of the tool, and search switch
     play([401, { error: { message: 'invalid x-api-key' } }]); await assert.rejects(Q.suggest({ kind: 'out', place: 'Grill', pics: [] }), /x-api-key/);
   } finally { globalThis.fetch = real; await S.saveSettings({ apiKey: '' }); }
 });
+await t('an answer in pieces comes back whole, and says what it is doing', async () => {
+  const ev = (...l) => l.map((x) => `event: ${x.type}\ndata: ${JSON.stringify(x)}\n\n`).join('');
+  const block = (index, content_block, ...d) => ev({ type: 'content_block_start', index, content_block }, ...d.map((delta) => ({ type: 'content_block_delta', index, delta })), { type: 'content_block_stop', index });
+  const input = JSON.stringify({ where: 'Café', options: [{ title: 'Tacos', foods: [taco] }] });
+  const think = block(0, { type: 'thinking', thinking: '', signature: '' }, { type: 'signature_delta', signature: 'abc' }), ping = ev({ type: 'ping' });
+  const search = block(1, { type: 'server_tool_use', id: 's', name: 'web_search', input: {} }, { type: 'input_json_delta', partial_json: '{"query":' }, { type: 'input_json_delta', partial_json: '"cafe menu"}' }) + block(2, { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: 'https://grill.test/menu/nutrition', encrypted_content: 'zz' }] });
+  const text = block(3, { type: 'text', text: '' }, { type: 'text_delta', text: 'Hi ' }, { type: 'text_delta', text: 'you' }, { type: 'citations_delta', citation: { url: 'u' } });
+  const end = (r) => ev({ type: 'message_delta', delta: { stop_reason: r } }, { type: 'message_stop' }), start = ev({ type: 'message_start', message: { id: 'm' } });
+  const tool = block(0, { type: 'tool_use', id: 'u', name: 'suggest_meals', input: {} }, { type: 'input_json_delta', partial_json: input.slice(0, 20) }, { type: 'input_json_delta', partial_json: input.slice(20) });
+  // cut every 7 bytes, so letters and lines break across pieces
+  const res = (str) => { const by = new TextEncoder().encode(str); let i = 0; return new Response(new ReadableStream({ pull(c) { if (i >= by.length) return c.close(); c.enqueue(by.slice(i, i += 7)); } }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } }); };
+  await S.saveSettings({ apiKey: 'k' });
+  const real = globalThis.fetch, sent = [], steps = []; let l = [start + think + ping + search + text + end('pause_turn'), start + tool + end('tool_use')], heard = 0;
+  globalThis.fetch = async (_, o) => { sent.push(JSON.parse(o.body)); return res(l.shift()); };
+  try {
+    const r = await Q.suggest({ kind: 'out', place: 'Café', pics: [] }, { step: (k, x) => steps.push(x ? `${k} ${x}` : k), heard: () => heard++ });
+    assert.equal(r.where, 'Café'); assert.equal(r.options[0].items[0].basis, 'published'); assert.ok(heard > 50 && sent[0].stream === true);
+    assert.deepEqual(steps, ['start', 'search cafe menu', 'found', 'start', 'answer']);
+    // a paused turn goes back exactly as it came
+    assert.deepEqual(sent[1].messages[1].content, [{ type: 'thinking', thinking: '', signature: 'abc' }, { type: 'server_tool_use', id: 's', name: 'web_search', input: { query: 'cafe menu' } }, { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: 'https://grill.test/menu/nutrition', encrypted_content: 'zz' }] }, { type: 'text', text: 'Hi you', citations: [{ url: 'u' }] }]);
+    l = [start + tool]; await assert.rejects(Q.suggest({ kind: 'home', text: 'x' }, {}), /connection dropped/);
+    l = [start + ev({ type: 'error', error: { message: 'Overloaded' } })]; await assert.rejects(Q.suggest({ kind: 'home', text: 'x' }, {}), /Overloaded/);
+    l = [start + block(0, { type: 'tool_use', id: 'u', name: 'suggest_meals', input: {} }, { type: 'input_json_delta', partial_json: '{"opt' }) + end('max_tokens')]; await assert.rejects(Q.suggest({ kind: 'home', text: 'x' }, {}), /cut off/);
+  } finally { globalThis.fetch = real; await S.saveSettings({ apiKey: '' }); }
+});
 console.log(`food checks passed (${n})`);

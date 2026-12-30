@@ -2144,3 +2144,15 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .repfood .brow span { color: var(--fg); }
 .repfood small { display: block; color: var(--mute); font-size: 13px; }
 .calfood { display: block; width: 100%; min-height: 36px; padding: 6px 0; background: none; border-radius: 0; text-align: left; font-size: 14px; font-weight: 500; }
+/* while the AI works */
+.faspin { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: faspin .9s linear infinite; }
+@keyframes faspin { to { transform: rotate(1turn); } }
+.fendgo .faspin { width: 16px; height: 16px; border-width: 2px; }
+.fawait { padding-top: 16px; }
+.fadone { display: flex; align-items: center; gap: 12px; margin: 0; padding: 7px 14px; color: var(--mute); }
+.fadone .ic { flex: none; width: 22px; height: 18px; color: var(--accent); }
+.fadone span, .fanow b { min-width: 0; overflow-wrap: anywhere; }
+.fanow { display: flex; align-items: center; gap: 12px; margin: 8px 0 16px; padding: 18px 14px; border-radius: 14px; background: var(--bg2); }
+.fanow b { flex: 1; font-size: 17px; }
+.fanow span { font: 700 21px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--mute); }
+.fasafe { font-weight: 600; margin: 0 0 6px; }

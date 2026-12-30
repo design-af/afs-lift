@@ -12,6 +12,7 @@ import { hcWorkoutStats, isNative, readText, scanBarcode } from '../native.js';
 import { readLabel, SAMPLE } from '../labelread.js';
 import { A, top, ui } from './state.js';
 import { cafBox, dailyBox, suppsBtn } from './food-plan.js';
+import { askBtn } from './food-ask.js';
 import { dayClose, progStrip } from './food-prog.js';
 import { weekStrip } from './food-week.js';
 import * as N from '../foodprog.js';
@@ -190,7 +191,7 @@ export function viewFood() {
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'No food logged on this day.' : ahead ? 'Nothing planned yet.' : 'No food logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
       ${timeline(date)}
-      <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button><button data-act="foodask">${icon('ask')}<span>Ask Claude</span></button>${suppsBtn()}</div></footer>
+      <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button>${askBtn()}${suppsBtn()}</div></footer>
     </div>${foot}`;
 }
 const goto = (d) => { st0.date = d; landed.clear(); st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
@@ -452,7 +453,7 @@ function describeTab(st) {
   return `<div class="form"><label class="lab" for="fd-text">What did you have?</label><textarea id="fd-text" data-fin="text" rows="4" placeholder="2 eggs, a slice of toast with butter, black coffee">${esc(st.text)}</textarea>
     <button class="primary wide" data-act="fooddescribe" ${st.busy || !key ? 'disabled' : ''}>${st.busy ? 'Working it out…' : 'Find foods'}</button>
     ${st.descErr ? `<p class="small fwarn">${esc(st.descErr)}</p>` : ''}
-    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button>.'}</p>${st.into || st.picks ? '' : '<button class="link fmore" data-act="foodask">Haven\'t eaten yet? Ask Claude what to have</button>'}</div>`;
+    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your <button class="link" data-act="open" data-sheet="settings" data-focus="claude">Claude API key</button>.'}</p>${st.into || st.picks ? '' : '<button class="link fmore" data-act="foodask">Haven\'t eaten yet? Ask AI what to have</button>'}</div>`;
 }
 export function sheetFoodAdd(st) {
   st.after = (layer) => {
@@ -666,7 +667,7 @@ export function sheetFoodItem(st) {
   const f = st.food, us = F.unitsOf(f);
   if (!us.some((x) => x.u === st.u)) st.u = us[0].u;
   const own = f.ref && S.get('foods', f.ref);
-  const src = f.est ? 'Estimated by Claude' : f.web ? `Published on ${f.web}` : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('lab:') ? 'Copied from its label' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
+  const src = f.est ? 'Estimated by AI' : f.web ? `Published on ${f.web}` : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('lab:') ? 'Copied from its label' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
   const star = f.ref ? `<button class="icon ${F.isFav(f) ? 'fav' : ''}" data-act="foodfav" aria-pressed="${F.isFav(f)}" aria-label="Favourite">${icon('star')}</button>` : '';
   const tools = st.from?.supp ? '' : [
     st.mode === 'entry' && S.get('foodsched', S.get('foodlog', st.id)?.sched) ? '<button data-act="fistoprepeat">Stop repeating</button>' : '',

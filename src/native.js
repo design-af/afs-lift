@@ -142,6 +142,7 @@ export function onNotificationLog(fn) {
 }
 // Keep the screen on during a workout: the window flag on the phone, a wake lock in a browser.
 let awake = null, awakeLock = null;
+export const isAwake = () => !!awake;
 export async function keepAwake(on) {
   if (awake === on) return;
   awake = on;

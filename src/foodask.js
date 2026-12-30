@@ -73,19 +73,20 @@ export function readAnswer(input, ctx = {}) {
     const items = (Array.isArray(o?.foods) ? o.foods : []).map((x) => toItem(x, { ...ctx, where })).filter(Boolean);
     return items.length ? { title: String(o.title || items[0].food.name).slice(0, 80), how: String(o.how || '').slice(0, 300), items, n: F.sum(items) } : null;
   }).filter(Boolean);
-  if (!options.length) throw new Error(String(input?.problem || '').slice(0, 300) || 'Claude didn\'t come back with a meal. Try saying a bit more.');
+  if (!options.length) throw new Error(String(input?.problem || '').slice(0, 300) || 'The AI didn\'t come back with a meal. Try saying a bit more.');
   return { where, options };
 }
 // q: what question() takes, with pics as base64 JPEGs. → { where, options, note }
-export async function suggest(q) {
+// on: { signal, step, heard }, see readStream in src/claude.js
+export async function suggest(q, on = null) {
   const parts = (pics) => [...pics.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: question({ ...q, pics: pics.length }) }];
   const pics = q.kind === 'out' ? q.pics || [] : [], ctx = { ...q, pics: pics.length };
-  if (q.kind !== 'out' || !q.place) return { ...readAnswer(await askClaude(TOOL, parts(pics)), ctx), note: '' };
+  if (q.kind !== 'out' || !q.place) return { ...readAnswer(await askClaude(TOOL, parts(pics), undefined, on), ctx), note: '' };
   let got, note = '';
-  try { got = await askWeb(TOOL, parts(pics)); } catch (e) {
+  try { got = await askWeb(TOOL, parts(pics), on); } catch (e) {
     // searching can be switched off for the key; it still knows many menus
     if (!/web.?search/i.test(e.message)) throw e;
-    got = { input: await askClaude(TOOL, parts(pics)), urls: [] }; note = 'Web search is off for your API key, so nothing was looked up and these are all estimates. You can turn it on in the Claude Console.';
+    got = { input: await askClaude(TOOL, parts(pics), undefined, on), urls: [] }; note = 'Web search is off for your API key, so nothing was looked up and these are all estimates. You can turn it on where you made the key.';
   }
   return { ...readAnswer(got.input, { ...ctx, urls: got.urls }), note };
 }
