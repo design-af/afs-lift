@@ -21,7 +21,7 @@ SEED = """async (prog) => {
   for (let i = 1; i <= 40; i++) {
     if (i === 5) continue;
     const lift = i % 7 % 2 === 1;
-    put('foodlog', { id: 'm' + i, date: iso(-i), min: 750, i, food: meal, qty: i === 3 ? 500 : 1550 + (i * 37 % 5) * 60 + (lift ? 60 : 0), u: 'g' });
+    put('foodlog', { id: 'm' + i, date: iso(-i), min: i % 3 ? 750 : 690, i, food: meal, qty: i === 3 ? 500 : 1550 + (i * 37 % 5) * 60 + (lift ? 60 : 0), u: 'g' });
     if (lift) for (let k = 0; k < 5; k++) for (let j = 0; j < 3; j++) put('sets', { id: `s${i}-${k}-${j}`, exerciseId: ex[k].id, date: iso(-i), t: k * 3 + j, kg: 60 + k * 10 - Math.floor(i / 14), reps: 8, done: true });
     if (i % 2) put('records', { id: 'b' + i, measureId: 'bodyweight', date: iso(-i), value: 88 + i * 0.13 });
   }
@@ -46,7 +46,10 @@ async def flow(b, w, h):
     for k, v in (('kcal', 2150), ('p', 170), ('c', 215), ('f', 68)): await pg.fill(f'#ft-{k}', str(v))
     await pg.click('[data-act=ftsave]'); await T(4000)
     line = await txt('.wk7'); check(f'{at} the line has calories, target and protein', 'Last 7 days' in line and 'kcal' in line and '/170' in line, line); await shot('tab')
-    await pg.click('.wk7'); await T(400); s = await txt('#layer .sheet')
+    check(f'{at} fasting off: no lines', await pg.locator('.fweek u').count() == 0)
+    await pg.click('[data-act=foodmenu]'); await T(); await pg.click('[data-m=fasting]'); await T(); await pg.check('.fswitch input'); await T(); await pg.click('#layer [data-act=back]'); await T()
+    check(f'{at} fasting on: a line under each day', await pg.locator('.fweek u').count() == 7 and await pg.locator('.fweek u s').count() >= 1); check(f'{at} and it is said', 'of 16h' in ' '.join(await pg.locator('.fweek button').evaluate_all('l => l.map(e => e.ariaLabel)'))); await shot('fasting-tab')
+    await pg.click('.wk7'); await T(400); f = await txt('.l7fast'); check(f'{at} the page has fasts against the target', 'met' in f and ' of ' in f, f); s = await txt('#layer .sheet')
     check(f'{at} days left out are said', '5 of 7 days counted' in s and 'Is that everything' in s, s[:500]); check(f'{at} the lifting question has an answer', 'do lifting days need more food?' in s.lower() and 'full days' in s, s[-700:]); await shot('page')
     await pg.locator('.l7lift').scroll_into_view_if_needed(); await pg.evaluate("() => { const e = document.querySelector('#layer .scroll'); e.scrollTop = e.scrollHeight; }"); await T(); await shot('page-end')
     await pg.evaluate("() => { document.querySelector('#layer .scroll').scrollTop = 0; }"); await pg.click('.npday [data-v=full]'); await T(400); check(f'{at} saying a light day was all of it counts it', '6 of 7 days counted' in await txt('#layer .sheet'))

@@ -2082,3 +2082,15 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .frow.swiping[data-dir="r"]::after { content: 'Edit'; right: calc(100% + 16px); }
 .frow.swdel::after { color: var(--bad); }
 .frow.swgo::after { color: var(--accent); }
+/* the day's fast against its target, under its bar in the week */
+.fweek button { position: relative; }
+.fweek button:has(u) > span, .fweek button:has(u) > i { transform: translateY(-2px); }
+.fweek u { position: absolute; left: 50%; bottom: 2px; width: 32px; height: 3px; margin-left: -16px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
+.fweek u s { display: block; height: 100%; background: #f5c211; }
+.fweek u.met s, .l7fast i b.met { background: var(--ok); }
+.fweek u.live s { background: var(--accent); }
+.l7fast i b.miss { background: #f5c211; }
+.fweek .on u { background: var(--line); }
+.l7fast { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 10px; }
+.l7fast div b small { font-size: 14px; margin-left: 1px; }
+.l7fast > button { padding: 0; background: none; text-align: left; font-size: 13px; font-weight: 500; color: var(--mute); }

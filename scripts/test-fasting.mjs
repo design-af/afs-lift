@@ -7,7 +7,7 @@ import * as T from '../src/fasting.js';
 
 await S.openStore();
 let n = 0;
-const t = async (name, fn) => { await S.clear(['foodlog', 'supplog']); await S.saveSettings({ fast: { on: true, hours: 16 }, fastDays: {}, foodDays: {} }); try { await fn(); n++; } catch (e) { console.error('FAIL', name); throw e; } };
+const t = async (name, fn) => { await S.clear(['foodlog', 'supplog']); await S.saveSettings({ fast: { on: true, hours: 16 }, fastDays: {}, fastGoals: [], foodDays: {} }); try { await fn(); n++; } catch (e) { console.error('FAIL', name); throw e; } };
 const D = '2026-03-10', D1 = '2026-03-11', D2 = '2026-03-12';
 const at = (d, h, m = 0) => T.stamp(d, h * 60 + m);
 const meal = (d, h, kcal = 500, plan = false) => F.log([{ food: { ref: 'my:x', name: 'x', base: 1, n: { ...F.zero(), kcal } }, qty: 1, u: 'serving' }], d, Math.round(h * 60), plan);
@@ -74,5 +74,17 @@ await t('reminders', async () => {
   assert.deepEqual(T.reminders(at(D, 13)).map((r) => [r.key, r.at]), [['open', at(D1, 12)], ['close', at(D, 19, 30)]]);
   await close(D, at(D, 17)); assert.deepEqual(T.reminders(at(D, 18)).map((r) => [r.key, r.at]), [['open', at(D1, 9)]]);
   await T.save({ on: false }); assert.deepEqual(T.reminders(at(D, 13)), []);
+});
+await t('each day against its target: met, missed, still going, not known', async () => {
+  await meal(D, 12); await meal(D1, 11); const one = (d, now) => T.byDay(D, D2, now).get(d);
+  assert.deepEqual(one(D1, at(D1, 12)), { fast: 15, goal: 16, met: false, live: false }); assert.equal(one(D, at(D1, 12)), undefined);
+  assert.deepEqual(one(D2, at(D2, 10)), { fast: 15, goal: 16, met: false, live: true }); assert.equal(one(D2, at(D2, 11)).met, true); // fasted long enough before eating
+  await meal(D2, 12); assert.deepEqual(one(D2, at(D2, 13)), { fast: 17, goal: 16, met: true, live: false });
+});
+await t('picking other hours leaves the days before as they were', async () => {
+  await meal(D, 12); await meal(D1, 12); await T.save({ hours: 18 }, at(D2, 9));
+  assert.equal(T.goalOn(D1), 16); assert.equal(T.goalOn(D2), 18); assert.equal(T.byDay(D, D2, at(D2, 9)).get(D1).met, true);
+  is(at(D2, 9), 'fast', { start: at(D1, 20), goal: at(D2, 14) }); await meal(D2, 13); assert.deepEqual(T.byDay(D, D2, at(D2, 14)).get(D2), { fast: 17, goal: 18, met: false, live: false });
+  await T.save({ hours: 14 }, at(D2, 14)); assert.equal(T.byDay(D, D2, at(D2, 14)).get(D2).met, true); assert.equal(S.settings.fastGoals.length, 2);
 });
 console.log(`fasting checks passed (${n})`);

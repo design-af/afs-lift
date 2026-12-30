@@ -5,6 +5,7 @@ import * as C from './calc.js';
 import * as F from './food.js';
 import * as L from './foodplan.js';
 import * as N from './foodprog.js';
+import * as T from './fasting.js';
 
 const iso = () => C.isoDate(new Date());
 const mean = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
@@ -30,6 +31,12 @@ function averages(days) {
   const full = days.filter((d) => d.state === 'full'), avg = {}, target = {};
   for (const k of KEYS) { avg[k] = mean(full.map((d) => d.n[k])); target[k] = mean(full.map((d) => goal(d.t, k)).filter((x) => x > 0)); }
   return { full: full.length, avg, target };
+}
+// the week's fasts against their targets: { days: Map, known, met, avg, goal (averages) }, null when fasting is off
+export function fasts(from, end, now = Date.now()) {
+  if (!T.cfg().on) return null;
+  const days = T.byDay(from, end, now), l = [...days.values()].filter((f) => !f.live);
+  return { days, known: l.length, met: l.filter((f) => f.met).length, avg: mean(l.map((f) => f.fast)), goal: mean(l.map((f) => f.goal)) };
 }
 const back = (end, n) => Array.from({ length: n }, (_, i) => dayOf(C.addDays(end, i - n + 1)));
 export function last7(end) {

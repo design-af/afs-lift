@@ -5,6 +5,8 @@ import * as C from '../calc.js';
 import * as F from '../food.js';
 import * as N from '../foodprog.js';
 import * as W from '../foodweek.js';
+import * as T from '../fasting.js';
+import { fastSpan } from './fasting.js';
 import { lineChart } from '../chart.js';
 import { A, top } from './state.js';
 import { esc, icon, push, renderLayer, sheetHead, today } from './core.js';
@@ -42,6 +44,14 @@ function row(w, k, label) {
   const o = W.off(k, w.avg[k], w.target[k]), flag = o && !'cf'.includes(k); // carbs and fat trade with each other, so neither is a miss
   return `<div class="l7row"><span>${label}</span>${bars}<div><b>${w.full ? r0(w.avg[k]) : '–'}</b><small class="${flag ? 'off' : ''}">${o == null ? (k === 'kcal' ? 'a day' : 'g a day') : o === 0 && (k === 'p' || k === 'fi') ? 'met' : by(o)}</small></div></div>`;
 }
+// hours fasted before each day's first food
+function fastRow(w) {
+  const x = W.fasts(w.from, w.end);
+  if (!x) return '';
+  const max = Math.max(1, ...[...x.days.values()].map((f) => Math.max(f.fast, f.goal)));
+  const bars = w.days.map(({ date }) => { const f = x.days.get(date); return `<i title="${f ? fastSpan(f.fast) : ''}">${f ? `<b class="${f.met ? 'met' : f.live ? '' : 'miss'}" style="height:${Math.max(4, (f.fast / max) * 100)}%"></b>` : ''}<em style="bottom:${((f?.goal ?? T.goalOn(date)) / max) * 100}%"></em></i>`; }).join('');
+  return `<div class="l7row l7fast"><button data-act="fasting">Fasting</button>${bars}<div><b>${x.known ? `${C.num(x.avg, 1)}<small>h</small>` : '–'}</b><small class="${x.met < x.known ? 'off' : ''}">${x.known ? `met ${x.met} of ${x.known}` : 'not known'}</small></div></div>`;
+}
 // days that need a word from you before they count
 const doubts = (w) => w.days.filter((d) => d.state === 'check').map((d) => {
   const n = F.planOn(d.date).length, name = fmtDay(d.date, { weekday: 'long' });
@@ -78,7 +88,7 @@ export function sheetLast7(st) {
     <div class="l7nav"><button class="icon" data-act="l7step" data-d="-7" aria-label="7 days earlier">${icon('back')}</button><span>${short(w.from)} to ${short(w.end)}</span><button class="icon flip" data-act="l7step" data-d="7" aria-label="7 days later" ${latest ? 'disabled' : ''}>${icon('back')}</button></div>
     <p class="flead">${lead(w)}</p>${doubts(w)}
     <div class="card"><div class="l7row l7head"><span></span>${w.days.map((d) => `<button data-act="npgoday" data-date="${d.date}" aria-label="${esc(fmtDay(d.date, { weekday: 'long', month: 'long', day: 'numeric' }))}${d.lift ? ', lifted' : ''}${d.state === 'full' ? '' : ', not counted'}" class="${d.lift ? 'lift' : ''}">${fmtDay(d.date, { weekday: 'narrow' })}</button>`).join('')}<div><small>average</small></div></div>
-      ${ROWS.map(([k, l]) => row(w, k, l)).join('')}
+      ${ROWS.map(([k, l]) => row(w, k, l)).join('')}${fastRow(w)}
       <p class="muted small l7key"><i class="dot"></i> Lifted <i class="line"></i> Target${w.full < 7 ? ` · ${w.full} of 7 days counted` : ''}</p>
       ${b.full >= W.MIN_DAYS ? `<p class="muted small">7 days before: ${r0(b.avg.kcal)} kcal · ${r0(b.avg.p)} P · ${r0(b.avg.c)} C · ${r0(b.avg.f)} F</p>` : ''}</div>
     ${r.points.length > 6 ? `<h2>7-day average calories</h2>${lineChart(r.points, { fmt: r0, h: 150, dots: false, gap: 1, span: 500, extra: r.target.length > 1 ? [{ points: r.target, dash: true, color: 'var(--mute)' }] : [] })}${r.target.length > 1 ? '<p class="muted small npkey"><i></i> Average <i class="dash"></i> Target</p>' : ''}` : ''}

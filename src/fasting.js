@@ -5,6 +5,7 @@
 //   down (show time left, not time gone), ask (before logging food in a fast), notifyOpen, notifyClose }
 // settings.fastDays: { date: { open, close, start } } in ms: a window opened by hand or with its time changed, when the
 //   day was closed, and a fast's start put right by hand.
+// settings.fastGoals: [{ from, hours }], so picking other hours doesn't rewrite the days before
 // All times here are epoch ms, so windows past midnight and clock changes need no special care.
 import * as S from './store.js';
 import * as C from './calc.js';
@@ -17,7 +18,13 @@ export const UNKNOWN_H = 30;
 const NIGHT_H = 4; // food before 4 AM belongs to the day before
 
 export const cfg = () => { const { on = false, hours = 16, min = 25, down = true, ask = true, notifyOpen = false, notifyClose = false } = S.settings.fast || {}; return { on, hours, min, down, ask, notifyOpen, notifyClose }; };
-export const save = (patch) => S.saveSettings({ fast: { ...cfg(), ...patch } });
+export const save = (patch, now = Date.now()) => {
+  const was = cfg().hours, day = dayOf(now), old = S.settings.fastGoals?.length ? S.settings.fastGoals : [{ from: '', hours: was }];
+  const goals = patch.hours && patch.hours !== was && S.settings.fast ? { fastGoals: [...old.filter((g) => g.from !== day), { from: day, hours: patch.hours }] } : {};
+  return S.saveSettings({ fast: { ...cfg(), ...patch }, ...goals });
+};
+// the hours of fasting picked for a day
+export const goalOn = (date) => (S.settings.fastGoals || []).filter((g) => g.from <= date).sort((a, b) => (a.from < b.from ? -1 : 1)).at(-1)?.hours ?? cfg().hours;
 export const stamp = (date, min) => { const d = C.parseIso(date); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, min).getTime(); };
 export const dateOf = (t) => C.isoDate(new Date(t));
 export const dayOf = (t) => dateOf(t - NIGHT_H * HOUR);
@@ -39,11 +46,11 @@ export function meals(from, now = Date.now()) {
 // One window per day with food: { day, open, runs (when its hours are up), start (of the fast after it), last (food),
 // closed (by you), late (you ate after it ended), fast (hours fasted before it, null when that isn't known) }
 export function windows(from, now = Date.now()) {
-  const eat = (24 - cfg().hours) * HOUR, own = S.settings.fastDays || {}, by = new Map(), out = [];
+  const own = S.settings.fastDays || {}, by = new Map(), out = [];
   for (const t of meals(from, now)) { const d = dayOf(t); if (!by.has(d)) by.set(d, []); by.get(d).push(t); }
   for (const d of Object.keys(own)) if (d >= from && own[d].open && !by.has(d)) by.set(d, []);
   for (const day of [...by.keys()].sort()) {
-    const ate = by.get(day), o = own[day] || {}, open = o.open ?? ate[0], runs = open + eat;
+    const ate = by.get(day), o = own[day] || {}, open = o.open ?? ate[0], runs = open + (24 - goalOn(day)) * HOUR;
     if (open > now) continue;
     // a day marked as complete with no time for it (from before this, or an import) ended with its last food
     const closed = o.close ?? (S.settings.foodDays?.[day] === 'full' && ate.length ? ate.at(-1) : null);
@@ -51,6 +58,16 @@ export function windows(from, now = Date.now()) {
     const prev = out.at(-1), gap = prev ? (open - prev.start) / HOUR : null;
     out.push({ day, open, runs, start: late ?? end, last: ate.at(-1) ?? null, closed: closed != null, late: !!late, fast: gap > 0 && gap <= UNKNOWN_H ? gap : null });
   }
+  return out;
+}
+
+// The fast each day opened with, against its target: Map(date → { fast (hours), goal, met, live }). Left out where it isn't
+// known. live: today's, still going; it's met as soon as it's long enough.
+export function byDay(from, to, now = Date.now()) {
+  const out = new Map(), day = dayOf(now), put = (d, fast, live) => { const goal = goalOn(d); out.set(d, { fast, goal, met: fast >= goal - 1e-6, live }); };
+  const l = windows(C.addDays(from, -3), now);
+  for (const w of l) if (w.fast && w.day >= from && w.day <= to) put(w.day, w.fast, false);
+  if (day >= from && day <= to && !l.some((w) => w.day === day)) { const s = status(now); if (s.state === 'fast' || s.state === 'ready') put(day, s.since, true); }
   return out;
 }
 

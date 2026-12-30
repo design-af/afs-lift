@@ -11,6 +11,7 @@ import { $, dateLabel, modal, push, render, renderLayer, sheetHead, toast, toast
 const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 // a time, with its day when that isn't today
 const when = (t) => { const d = T.dateOf(t); return d === today() ? clock(t) : `${dateLabel(d).replace(/^(Tomorrow|Yesterday)$/, (x) => x.toLowerCase())} ${clock(t)}`; };
+export const fastSpan = (h) => span(h);
 const span = (h) => { const m = Math.max(0, Math.floor(h * 60 + 1e-6)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
 const wday = (d) => (d === today() ? 'Today' : C.parseIso(d).toLocaleDateString(undefined, { weekday: 'short' }));
 const chips = (k, list, on) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${v === on ? 'on' : ''}" data-act="fastset" data-k="${k}" data-v="${v}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`;

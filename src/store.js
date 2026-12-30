@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS = {
   suppsSorted: false, // supplements saved before daily and sometimes were told apart have been sorted (src/supps.js)
   foodNames: {}, // your short names for foods: { ref: { s, food } }
   fast: null, // fasting: { on, hours, min, down, ask, notifyOpen, notifyClose } (src/fasting.js)
+  fastGoals: [], // [{ from, hours }]: the hours picked over time, so past days keep their target
   fastDays: {}, // { date: { open, close, start } }: windows opened, closed or put right by hand
   cafLimit: 0, // mg a day that's too much; 0 = the usual 400
   cafBed: 0, // mg still in you at bedtime that's okay; 0 = the usual 50

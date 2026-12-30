@@ -15,7 +15,8 @@ import { dayClose, progStrip } from './food-prog.js';
 import { weekStrip } from './food-week.js';
 import * as N from '../foodprog.js';
 import * as U from '../usda.js';
-import { askFast, fastStrip, mayLog, openMin, outside } from './fasting.js';
+import * as T from '../fasting.js';
+import { askFast, fastSpan, fastStrip, mayLog, openMin, outside } from './fasting.js';
 import { $, confirmBox, dateLabel, esc, icon, modal, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
 
 // targets as the form keeps them
@@ -81,11 +82,12 @@ function week(date) {
   const days = Array.from({ length: 7 }, (_, i) => C.addDays(from, i));
   const plan = days.map((d) => (d >= today() ? F.sum(F.planOn(d)).kcal : 0));
   const tot = days.map((d) => (F.logged(d) ? F.dayTotal(d).kcal : null));
+  const fasts = T.cfg().on ? T.byDay(from, days[6]) : null; // a line under each bar: the day's fast, full once it reached its target
   const max = Math.max(...days.map((d, i) => Math.max((tot[i] || 0) + plan[i], F.targetOn(d)?.kcal || 0)), 1);
   return `<div class="fweek">${days.map((d, i) => {
-    const t = F.targetOn(d)?.kcal;
-    return `<button class="${d === date ? 'on' : ''} ${d === today() ? 'today' : ''} ${half(d) && d !== today() ? 'part' : ''}" data-act="foodgo" data-date="${d}" aria-label="${esc(dateLabel(d, true))}: ${plan[i] ? `${r0(plan[i])} planned, ` : ''}${tot[i] == null ? 'nothing logged' : `${r0(tot[i])} calories${half(d) ? ', partly logged' : ''}`}">
-      <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${plan[i] ? `<b class="plan" style="height:${Math.max(6, (plan[i] / max) * 100)}%;bottom:${((tot[i] || 0) / max) * 100}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i></button>`;
+    const t = F.targetOn(d)?.kcal, f = fasts?.get(d);
+    return `<button class="${d === date ? 'on' : ''} ${d === today() ? 'today' : ''} ${half(d) && d !== today() ? 'part' : ''}" data-act="foodgo" data-date="${d}" aria-label="${esc(dateLabel(d, true))}: ${plan[i] ? `${r0(plan[i])} planned, ` : ''}${tot[i] == null ? 'nothing logged' : `${r0(tot[i])} calories${half(d) ? ', partly logged' : ''}`}${f ? `, fasted ${fastSpan(f.fast)} of ${f.goal}h` : ''}">
+      <span>${C.parseIso(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${tot[i] != null ? `<b style="height:${Math.max(6, (tot[i] / max) * 100)}%"></b>` : ''}${plan[i] ? `<b class="plan" style="height:${Math.max(6, (plan[i] / max) * 100)}%;bottom:${((tot[i] || 0) / max) * 100}%"></b>` : ''}${t ? `<em style="bottom:${(t / max) * 100}%"></em>` : ''}</i>${fasts ? `<u class="${f?.met ? 'met' : f?.live ? 'live' : ''}">${f ? `<s style="width:${Math.min(100, (f.fast / f.goal) * 100)}%"></s>` : ''}</u>` : ''}</button>`;
   }).join('')}</div>`;
 }
 // calories, protein, carbs, fat in four columns, the same ones for a food and for its hour's totals
