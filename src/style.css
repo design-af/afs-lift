@@ -2098,3 +2098,14 @@ button.pitem { width: 100%; text-align: left; color: var(--fg); }
 .l7fast { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 10px; }
 .l7fast div b small { font-size: 14px; margin-left: 1px; }
 .l7fast > button { padding: 0; background: none; text-align: left; font-size: 13px; font-weight: 500; color: var(--mute); }
+/* Fill my day: the foods you want, with their servings */
+.fserv { flex: none; display: grid; grid-template-columns: 44px 54px 44px; align-items: center; border-left: 1px solid var(--line); }
+.fserv button { height: 100%; padding: 0; background: none; color: var(--accent); font-size: 24px; font-weight: 400; display: grid; place-items: center; border-radius: 0; }
+.fserv button .ic { width: 18px; height: 18px; color: var(--mute); }
+.fserv span { text-align: center; }
+.fserv b { display: block; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+.fserv small { font-size: 11.5px; color: var(--mute); }
+.fleft { font-weight: 600; margin: 10px 0 0; }
+.ffill p { align-items: center; }
+.ffill p span { flex: 1; min-width: 0; }
+.ffill p .fkeep { flex: none; padding: 5px 11px; font-size: 13px; border-radius: 999px; }

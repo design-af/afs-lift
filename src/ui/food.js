@@ -37,13 +37,19 @@ const st0 = (ui.food = { date: day0, day: day0, sel: new Set() });
 const PLATE = 'afs-lift-plate';
 // two plates: what you're eating now and what you're planning. `plate` is the one the logger is working on.
 const plates = { log: [], plan: [] };
+// the foods Fill my day is working around, for the day they were picked for
+let picks = { date: '', items: [] };
 let mode = 'log';
-try { const p = JSON.parse(localStorage.getItem(PLATE) || '[]'), ok = (l) => (Array.isArray(l) ? l.filter((x) => x?.food?.n) : []); plates.log = ok(Array.isArray(p) ? p : p.log); plates.plan = ok(p.plan); } catch {}
+try { const p = JSON.parse(localStorage.getItem(PLATE) || '[]'), ok = (l) => (Array.isArray(l) ? l.filter((x) => x?.food?.n) : []); plates.log = ok(Array.isArray(p) ? p : p.log); plates.plan = ok(p.plan); if (p.picks?.date >= day0) picks = { date: p.picks.date, items: ok(p.picks.items).filter((x) => x.one?.qty > 0) }; } catch {}
 let plate = plates.log;
-const savePlate = () => { plates[mode] = plate; try { localStorage.setItem(PLATE, JSON.stringify(plates)); } catch {} };
+const savePlate = () => { plates[mode] = plate; try { localStorage.setItem(PLATE, JSON.stringify({ ...plates, picks })); } catch {} };
 export const usePlate = (m) => { mode = m; plate = plates[m]; };
 export const plateNow = () => plate;
 export const plateAdd = (food, amt) => { plate.push({ food: F.bare(food), qty: amt.qty, u: amt.u }); savePlate(); };
+
+export const picksOn = (date) => (picks.date === date ? picks.items : []);
+export const setPicks = (date, items) => { picks = { date, items }; savePlate(); };
+const fixAll = (fix) => { plate = plate.map(fix); picks.items = picks.items.map((e) => { const x = fix(e); return x === e ? e : L.pick(x.food, x); }); savePlate(); };
 
 // ---------------------------------------------------------------- the day
 const bar = (v, t, plan = 0) => { const a = t > 0 ? Math.min(100, (v / t) * 100) : 0; return `<div class="fbar"><i style="width:${a}%"></i>${plan > 0 && t > 0 ? `<i class="plan" style="width:${Math.min(100 - a, (plan / t) * 100)}%"></i>` : ''}</div>`; };
@@ -307,6 +313,7 @@ const TABS = [['search', 'Search'], ['scan', 'Camera'], ['quick', 'Quick add'], 
 const add = (st, food, amt) => {
   if (st.staple) return L.setStaple(food, { qty: amt.qty, u: amt.u });
   if (st.supp) return X.addDaily(food, { qty: amt.qty, u: amt.u }, st.some);
+  if (st.picks) return setPicks(st.date, L.pickAdd(picksOn(st.date), food, amt));
   const it = { food: F.bare(food), qty: amt.qty, u: amt.u };
   if (st.into) st.into.draft.items.push(it); else { plate.push(it); savePlate(); }
 };
@@ -322,10 +329,11 @@ A.foodadd = (d) => {
   if (d.tab === 'scan' && isNative && !d.pick) A.foodscan();
 };
 // what's left of the day being logged, with the plate (and, when planning, the plan) counted
-const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.plan ? F.planOn(st.date) : [])]);
+const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.picks ? picksOn(st.date) : []), ...(st.plan ? F.planOn(st.date) : [])]);
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
   if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'Logged together with one tap on Daily.'}</span></div>`;
+  if (st.picks) { const l = picksOn(st.date), n = F.sum(l); return `<div class="fban"><span>${l.length ? `<b>${l.length} food${l.length === 1 ? '' : 's'}</b> to build around` : `Pick what you want to have ${st.date === today() ? 'today' : `on ${esc(dateLabel(st.date))}`}`}</span>${l.length ? `<span>${r0(n.kcal)} kcal · ${r0(n.p)} P</span>` : ''}</div>`; }
   if (st.into) { const n = F.sum(st.into.draft.items); return `<div class="fban"><span>Adding to <b>${esc(st.into.draft.name || 'your recipe')}</b></span><span>${r0(n.kcal)} kcal · ${r0(n.p)} P</span></div>`; }
   const t = F.targetOn(st.date), day = F.dayTotal(st.date), n = F.sum([...plate, ...(st.plan ? F.planOn(st.date) : [])]);
   const left = t?.kcal ? `${r0(t.kcal - day.kcal - n.kcal)} kcal` : null, pl = t?.p ? `${r0(Math.max(0, t.p - day.p - n.p))} P` : null;
@@ -354,7 +362,7 @@ function repeatPick(st) {
 // a food in a list: tap it for the amount, + adds your usual amount straight to the plate
 const found = (st, food) => {
   const amt = F.usualAmount(food, st.min), e = { food, ...amt }, n = F.nutrition(e), i = st.found.push(food) - 1;
-  return `<div class="ffood"><button class="fmain" data-act="foodpick" data-i="${i}"><span><b>${esc(F.nameOf(food))}</b><small>${esc(F.amountText(e))}${food.brand ? ` · ${esc(food.brand)}` : ''}</small></span><span class="fnum">${st.supp && n.kcal < 1 ? (n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : '') : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small>`}</span></button><button class="fplus" data-act="foodquickadd" data-i="${i}" aria-label="Add ${esc(food.name)}">${icon((st.staple && S.get('foods', food.ref)?.stock) || (st.supp && X.active().some((s) => s.name === food.name && (s.brand || '') === (food.brand || ''))) ? 'check' : 'plus')}</button></div>`;
+  return `<div class="ffood"><button class="fmain" data-act="foodpick" data-i="${i}"><span><b>${esc(F.nameOf(food))}</b><small>${esc(F.amountText(e))}${food.brand ? ` · ${esc(food.brand)}` : ''}</small></span><span class="fnum">${st.supp && n.kcal < 1 ? (n.caf ? `<b>${r0(n.caf)}</b><small>mg caffeine</small>` : '') : `<b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small>`}</span></button><button class="fplus" data-act="foodquickadd" data-i="${i}" aria-label="Add ${esc(food.name)}">${icon((st.picks && picksOn(st.date).some((e) => F.keyOf(e.food) === F.keyOf(food))) || (st.staple && S.get('foods', food.ref)?.stock) || (st.supp && X.active().some((s) => s.name === food.name && (s.brand || '') === (food.brand || ''))) ? 'check' : 'plus')}</button></div>`;
 };
 const group = (st, title, foods) => (foods.length ? `<h2>${title}</h2>${foods.map((f) => found(st, f)).join('')}` : '');
 // not something to suggest eating as it is
@@ -411,7 +419,7 @@ function quickTab(st) {
     <div class="row2">${f('kcal', 'Calories', String(r0(F.kcalOf(q))) )}${f('p', 'Protein (g)', '0')}</div><div class="row2">${f('c', 'Carbs (g)', '0')}${f('f', 'Fat (g)', '0')}</div>
     <div class="row2">${f('al', 'Alcohol (g)', '0')}<div></div></div>
     <p class="muted small">Leave calories empty to work them out from the rest.</p>
-    <button class="wide" data-act="foodquick">${st.into ? 'Add to recipe' : 'Add to plate'}</button></div>`;
+    <button class="wide" data-act="foodquick">${st.into ? 'Add to recipe' : st.picks ? 'Add to my day' : 'Add to plate'}</button></div>`;
 }
 function libraryTab(st) {
   st.found = [];
@@ -454,11 +462,11 @@ export function sheetFoodAdd(st) {
   };
   const body = { search: () => `<div id="food-res">${results(st)}</div>`, scan: () => scanTab(st), quick: () => quickTab(st), library: () => libraryTab(st), describe: () => describeTab(st) }[st.tab]();
   const list = listOf(st), n = F.sum(list);
-  const foot = st.into || st.staple || st.supp ? `<button class="primary" data-act="back">Done</button>`
+  const foot = st.into || st.staple || st.supp || st.picks ? `<button class="primary" data-act="back">Done</button>`
     : plate.length ? `<button class="fplate" data-act="foodplate"><b>${plate.length} on the plate</b><span>${r0(n.kcal)} kcal · ${macros(n)}</span></button><button class="primary" data-act="foodlogplate">${st.plan ? 'Plan' : 'Log'}</button>` : '';
-  return `${sheetHead(st.into ? 'Add ingredient' : st.staple ? 'Add staples' : st.supp ? 'Add supplements' : st.plan ? 'Plan food' : 'Log food')}<div id="food-ban">${banner(st)}</div>
+  return `${sheetHead(st.into ? 'Add ingredient' : st.staple ? 'Add staples' : st.supp ? 'Add supplements' : st.picks ? 'Foods I want' : st.plan ? 'Plan food' : 'Log food')}<div id="food-ban">${banner(st)}</div>
     <nav class="hubtabs ftabs" role="tablist">${TABS.filter(([k]) => !(st.staple || st.supp) || !['quick', 'describe'].includes(k)).map(([k, l]) => `<button role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-act="foodtab" data-t="${k}">${l}</button>`).join('')}</nav>
-    ${st.tab === 'search' ? `<div class="searchwrap fsearch"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><input id="food-q" data-fin="q" type="search" placeholder="${st.supp ? 'Search supplements' : st.plan ? 'Search foods to plan' : 'Search foods'}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search"></div>` : ''}
+    ${st.tab === 'search' ? `<div class="searchwrap fsearch"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><input id="food-q" data-fin="q" type="search" placeholder="${st.supp ? 'Search supplements' : st.plan && !st.picks ? 'Search foods to plan' : 'Search foods'}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search"></div>` : ''}
     <div class="scroll flogger">${body}</div>${foot ? `<div class="ffoot">${foot}</div>` : ''}`;
 }
 const fill = (st) => { const el = $('#food-res'); if (el) el.innerHTML = results(st); };
@@ -497,7 +505,7 @@ async function moreMeasures(it) {
 }
 // + logs (or plans) your usual amount at the time shown and leaves the search open for the next one
 A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i], a = F.usualAmount(food, st.min); 
-  if (st.into || st.staple || st.supp) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
+  if (st.into || st.staple || st.supp || st.picks) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
   const it = [{ food: F.bare(food), qty: a.qty, u: a.u }], s = st.plan && st.repeat ? await F.repeat(it, st.date, st.min, st.repeat) : null;
   const rows = s ? [] : await F.log(it, st.date, st.min, st.plan);
   if (!st.plan) land(st.date, st.min);
@@ -594,7 +602,7 @@ document.addEventListener('change', async (ev) => {
   if (!ui.stack.includes(st)) return;
   if (r?.kind === 'meal') { for (const x of r.items) add(st, x.food, x); st.note = ''; }
   if (top() !== st) return;
-  if (r?.kind === 'meal') return st.into ? pop() : push({ type: 'foodplate', from: st });
+  if (r?.kind === 'meal') return st.into || st.picks ? pop() : push({ type: 'foodplate', from: st });
   if (r?.kind === 'label') return push({ type: 'foodedit', draft: r.draft });
   if (r?.kind === 'barcode') { st.code = r.code; return A.foodcode(); }
   renderLayer();
@@ -603,7 +611,7 @@ A.fooddescribe = async () => {
   const st = top();
   if (!st.text.trim()) return toast('Write what you had first');
   st.busy = true; st.descErr = ''; renderLayer();
-  try { const l = await D.describe(st.text.trim()); for (const x of l) add(st, x.food, x); st.text = ''; st.busy = false; if (top() === st) { if (st.into) pop(); else push({ type: 'foodplate', from: st }); } }
+  try { const l = await D.describe(st.text.trim()); for (const x of l) add(st, x.food, x); st.text = ''; st.busy = false; if (top() === st) { if (st.into || st.picks) pop(); else push({ type: 'foodplate', from: st }); } }
   catch (e) { st.descErr = e.message || String(e); st.busy = false; if (top() === st) renderLayer(); }
 };
 const logPlate = async (st) => {
@@ -641,11 +649,11 @@ function itemOut(st) {
   if (!food) return '';
   const e = { food, qty: dec(st.qty), u: st.u }, n = F.nutrition(e);
   const date = st.date || st.from?.date;
-  const planned = st.from?.plan || S.get('foodlog', st.id)?.plan;
+  const picked = st.mode === 'pick' || st.from?.picks, planned = picked || st.from?.plan || S.get('foodlog', st.id)?.plan;
   const t = date && !st.into && !st.from?.into && !st.from?.staple && !st.from?.supp && F.targetOn(date);
   let day = '';
   if (t) {
-    const others = F.sum([...(planned ? F.allOn(date) : F.onDay(date)).filter((x) => x.id !== st.id), ...(st.mode === 'entry' ? [] : plate.filter((_, i) => !(st.mode === 'plate' && i === st.i)))]), sup = F.suppsOn(date);
+    const others = F.sum([...(planned ? F.allOn(date) : F.onDay(date)).filter((x) => x.id !== st.id), ...(st.mode === 'entry' ? [] : plate.filter((_, i) => !(st.mode === 'plate' && i === st.i))), ...(picked ? picksOn(date).filter((_, i) => !(st.mode === 'pick' && i === st.i)) : [])]), sup = F.suppsOn(date);
     for (const l of sup) { others.kcal += l.n.kcal || 0; others.p += l.n.p || 0; }
     day = `<p class="muted small">${planned ? 'Your day with everything planned' : 'Your day with this'}: ${[t.kcal ? `${r0(others.kcal + n.kcal)} of ${r0(t.kcal)} kcal` : '', t.p ? `${r0(others.p + n.p)} of ${r0(t.p)} g protein` : ''].filter(Boolean).join(', ')}</p>`;
   }
@@ -667,8 +675,8 @@ export function sheetFoodItem(st) {
     !own || own.kind === 'saved' ? '<button data-act="foodcopyown">Fix its numbers</button>' : '',
   ].join('');
   const e0 = st.mode === 'entry' && S.get('foodlog', st.id);
-  const foot = { new: st.from?.supp ? '<button class="primary" data-act="fiadd">Add to my supplements</button>' : st.from?.staple ? '<button class="primary" data-act="fiadd">Add to staples</button>' : st.into || st.from?.into ? '<button class="primary" data-act="fiadd">Add to recipe</button>' : `<button data-act="fiadd">Add to plate</button><button class="primary" data-act="filog">${st.from?.plan ? 'Plan' : 'Log'}${plate.length ? ` ${plate.length + 1}` : ''}</button>`,
-    entry: `<button class="danger" data-act="firemove">Remove</button><button class="${e0?.plan && st.date <= today() ? '' : 'primary'}" data-act="fisave">Save</button>${e0?.plan && st.date <= today() ? '<button class="primary" data-act="fihad">I had this</button>' : ''}`, plate: '<button class="primary" data-act="fisave">Save</button>', recipe: '<button class="primary" data-act="fisave">Save</button>' }[st.mode];
+  const foot = { new: st.from?.supp ? '<button class="primary" data-act="fiadd">Add to my supplements</button>' : st.from?.staple ? '<button class="primary" data-act="fiadd">Add to staples</button>' : st.into || st.from?.into ? '<button class="primary" data-act="fiadd">Add to recipe</button>' : st.from?.picks ? '<button class="primary" data-act="fiadd">Add to my day</button>' : `<button data-act="fiadd">Add to plate</button><button class="primary" data-act="filog">${st.from?.plan ? 'Plan' : 'Log'}${plate.length ? ` ${plate.length + 1}` : ''}</button>`,
+    entry: `<button class="danger" data-act="firemove">Remove</button><button class="${e0?.plan && st.date <= today() ? '' : 'primary'}" data-act="fisave">Save</button>${e0?.plan && st.date <= today() ? '<button class="primary" data-act="fihad">I had this</button>' : ''}`, plate: '<button class="primary" data-act="fisave">Save</button>', recipe: '<button class="primary" data-act="fisave">Save</button>', pick: '<button class="danger" data-act="pickgone">Remove</button><button class="primary" data-act="fisave">Save</button>' }[st.mode];
   return `${sheetHead(st.from?.supp ? 'Add supplement' : st.mode === 'new' ? 'Add food' : 'Edit amount', st.from?.supp ? '' : star)}<div class="scroll form">
     <h3 class="fname">${esc(F.nameOf(f))}</h3><p class="muted small">${[F.nameOf(f) !== f.name ? f.name : '', f.brand, src].filter(Boolean).map(esc).join(' · ')}</p>
     <div class="famt"><input id="fi-qty" data-fin="qty" inputmode="decimal" value="${esc(st.qty)}" aria-label="Amount"><select data-chg="fiunit" aria-label="Unit">${us.map((x) => `<option value="${esc(x.u)}" ${x.u === st.u ? 'selected' : ''}>${esc(x.u)}${f.base !== 1 && !/^(g|ml|oz|lb|fl oz)$/.test(x.u) ? ` (${C.num(x.g, 0)} ${f.vol ? 'ml' : 'g'})` : ''}</option>`).join('')}</select></div>
@@ -707,6 +715,7 @@ A.fisave = async () => {
   if (!a) return;
   if (st.mode === 'entry') await S.put('foodlog', { ...S.get('foodlog', st.id), ...a, date: st.date, min: st.min, ...(st.date > today() ? { plan: true } : {}) });
   if (st.mode === 'plate') { plate[st.i] = { ...plate[st.i], ...a }; savePlate(); }
+  if (st.mode === 'pick') setPicks(st.date, picksOn(st.date).map((e, i) => (i === st.i ? L.pick(st.food, a) : e)));
   if (st.mode === 'recipe') st.into.draft.items[st.i] = { ...st.into.draft.items[st.i], ...a };
   pop();
 };
@@ -716,6 +725,7 @@ A.foodexplode = async () => {
   if (!items) return;
   if (st.mode === 'entry') { const old = S.get('foodlog', st.id); await F.log(items, old.date, old.min, !!old.plan); await S.del('foodlog', old.id); }
   else if (st.mode === 'plate') { plate.splice(st.i, 1, ...items); savePlate(); }
+  else if (st.mode === 'pick') setPicks(st.date, items.reduce((l, it) => L.pickAdd(l, it.food, it), picksOn(st.date).filter((_, i) => i !== st.i)));
   else for (const it of items) add(st.from, it.food, it);
   pop(); toast(`Split into ${items.length} ingredients`);
 };
@@ -769,7 +779,7 @@ A.foodownsave = async () => {
   await S.put('foods', f);
   if (!old && f.from) await F.moveName(f.from, f);
   const fix = await F.syncFoods([f], all === 'yes');
-  plate = plate.map(fix); savePlate();
+  fixAll(fix);
   ui.stack.pop();
   const below = top(), log = logger();
   if (below?.type === 'fooditem' && below.mode === 'new') { below.food = f; below.u = f.sv[0].l; if (!old) below.qty = '1'; } // edited from its page: show the new numbers
@@ -816,7 +826,7 @@ A.recipesave = async () => {
   const r = { ...d, id, kind: 'recipe', name: d.name.trim(), serves: dec(d.serves) || 1, weight: dec(d.weight), notes: (d.notes || '').trim() };
   await S.put('foods', r);
   const fix = await F.syncFoods([r]);
-  plate = plate.map(fix); savePlate();
+  fixAll(fix);
   ui.stack.pop();
   const below = top();
   if (below?.type === 'fooditem' && below.mode !== 'new') below.food = fix({ food: below.food }).food;

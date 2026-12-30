@@ -134,6 +134,30 @@ export function fill(rem, list, { limit = 3 } = {}) {
   }
   return out.map(({ items, n }) => ({ items, n }));
 }
+// ---- building a day around foods you picked: { food, qty, u, one }, `one` being what a serving of it is.
+// The food's own measure when the amount comes to whole or half servings of it, else the amount itself.
+export function pick(food, amt) {
+  const g = F.grams({ food, ...amt }), half = (x) => x > 0 && Math.abs(x * 2 - Math.round(x * 2)) < 0.02;
+  const sv = food.sv?.find((s) => s.g > 0), stock = S.get('foods', food.ref)?.stock;
+  const ways = [...(sv ? [{ qty: sv.q || 1, u: sv.l }, { qty: 1, u: sv.l }] : []), ...(stock?.qty > 0 ? [{ qty: stock.qty, u: stock.u }] : []), ...(WEIGHED.test(amt.u) ? [] : [{ qty: 1, u: amt.u }])];
+  for (const one of ways) { const x = g / F.grams({ food, ...one }); if (half(x)) return servings({ food: F.bare(food), one }, Math.round(x * 2) / 2); }
+  return { food: F.bare(food), qty: amt.qty, u: amt.u, one: { qty: amt.qty, u: amt.u } };
+}
+export const servingsOf = (e) => Number((e.qty / e.one.qty).toFixed(2));
+export const servings = (e, x) => ({ ...e, qty: Number((e.one.qty * x).toFixed(3)), u: e.one.u });
+// the same food picked twice is one line with both amounts
+export function pickAdd(list, food, amt) {
+  const i = list.findIndex((e) => food.ref && F.keyOf(e.food) === F.keyOf(food));
+  if (i < 0) return [...list, pick(food, amt)];
+  const was = list[i], g = F.grams(was) + F.grams({ food, ...amt }), u = F.unitOf(was.food, was.u);
+  return list.map((e, j) => (j === i ? pick(e.food, { qty: Number((g / u.g).toFixed(3)), u: u.u }) : e));
+}
+// Up to three ways to fill what `picks` leave of the day. How much of each pick you have is yours to say, so
+// they're never topped up.
+export function around(date, picks, plate = []) {
+  const all = [...plate, ...picks], rem = remaining(date, all), mine = new Set(picks.map((e) => F.keyOf(e.food)));
+  return { rem, plans: rem ? fill(rem, available(date, all).filter((s) => !mine.has(F.keyOf(s.food)))) : [] };
+}
 // what's left of a day (with what's planned and on the plate counted), and the staples still available for it
 export function remaining(date, plate = []) {
   const t = F.targetOn(date);

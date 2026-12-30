@@ -135,6 +135,25 @@ await t('fill stays quick with a full cupboard', () => {
   const t0 = performance.now(); L.fill({ kcal: 1800, p: 150, c: 180, f: 55 }, many);
   const ms = performance.now() - t0; console.log(`  30 staples: ${Math.round(ms)} ms`); assert.ok(ms < 1500, `${ms} ms`);
 });
+await t('picked foods: servings, the same food twice, and the rest filled around them untouched', async () => {
+  const d = '2026-09-09', egg = food('egg', 143, 12.6, 0.7, 9.5, [{ l: 'large', g: 50 }]), rice = st[1].food, shake = st[2].food;
+  let e = L.pick(egg, { qty: 3, u: 'large' }); assert.equal(L.servingsOf(e), 3);
+  e = L.servings(e, 2.5); assert.equal(e.qty, 2.5); near(F.nutrition(e).kcal, 178.75, 0.1);
+  assert.equal(L.servingsOf(L.pick(egg, { qty: 100, u: 'g' })), 2); // two eggs by weight
+  assert.deepEqual([L.pick(egg, { qty: 130, u: 'g' }).qty, L.servingsOf(L.pick(egg, { qty: 130, u: 'g' }))], [130, 1]); // an odd weight is its own serving
+  assert.equal(L.servings(L.pick(rice, { qty: 150, u: 'g' }), 2).qty, 300);
+  const two = L.pickAdd(L.pickAdd([], egg, { qty: 1, u: 'large' }), egg, { qty: 100, u: 'g' }); assert.equal(two.length, 1); assert.equal(L.servingsOf(two[0]), 3);
+  const was = S.settings.foodTargets;
+  await S.saveSettings({ foodTargets: [{ from: '2026-09-01', kcal: 2000, p: 150, c: 200, f: 65 }] });
+  for (const s of st) await L.setStaple(s.food, { qty: s.qty, u: s.u, max: s.max });
+  const picks = [L.pick(shake, { qty: 1, u: 'scoop' }), L.pick(rice, { qty: 300, u: 'g' })], own = F.sum(picks), r = L.around(d, picks);
+  near(r.rem.kcal, 2000 - own.kcal, 0.01); assert.ok(r.plans.length >= 1);
+  for (const p of r.plans) { assert.ok(p.items.every((i) => ![shake.ref, rice.ref].includes(i.food.ref))); assert.ok(p.n.kcal + own.kcal <= 2000 * 1.03 + 25); }
+  assert.notDeepEqual(r.plans, L.around(d, []).plans);
+  assert.deepEqual(L.around(d, [L.pick(rice, { qty: 2000, u: 'g' })]).plans, []); // nothing on top of a full day
+  for (const s of st) await L.setStaple(s.food, null);
+  await S.saveSettings({ foodTargets: was });
+});
 await t('staples: used up through the day, out of stock left out, favourites kept', async () => {
   const f = food('yogurt', 60, 10, 4, 0), d = '2026-04-01';
   await L.setStaple(f, { qty: 170, u: 'g', max: 2 });

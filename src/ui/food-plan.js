@@ -7,33 +7,60 @@ import * as L from '../foodplan.js';
 import * as X from '../supps.js';
 import { A, top, ui } from './state.js';
 import { $, confirmBox, dateLabel, esc, icon, modal, pop, push, render, renderLayer, sheetHead, toast, toastAction, today } from './core.js';
-import { clockName, dec, plateAdd, plateNow, usePlate } from './food.js';
+import { clockName, dec, picksOn, plateAdd, plateNow, setPicks, usePlate } from './food.js';
 
 const r0 = (v) => C.num(v, 0);
 const chips = (act, list, on) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${String(v) === String(on) ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
 
-// ---------------------------------------------------------------- fill the day from staples
+// ---------------------------------------------------------------- fill the day: foods you want first, staples around them
+const kp = (n) => [n.kcal != null ? `${r0(n.kcal)} kcal` : '', n.p != null ? `${r0(n.p)} g protein` : ''].filter(Boolean).join(' and ');
+const pickRow = (e, i) => {
+  const n = F.nutrition(e), x = L.servingsOf(e), name = esc(F.nameOf(e.food)), last = x <= 0.5;
+  return `<div class="ffood fpick"><button class="fmain" data-act="pickopen" data-i="${i}"><span><b>${name}</b><small>${esc(F.amountText(e))} · ${r0(n.kcal)} kcal · ${r0(n.p)} P</small></span></button>
+    <div class="fserv"><button data-act="pickstep" data-i="${i}" data-d="-1" aria-label="${last ? `Remove ${name}` : `Fewer servings of ${name}`}">${last ? icon('x') : '−'}</button><span><b>${C.num(x, 2)}</b><small>serving${x === 1 ? '' : 's'}</small></span><button data-act="pickstep" data-i="${i}" data-d="1" aria-label="More servings of ${name}">+</button></div></div>`;
+};
+// working out the rest takes a moment with a full cupboard, so it's done once for each set of picks
+function around(st, picks) {
+  const key = `${S.changed()}|${JSON.stringify([picks, plateNow()].map((l) => l.map((e) => [F.keyOf(e.food), e.qty, e.u])))}`;
+  if (st.key !== key) { Object.assign(st, L.around(st.date, picks, plateNow())); st.key = key; }
+  return st;
+}
 export function sheetFoodFill(st) {
-  const rem = L.remaining(st.date, plateNow()), list = L.available(st.date, plateNow());
-  st.plans = rem ? L.fill(rem, list) : [];
-  const left = rem ? [rem.kcal != null ? `${r0(rem.kcal)} kcal` : '', rem.p != null ? `${r0(rem.p)} g protein` : ''].filter(Boolean).join(' and ') : '';
+  const picks = picksOn(st.date), { rem, plans } = around(st, picks), start = L.remaining(st.date, plateNow());
   const card = (p, i) => {
-    const o = (k, u) => (rem[k] == null ? '' : `${r0(Math.abs(rem[k] - p.n[k]))} ${u} ${rem[k] - p.n[k] >= 0 ? 'left' : 'over'}`);
-    return `<div class="card ffill"><header><b>${r0(p.n.kcal)} kcal</b><span>${r0(p.n.p)} P · ${r0(p.n.c)} C · ${r0(p.n.f)} F</span></header>
-      ${p.items.map((e) => `<p><span>${esc(F.nameOf(e.food))}</span><b>${esc(F.amountText(e))}</b></p>`).join('')}
-      <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">Plan it</button></footer></div>`;
+    const o = (k, u) => (rem[k] == null ? '' : `${r0(Math.abs(rem[k] - p.n[k]))} ${u} ${rem[k] - p.n[k] >= 0 ? 'left' : 'over'}`), all = picks.length + p.items.length;
+    return `<div class="card ffill"><header><b>${picks.length ? '+' : ''}${r0(p.n.kcal)} kcal</b><span>${r0(p.n.p)} P · ${r0(p.n.c)} C · ${r0(p.n.f)} F</span></header>
+      ${p.items.map((e, j) => `<p><span>${esc(F.nameOf(e.food))}</span><b>${esc(F.amountText(e))}</b><button class="fkeep" data-act="pickkeep" data-i="${i}" data-j="${j}" aria-label="Keep ${esc(F.nameOf(e.food))} and refill around it">Keep</button></p>`).join('')}
+      <footer><span class="muted small">${[o('kcal', 'kcal'), o('p', 'P')].filter(Boolean).join(', ')}</span><button data-act="fillpick" data-i="${i}">${picks.length ? `Plan all ${all}` : 'Plan it'}</button></footer></div>`;
   };
-  const why = !rem ? '<p class="muted center fhint">Start a nutrition program or set targets first, so there\'s something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button>'
-    : !L.staples().length ? '<p class="muted center fhint">Add the foods you keep around, with the portion you\'d normally have. This then works out which of them, and how much, fit what\'s left of your day.</p>'
-      : !st.plans.length ? `<p class="muted center fhint">${rem.kcal != null && rem.kcal < 50 ? 'You\'re at your calories for the day.' : 'None of the staples you have in fit what\'s left.'}</p>` : '';
-  return `${sheetHead('Fill my day', '<button class="chip ghost" data-act="staples">Staples</button>')}<div class="scroll">
-    ${rem ? `<p class="flead">${left} to go${plateNow().length || F.planOn(st.date).length ? ', plan included' : ''}</p>` : ''}${st.plans.map(card).join('')}${why}
-    ${L.staples().length ? '' : '<button class="primary wide" data-act="stapleadd">Add a staple</button>'}</div>`;
+  if (!rem) return `${sheetHead('Fill my day')}<div class="scroll"><p class="muted center fhint">Start a nutrition program or set targets first, so there's something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button></div>`;
+  const over = picks.length ? -(F.leftOn(st.date, [...F.planOn(st.date), ...plateNow(), ...picks])?.kcal ?? 0) : 0, full = rem.kcal != null && rem.kcal < 50;
+  const why = !L.staples().length ? `<p class="muted center fhint">Add the foods you keep around, with the portion you'd normally have. This then works out which of them, and how much, fit what's left of your day.</p><button class="${picks.length ? '' : 'primary '}wide" data-act="stapleadd">Add a staple</button>`
+    : plans.length ? '' : full && picks.length ? '' : `<p class="muted center fhint">${full ? 'You\'re at your calories for the day.' : `None of the ${picks.length ? 'other ' : ''}staples you have in fit what's left.`}</p>`;
+  return `${sheetHead('Fill my day', '<button class="chip ghost" data-act="staples">Staples</button>')}<div class="scroll flogger">
+    <p class="flead">${kp(start)} to go${plateNow().length || F.planOn(st.date).length ? ', plan included' : ''}</p>
+    <h2>Foods I want</h2>${picks.map(pickRow).join('')}
+    <button class="wide" data-act="pickadd">${picks.length ? 'Add another food' : 'Add a food'}</button>
+    ${picks.length ? `<p class="fleft ${over >= 1 ? 'fwarn' : ''}">${over >= 1 ? `${r0(over)} kcal over${rem.p >= 1 ? `, ${r0(rem.p)} g protein short` : ''}` : full ? `That fills your calories${rem.p >= 1 ? `, ${r0(rem.p)} g protein short` : ''}` : `Leaves ${kp(rem)} to fill`}</p>` : '<p class="muted small">Optional. Set the servings, and the rest fits around them.</p>'}
+    ${plans.length || why ? `<h2>${picks.length ? 'Fill the rest' : 'From my staples'}</h2>` : ''}${plans.map(card).join('')}${why}</div>
+    ${picks.length ? `<div class="ffoot"><button class="${plans.length ? '' : 'primary'}" data-act="fillpick">Plan only ${picks.length === 1 ? 'this food' : `these ${picks.length}`}</button></div>` : ''}`;
 }
 A.foodfill = () => { usePlate('plan'); push({ type: 'foodfill', date: ui.food.date < today() ? today() : ui.food.date }); };
+A.pickadd = () => { const { date } = top(); push({ type: 'foodadd', picks: true, plan: true, tab: 'search', q: '', date, min: F.nowMin(), lib: 'fav', quick: {}, text: '' }); };
+A.pickstep = (d) => {
+  const { date } = top(), list = picksOn(date), e = list[d.i], x = L.servingsOf(e), next = Number(d.d) > 0 ? Math.floor(x * 2 + 1.001) / 2 : Math.ceil(x * 2 - 1.001) / 2;
+  if (next > 0) { setPicks(date, list.map((y, i) => (i === Number(d.i) ? L.servings(y, next) : y))); return renderLayer(); }
+  dropPick(date, Number(d.i));
+};
+const dropPick = (date, i) => { const was = picksOn(date); setPicks(date, was.filter((_, j) => j !== i)); renderLayer(); toastAction(`Removed ${F.nameOf(was[i].food)}`, 'Undo', () => { setPicks(date, was); if (ui.stack.length) renderLayer(); }); };
+A.pickopen = (d) => { const { date } = top(), e = picksOn(date)[d.i]; push({ type: 'fooditem', mode: 'pick', i: Number(d.i), date, food: e.food, qty: String(e.qty), u: e.u }); };
+A.pickgone = () => { const { date, i } = top(); pop(); dropPick(date, i); };
+// one suggested food you like: it joins yours, and the others are worked out again
+A.pickkeep = (d) => { const st = top(), e = st.plans[d.i].items[d.j]; setPicks(st.date, L.pickAdd(picksOn(st.date), e.food, e)); renderLayer(); };
 A.fillpick = (d) => {
-  const st = top(), p = st.plans[d.i];
-  for (const it of p.items) plateAdd(it.food, it);
+  const st = top();
+  for (const it of [...picksOn(st.date), ...(d.i == null ? [] : st.plans[d.i].items)]) plateAdd(it.food, it);
+  setPicks(st.date, []);
   pop();
   ui.food.date = st.date;
   A.foodadd({ plan: 1 }); A.foodplate();
