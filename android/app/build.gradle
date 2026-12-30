@@ -60,6 +60,8 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     // barcode scanner for food, run by Google Play services (no camera permission)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    // reads the text on a nutrition label, on the phone (the version with its model in the app)
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

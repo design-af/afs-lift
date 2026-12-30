@@ -49,7 +49,7 @@ PHONE = """(() => {
     App: { minimizeApp: none, getInfo: async () => ({ build: '1', version: '1' }) },
     LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: none, cancel: async ({ notifications }) => { for (const n of notifications) delete p.notes[n.id]; }, schedule: async ({ notifications }) => { for (const n of notifications) p.notes[n.id] = { ...n, at: +n.schedule.at }; } },
     WorkoutTimers: { showWorkout: none, clearWorkout: none, showRest: none, clearRest: none, takePending: async () => ({ ids: [] }), keepScreenOn: none },
-    WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: async () => window.watchSaw || {}, saveWorkout: none }, Barcode: { scan: none }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
+    WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: async () => window.watchSaw || {}, saveWorkout: none }, Barcode: { scan: none }, LabelText: { read: async ({ data }) => { p.pic = data.slice(0, 4); return { lines: p.lines || [] }; } }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
     Filesystem: { readdir: async () => ({ files: [] }), writeFile: async () => ({ uri: '' }), readFile: async () => { throw new Error('none'); }, stat: async () => { throw new Error('none'); }, deleteFile: none, mkdir: none, getUri: async () => ({ uri: '' }) },
   };
   // what Capacitor puts in the page on Android
@@ -382,6 +382,26 @@ async def recovering(b, errs):
     await pg.locator('[data-act=wcheck]').first.click(); await T(400); after = await pg.inner_text('.wex .soretag')
     await tab(pg, 'home'); check('ticking a set changes both at once', before == '21 h left' and after == '48 h left' and (await left('chest')).lower() == '48h', (before, after, await left('chest')))
 
+async def label(b, errs):
+    # a label's photo, read on the phone with no Claude key
+    pg = await page(b, errs, {}, phone=True); T = pg.wait_for_timeout
+    shot = await pg.screenshot(type='png'); pic = {'name': 'l.png', 'mimeType': 'image/png', 'buffer': shot}
+    lay = lambda *rows: [{'t': t, 'p': [0, i * 40, len(t) * 13, i * 40, len(t) * 13, i * 40 + 26, 0, i * 40 + 26]} for i, t in enumerate(rows)]
+    await tab(pg, 'food'); await pg.click('[data-act=foodadd].primary'); await T(200); await pg.click('[data-t=scan]'); await T(200)
+    check('a label can be photographed without a key, a meal cannot', await pg.locator('#label-photo').is_enabled() and not await pg.locator('#food-photo').is_enabled())
+    if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/camera.png')
+    await pg.set_input_files('#label-photo', pic); await T(500)
+    check('a picture with no label says so and stays', 'No nutrition label' in await pg.inner_text('#layer') and await pg.locator('#label-photo').is_enabled(), await pg.inner_text('#layer'))
+    await pg.evaluate('(l) => { phone.lines = l; }', lay('Serving size 1 bar (52g)', 'Calories 210', 'Total Fat 89 10%', 'Total Carbohydrate 23g 8%', 'Sodium 990mg 7%', 'Protein 15g'))
+    await pg.set_input_files('#label-photo2', pic); await T(500); said = await pg.inner_text('.fread')
+    check('the phone gets a JPEG', await pg.evaluate('phone.pic') == '/9j/')
+    check('the form has the numbers, the picture and what to check', await pg.input_value('#fe-f') == '8' and await pg.input_value('#fe-weight') == '52' and await pg.locator('.fshot img').count() == 1 and 'Check the sodium' in said, said)
+    if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/label.png')
+    await pg.click('.fshot'); check('a tap zooms the picture', await pg.locator('.fshot.big').count() == 1)
+    await pg.fill('#fe-name', 'Test bar'); await pg.fill('#fe-na', '160'); await pg.click('[data-act=foodownsave]'); await T(300); await pg.click('[data-act=fiadd]'); await T(200); await pg.click('[data-act=foodlogplate]'); await T(300)
+    d = await pg.evaluate(DUMP); f = d['foods'][-1]
+    check('it is saved and logged with the corrected number, without the picture', f['name'] == 'Test bar' and round(f['n']['na'] * .52) == 160 and 'shot' not in json.dumps(d['foods']) and len(d['foodlog']) == 1, f)
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
@@ -390,7 +410,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -159,6 +159,11 @@ async def steps(b, w, h, full, errs):
     check('quick add works out calories', await pg.get_attribute('#fq-kcal', 'placeholder') == '120'); await shot('08-quick')
     await pg.click('[data-act=foodquick]'); await T()
     for tab in ('library', 'scan', 'describe'): await pg.click(f'[data-t={tab}]'); await shot('09-' + tab)
+    # a nutrition label, read without a key (here a sample; the phone reads the photo)
+    await pg.click('[data-t=scan]'); await T(); await pg.click('[data-act=labelsample]'); await T(); v = [await pg.input_value(f'#fe-{k}') for k in ('serving', 'weight', 'kcal', 'p', 'c', 'f', 'fi', 'na')]
+    check('a label fills in the food form', v == ['bar', '52', '210', '15', '23', '8', '4', '160'], v); await shot('09-label-read')
+    await pg.click('[data-act=foodownsave]'); await T(); check('it needs a name first', await pg.locator('#fe-name').count() == 1)
+    await pg.fill('#fe-name', 'Label bar'); await pg.click('[data-act=foodownsave]'); await T(); check('then it is ready to log', 'label bar' in (await txt('#layer')).lower() and '210' in await txt('#layer')); await back()
     await pg.click('[data-act=foodplate]'); await shot('10-plate')
     await pg.click('.ffoot [data-act=foodlogplate]'); await T(300)
     check('the plate is logged', await pg.locator('.frow').count() == 3, str(await pg.locator('.frow').count()))

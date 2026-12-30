@@ -143,6 +143,10 @@ export async function scanBarcode() {
   return (await Barcode.scan())?.code || '';
 }
 
+// ---------- the text in a picture (LabelTextPlugin.kt, on the phone itself) ----------
+const LabelText = registerPlugin('LabelText');
+export const readText = async (data) => (await LabelText.read({ data }))?.lines || [];
+
 // ---------- Health Connect ----------
 // Body weight: @capgo/capacitor-health (read + write). Workouts: the app's own WorkoutHealth plugin (write).
 import { registerPlugin } from '@capacitor/core';

@@ -93,3 +93,5 @@ Gym visual.
   Open Database License (https://opendatacommons.org/licenses/odbl/1-0/), its contents under the Database
   Contents License.
 - Supplement searches use the NIH Dietary Supplement Label Database (https://dsld.od.nih.gov), public domain.
+- Nutrition labels are read on the phone by Google's ML Kit text recognition, under the ML Kit terms
+  (https://developers.google.com/ml-kit/terms).

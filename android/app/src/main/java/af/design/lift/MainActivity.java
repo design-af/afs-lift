@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WorkoutTimersPlugin.class);
         registerPlugin(WidgetDataPlugin.class);
         registerPlugin(BarcodePlugin.class);
+        registerPlugin(LabelTextPlugin.class);
         // reopened after Android closed it in the background: don't repeat the widget button that first opened it
         if (savedInstanceState != null && getIntent() != null) getIntent().removeExtra(Widgets.EXTRA_GO);
         super.onCreate(savedInstanceState);

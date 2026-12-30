@@ -8,7 +8,8 @@ import { dosed } from '../labels.js';
 import * as K from '../calories.js';
 import * as L from '../foodplan.js';
 import * as X from '../supps.js';
-import { hcWorkoutStats, isNative, scanBarcode } from '../native.js';
+import { hcWorkoutStats, isNative, readText, scanBarcode } from '../native.js';
+import { readLabel, SAMPLE } from '../labelread.js';
 import { A, top, ui } from './state.js';
 import { cafBox, dailyBox, suppsBtn } from './food-plan.js';
 import { dayClose, progStrip } from './food-prog.js';
@@ -422,15 +423,18 @@ function libraryTab(st) {
     <div class="btns"><button data-act="foodnew">New food</button>${st.into ? '' : '<button data-act="recipenew">New recipe</button>'}</div>`;
 }
 function scanTab(st) {
-  const key = !!S.settings.apiKey, pics = !(st.supp || st.staple), off = st.reading || !key ? 'disabled' : '';
-  const pick = (id, cls, inner, extra = '') => `<label class="filebtn ${cls} ${off}">${inner}<input type="file" id="${id}" accept="image/*" ${extra} hidden ${off}></label>`;
-  return `<div class="form"><div class="fcam">${isNative ? `<button data-act="foodscan">${icon('scan')}<b>Barcode</b><small>A packaged food</small></button>` : ''}${pics ? pick('food-photo', 'fcambtn', `${icon('camera')}<b>${st.reading ? 'Reading it…' : 'Photo'}</b><small>A meal or a nutrition label</small>`, 'capture="environment"') : ''}</div>
-    ${isNative ? '' : '<p class="muted small">The barcode scanner works in the phone app. Here you can type the number.</p>'}
-    ${pics ? `${key ? `<label class="lab" for="fp-note">Anything the picture can't show (optional)</label><input id="fp-note" data-fin="note" value="${esc(st.note || '')}" placeholder="e.g. cooked in butter, I ate half">${pick('food-photo2', 'wide', 'Choose a picture I already took')}` : ''}
+  const key = !!S.settings.apiKey, pics = !(st.supp || st.staple), busy = st.reading ? 'disabled' : '', off = busy || (key ? '' : 'disabled');
+  const pick = (id, cls, inner, extra = '', no = off) => `<label class="filebtn ${cls} ${no}">${inner}<input type="file" id="${id}" accept="image/*" ${extra} hidden ${no}></label>`;
+  const snap = (b, small, cls = 'fcambtn') => (isNative ? pick('label-photo', cls, cls === 'fcambtn' ? `${icon('label')}<b>${b}</b><small>${small}</small>` : b, 'capture="environment"', busy) : `<button class="${cls === 'fcambtn' ? '' : cls}" data-act="labelsample">${cls === 'fcambtn' ? `${icon('label')}<b>${b}</b><small>${small}</small>` : b}</button>`);
+  return `<div class="form"><div class="fcam">${isNative ? `<button data-act="foodscan">${icon('scan')}<b>Barcode</b><small>Look it up</small></button>` : ''}${st.supp ? '' : snap(st.reading === 'label' ? 'Reading…' : 'Label', 'Read on your phone')}${pics ? pick('food-photo', 'fcambtn', `${icon('camera')}<b>${st.reading === 'photo' ? 'Reading…' : 'Meal'}</b><small>Estimated by Claude</small>`, 'capture="environment"') : ''}</div>
+    ${isNative ? '' : '<p class="muted small">The barcode scanner and camera work in the phone app. Here you can type the number, and Label opens a sample.</p>'}
+    ${st.labelErr ? `<p class="small fwarn">${esc(st.labelErr)}</p>` : ''}
+    ${isNative && !st.supp ? pick('label-photo2', 'wide', 'Read a label I already photographed', '', busy) : ''}
+    ${pics ? `${key ? `<label class="lab" for="fp-note">Anything the picture can't show (optional)</label><input id="fp-note" data-fin="note" value="${esc(st.note || '')}" placeholder="e.g. cooked in butter, I ate half">${pick('food-photo2', 'wide', 'Send Claude a picture I already took')}` : ''}
     ${st.photoErr ? `<p class="small fwarn">${esc(st.photoErr)}</p>` : ''}
-    <p class="muted small">${key ? 'The picture goes to Claude with your API key. A meal comes back as estimates to check on your plate. A label comes back as a food to check and save.' : 'Photos need your Claude API key: More → Settings → Claude.'}</p>` : ''}
+    <p class="muted small">${key ? 'A meal picture goes to Claude with your API key and comes back as estimates to check on your plate. It can also read a label your phone can\'t.' : 'Labels need no key. Meal photos need your Claude API key: More → Settings → Claude.'}</p>` : ''}
     <label class="lab" for="fs-code">Barcode number</label><div class="frowin"><input id="fs-code" data-fin="code" inputmode="numeric" autocomplete="off" value="${esc(st.code || '')}" placeholder="Under the bars"><button data-act="foodcode" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Looking…' : 'Look up'}</button></div>
-    ${st.scanMsg ? `<div class="card"><p>${esc(st.scanMsg)}</p>${st.code ? '<button class="wide" data-act="foodnew" data-code="1">Create it from the label</button>' : ''}</div>` : ''}
+    ${st.scanMsg ? `<div class="card"><p>${esc(st.scanMsg)}</p>${st.code ? `${st.supp ? '' : snap('Read its label', '', 'wide')}<button class="wide" data-act="foodnew" data-code="1">${st.supp ? 'Create it from the label' : 'Type it in from the label'}</button>` : ''}</div>` : ''}
     <p class="muted small">Your own foods are checked first, then ${S.settings.usdaKey ? 'the USDA and Open Food Facts' : 'Open Food Facts and the USDA'}.</p></div>`;
 }
 function describeTab(st) {
@@ -562,11 +566,28 @@ async function shrink(file, max = 1568) {
     return c.toDataURL('image/jpeg', 0.85).split(',')[1];
   } finally { URL.revokeObjectURL(url); }
 }
+// a label, read on the phone: its numbers go in the food form beside the picture, for you to check. When the barcode
+// wasn't in either database, the new food gets it.
+const fromLabel = (st, lines, shot) => { const r = readLabel(lines); push({ type: 'foodedit', draft: { ...r.draft, code: st.scanMsg && st.code ? st.code : '' }, check: r.check, read: true, shot }); };
+A.labelsample = () => fromLabel(top(), SAMPLE);
+A.labelzoom = (_, el) => el.classList.toggle('big');
+document.addEventListener('change', async (ev) => {
+  const el = ev.target, st = top();
+  if (!['label-photo', 'label-photo2'].includes(el.id) || !el.files?.[0] || st?.type !== 'foodadd') return;
+  const file = el.files[0];
+  st.labelErr = ''; st.reading = 'label'; renderLayer();
+  let shot, lines, err = '';
+  try { shot = await shrink(file, 2400); lines = await readText(shot); } catch (e) { err = e.message || String(e); }
+  st.reading = false;
+  if (top() !== st) return;
+  try { if (!err) return fromLabel(st, lines, shot); } catch (e) { err = e.message; }
+  st.labelErr = err; renderLayer();
+});
 document.addEventListener('change', async (ev) => {
   const el = ev.target, st = top();
   if (!['food-photo', 'food-photo2'].includes(el.id) || !el.files?.[0] || st?.type !== 'foodadd') return;
   const file = el.files[0];
-  st.photoErr = ''; st.reading = true; renderLayer();
+  st.photoErr = ''; st.reading = 'photo'; renderLayer();
   let r = null;
   try { r = await D.readPhoto(await shrink(file), 'image/jpeg', st.note); } catch (e) { st.photoErr = navigator.onLine === false ? 'You\'re offline. Reading a photo needs a connection.' : e.message || String(e); }
   st.reading = false;
@@ -720,6 +741,7 @@ export function sheetFoodEdit(st) {
   const all = [...FIELDS.slice(0, 9), null, ...FIELDS.slice(9)];
   for (let i = 0; i < all.length; i += 2) pairs.push(`<div class="row2">${f(...all[i])}${all[i + 1] ? f(...all[i + 1]) : '<div></div>'}</div>`);
   return `${sheetHead(st.id ? 'Edit food' : st.from ? 'Fix its numbers' : 'New food')}<div class="scroll form">
+    ${st.read ? `${st.shot ? `<button class="fshot" data-act="labelzoom" aria-label="Zoom the picture"><img src="data:image/jpeg;base64,${st.shot}" alt="The label you photographed"></button>` : ''}<div class="card fread">${(st.check || []).map((x) => `<p class="fwarn">${esc(x)}</p>`).join('')}<p class="muted small">${st.shot ? 'Read from your picture. Compare each number with the label, then add a name.' : 'A sample label, to show how it works. The phone app reads yours.'}</p></div>` : ''}
     ${f('name', 'Name', 'text')}${f('brand', 'Brand (optional)', 'text')}
     <div class="row2">${f('serving', 'One serving is', 'text', 'e.g. bar, scoop')}${f('weight', `Its weight (${d.vol ? 'ml' : 'g'}, optional)`)}</div>
     <p class="muted small">With a weight you can also log it in ${d.vol ? 'ml and cups' : 'grams and ounces'}.</p>
