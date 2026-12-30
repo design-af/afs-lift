@@ -16,6 +16,7 @@
     "test:links": "python3 scripts/test-links-ui.py",
     "test:time": "python3 scripts/test-time-ui.py",
     "test:strength": "python3 scripts/test-strength-ui.py",
+    "test:3d": "python3 scripts/test-3d-ui.py",
     "test:calendar": "python3 scripts/test-calendar-ui.py",
     "build": "vite build",
     "dev": "vite",

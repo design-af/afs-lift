@@ -12,18 +12,27 @@ const slots = new Map(); // key -> { canvas, player: Promise, id, sex }
 const playing = new Set(); // small views you started, by exercise id, for this session
 const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3b82f6';
 
+// Only draw what you can see: a player stops when its canvas leaves the page, scrolls away or folds, or has a
+// page open over it, and carries on when it's back.
+const settle = (s) => s.player.then((p) => p.show(s.seen && s.canvas.isConnected && (!top() || !!s.canvas.closest('#layer')))).catch(() => {});
+const watch = new IntersectionObserver((list) => {
+  for (const x of list) for (const s of slots.values()) if (s.canvas === x.target) { s.seen = x.isIntersecting; settle(s); }
+});
+
 function slot(key, full) {
   let s = slots.get(key);
   if (s) return s;
   const canvas = document.createElement('canvas');
   canvas.className = 't3c';
-  s = { canvas, id: '', sex: '' };
+  s = { canvas, id: '', sex: '', seen: false };
   s.player = T.loadPlayer().then(({ ExercisePlayer }) => new ExercisePlayer(canvas, {
     data: T.DATA, interactive: full, accent: accent(), background: null,
     onFrame: full ? (f) => frameOut(f) : undefined,
     onMuscle: full ? (m) => { const st = top(); if (st?.type === 't3view') { st.muscle = m; renderLayer(); } } : undefined,
   }));
   slots.set(key, s);
+  watch.observe(canvas);
+  settle(s);
   return s;
 }
 function frameOut(f) {
@@ -48,6 +57,9 @@ async function mount(fig) {
   const s = slot(fig.dataset.key, full);
   fig.querySelector('.t3box').appendChild(s.canvas);
   const p = await s.player;
+  // opening the viewer again starts it playing, however you left it
+  const st = full ? top() : null, fresh = full && s.st !== st;
+  if (fresh) s.st = st;
   if (s.id !== id || s.sex !== sex) {
     s.id = id; s.sex = sex;
     const r = T.t3ById(id);
@@ -67,13 +79,13 @@ async function mount(fig) {
       // not kept and can't download (offline): the small view falls back to the GIF for this session
       if (!full) { T.t3Fail(id); render(); if (top()) renderLayer(); }
     }
-  } else fig.classList.add('t3ready');
+  } else { fig.classList.add('t3ready'); if (fresh) apply(p, st); }
 }
 let queued = false;
 new MutationObserver(() => {
   if (queued) return;
   queued = true;
-  requestAnimationFrame(() => { queued = false; document.querySelectorAll('figure.t3fig[data-t3]').forEach((f) => { if (!f.querySelector('canvas')) mount(f); }); });
+  requestAnimationFrame(() => { queued = false; document.querySelectorAll('figure.t3fig[data-t3]').forEach((f) => { if (!f.querySelector('canvas')) mount(f); }); slots.forEach(settle); });
 }).observe(document.documentElement, { childList: true, subtree: true });
 
 // The small view (in place of the GIF). Tap plays or pauses; the corner button opens the full viewer.

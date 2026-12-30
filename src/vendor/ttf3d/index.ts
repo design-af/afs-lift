@@ -76,6 +76,7 @@ export class ExercisePlayer {
   private last = 0
   private clock = 0
   private running = true
+  private shown = true
   private weights: Weights = { good: 1 }
   private change: { from: Weights; to: string; time: number } | null = null
   private move: { from: View; to: View; time: number } | null = null
@@ -213,6 +214,15 @@ export class ExercisePlayer {
   pause() {
     this.running = false
     this.wake()
+  }
+
+  /** AFS Lift: off screen, nothing is drawn. Playing carries on from the same frame when it's back. */
+  show(on: boolean) {
+    if (on === this.shown) return
+    this.shown = on
+    if (on) return this.wake()
+    cancelAnimationFrame(this.raf)
+    this.raf = this.last = 0
   }
 
   seek(frame: number) {
@@ -376,7 +386,7 @@ export class ExercisePlayer {
   }
 
   private wake() {
-    this.raf ||= requestAnimationFrame((time) => this.tick(time))
+    if (this.shown) this.raf ||= requestAnimationFrame((time) => this.tick(time))
   }
 
   private tick(time: number) {
