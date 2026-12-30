@@ -77,7 +77,7 @@ export async function setName(food, short) {
 // a corrected copy keeps the short name
 export async function moveName(ref, food) { const was = S.settings.foodNames?.[ref]; if (was) await setName(food, was.s); }
 // what's worth keeping of a food on a log entry
-export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}) });
+export const bare = (f) => ({ ref: f.ref || '', name: f.name, brand: f.brand || '', base: f.base || 100, n: { ...f.n }, sv: (f.sv || []).map((s) => ({ ...s })), ...(f.vol ? { vol: true } : {}), ...(f.code ? { code: f.code } : {}), ...(f.est ? { est: true } : {}), ...(f.web ? { web: f.web } : {}) });
 
 // ---- corrected foods
 // Everything logged, planned or in a recipe has its own copy of a food, so its numbers stay what you logged. What the

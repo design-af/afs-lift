@@ -45,6 +45,8 @@ let plate = plates.log;
 const savePlate = () => { plates[mode] = plate; try { localStorage.setItem(PLATE, JSON.stringify({ ...plates, picks })); } catch {} };
 export const usePlate = (m) => { mode = m; plate = plates[m]; };
 export const plateNow = () => plate;
+// takes off what `tag` put there before and adds these instead
+export const plateSwap = (tag, items) => { plate = [...plate.filter((x) => x.ask !== tag), ...items.map((it) => ({ food: F.bare(it.food), qty: it.qty, u: it.u, ask: tag }))]; savePlate(); };
 export const plateAdd = (food, amt) => { plate.push({ food: F.bare(food), qty: amt.qty, u: amt.u }); savePlate(); };
 
 export const picksOn = (date) => (picks.date === date ? picks.items : []);
@@ -188,7 +190,7 @@ export function viewFood() {
       ${waiting.length ? `<div class="npday ask"><span>${waiting.length} planned food${waiting.length === 1 ? '' : 's'} never ticked. Did you have ${waiting.length === 1 ? 'it' : 'them'}?</span><button data-act="foodhadday">Yes</button><button data-act="foodclearplan">No</button></div>` : ''}
       ${list.length ? '' : `<div class="fempty"><p class="muted">${past ? 'No food logged on this day.' : ahead ? 'Nothing planned yet.' : 'No food logged or planned yet today.'}</p>${prev ? `<button data-act="foodcopyprev">${past ? 'Copy the day before' : 'Plan the same as the day before'}</button>` : ''}</div>`}
       ${timeline(date)}
-      <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button>${suppsBtn()}</div></footer>
+      <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button><button data-act="foodask">${icon('ask')}<span>Ask Claude</span></button>${suppsBtn()}</div></footer>
     </div>${foot}`;
 }
 const goto = (d) => { st0.date = d; landed.clear(); st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
@@ -319,7 +321,7 @@ const add = (st, food, amt) => {
 };
 const listOf = (st) => (st.into ? st.into.draft.items : plate);
 // where a plan starts: the next hour today, when the eating window opens (or breakfast) on a day ahead, or after what's already planned there
-const nextTime = (date) => { const l = F.allOn(date).at(-1)?.min; return date === today() ? Math.min(1380, (Math.floor(F.nowMin() / 60) + 1) * 60) : l != null ? Math.min(1380, l + 240) : openMin(date) ?? 480; };
+export const nextTime = (date) => { const l = F.allOn(date).at(-1)?.min; return date === today() ? Math.min(1380, (Math.floor(F.nowMin() / 60) + 1) * 60) : l != null ? Math.min(1380, l + 240) : openMin(date) ?? 480; };
 A.foodadd = (d) => {
   const plan = !!d.plan || st0.date > today();
   if (!plan && !d.asked && st0.date === today() && !mayLog()) return askFast().then((go) => { if (go) A.foodadd({ ...d, asked: 1 }); });
@@ -345,7 +347,7 @@ const wd = (i, w = 'short') => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDa
 const repeatText = (r) => (!r.length ? 'every day' : r.join() === '1,2,3,4,5' ? 'weekdays' : r.map((i) => wd(i)).join(' '));
 // switching takes what's on the plate along
 A.foodmode = (d) => {
-  const st = [...ui.stack].reverse().find((s) => s.type === 'foodadd'), plan = d.v === 'plan';
+  const st = [...ui.stack].reverse().find((s) => s.type === 'foodadd' || s.type === 'foodask'), plan = d.v === 'plan';
   if (!st || st.plan === plan) return;
   const carry = plate;
   plate = []; savePlate(); usePlate(d.v); plate.push(...carry); savePlate();
@@ -450,7 +452,7 @@ function describeTab(st) {
   return `<div class="form"><label class="lab" for="fd-text">What did you have?</label><textarea id="fd-text" data-fin="text" rows="4" placeholder="2 eggs, a slice of toast with butter, black coffee">${esc(st.text)}</textarea>
     <button class="primary wide" data-act="fooddescribe" ${st.busy || !key ? 'disabled' : ''}>${st.busy ? 'Working it out…' : 'Find foods'}</button>
     ${st.descErr ? `<p class="small fwarn">${esc(st.descErr)}</p>` : ''}
-    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your Claude API key: More → Settings → Claude.'}</p></div>`;
+    <p class="muted small">${key ? 'Sends this text to Claude, which estimates each food. Check the amounts on your plate before you log them.' : 'Needs your Claude API key: More → Settings → Claude.'}</p>${st.into || st.picks ? '' : '<button class="link fmore" data-act="foodask">Haven\'t eaten yet? Ask Claude what to have</button>'}</div>`;
 }
 export function sheetFoodAdd(st) {
   st.after = (layer) => {
@@ -563,7 +565,7 @@ A.foodscan = async () => {
   catch (e) { toast(`Scanner: ${e.message || e}`); }
 };
 // a photo, shrunk to what Claude can use, then straight to the plate, the food form or the barcode lookup
-async function shrink(file, max = 1568) {
+export async function shrink(file, max = 1568) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image(); img.src = url;
@@ -664,7 +666,7 @@ export function sheetFoodItem(st) {
   const f = st.food, us = F.unitsOf(f);
   if (!us.some((x) => x.u === st.u)) st.u = us[0].u;
   const own = f.ref && S.get('foods', f.ref);
-  const src = f.est ? 'Estimated by Claude' : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('lab:') ? 'Copied from its label' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
+  const src = f.est ? 'Estimated by Claude' : f.web ? `Published on ${f.web}` : own?.kind === 'recipe' ? 'Your recipe' : own?.kind === 'custom' ? 'Your food' : f.ref.startsWith('sr:') ? 'USDA' : f.ref.startsWith('fdc:') ? (f.brand ? 'USDA branded foods' : 'USDA') : f.ref.startsWith('off:') ? 'Open Food Facts' : f.ref.startsWith('mf:') ? 'From MacroFactor' : f.ref.startsWith('dsld:') ? 'NIH supplement labels' : f.ref.startsWith('lab:') ? 'Copied from its label' : f.ref.startsWith('sup:') ? 'Typical amounts. Check your label' : 'Quick add';
   const star = f.ref ? `<button class="icon ${F.isFav(f) ? 'fav' : ''}" data-act="foodfav" aria-pressed="${F.isFav(f)}" aria-label="Favourite">${icon('star')}</button>` : '';
   const tools = st.from?.supp ? '' : [
     st.mode === 'entry' && S.get('foodsched', S.get('foodlog', st.id)?.sched) ? '<button data-act="fistoprepeat">Stop repeating</button>' : '',

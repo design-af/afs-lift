@@ -13,6 +13,7 @@ import * as N from '../src/foodprog.js';
 import * as D from '../src/fooddb.js';
 import { dosed } from '../src/labels.js';
 import * as M from '../src/macrofactor.js';
+import * as Q from '../src/foodask.js';
 
 await S.openStore();
 let n = 0;
@@ -578,5 +579,52 @@ await t('MacroFactor: food history, custom foods and recipes', async () => {
 await t('the weight trend smooths, and starts over after a long gap', () => {
   const tr = H.trend([{ date: '2025-01-01', y: 200 }, { date: '2025-01-02', y: 204 }, { date: '2025-06-01', y: 180 }]);
   assert.ok(tr[1].y > 200 && tr[1].y < 201); assert.equal(tr[2].y, 180);
+});
+// ---- asking Claude what to eat
+const taco = { name: 'Fish taco', measure: 'taco', count: 2, kcal: 430, protein: 28, carbs: 40, fat: 17, sodium: 900, basis: 'published', source_url: 'https://www.grill.test/menu/nutrition/?x=1#t' };
+await t('a suggestion becomes a food you can change the amount of', () => {
+  const x = Q.toItem({ ...taco, basis: 'estimate' }, { where: 'Grill' });
+  assert.deepEqual([x.qty, x.u, x.basis, x.food.est, x.food.brand], [2, 'taco', 'estimate', true, 'Grill']);
+  near(F.nutrition(x).kcal, 430); near(F.nutrition({ ...x, qty: 1 }).kcal, 215); near(F.nutrition(x).na, 900);
+  const rice = Q.toItem({ name: 'Rice', grams: 158, measure: 'cup', count: 1, kcal: 205, protein: 4, carbs: 45, fat: 0.4 });
+  near(F.nutrition(rice).kcal, 205); near(F.nutrition({ ...rice, qty: 79, u: 'g' }).kcal, 102.5);
+  const beer = Q.toItem({ name: 'Beer', kcal: 150, protein: 1, carbs: 13, fat: 0, alcohol: 14 }); near(F.nutrition(beer).al, 14);
+  assert.equal(Q.toItem({ name: 'Air', kcal: 0, protein: 0, carbs: 0, fat: 0 }), null);
+});
+await t('numbers only count as published when the search found that page', () => {
+  const ok = Q.toItem(taco, { urls: ['https://grill.test/menu/nutrition'] });
+  assert.deepEqual([ok.basis, ok.food.est, ok.food.web, F.bare(ok.food).web], ['published', undefined, 'grill.test', 'grill.test']);
+  for (const urls of [[], ['https://grill.test/about'], ['https://other.test/menu/nutrition']]) { const no = Q.toItem(taco, { urls }); assert.deepEqual([no.basis, no.food.est, no.src], ['estimate', true, undefined]); }
+  assert.equal(Q.toItem({ ...taco, source_url: 'javascript:alert(1)' }, { urls: ['javascript:alert(1)'] }).basis, 'estimate');
+  assert.equal(Q.toItem({ ...taco, basis: 'menu' }, { pics: 0 }).basis, 'estimate'); assert.equal(Q.toItem({ ...taco, basis: 'menu' }, { pics: 1 }).basis, 'menu');
+});
+await t('a staple keeps its own numbers', () => {
+  const s = food('Oats', 380, 13, 60, 7), x = Q.toItem({ name: 'Oats', staple: 'Oats', grams: 50, kcal: 999, protein: 1, carbs: 1, fat: 1 }, { staples: [s] });
+  assert.equal(x.basis, 'yours'); near(F.nutrition(x).kcal, 190);
+});
+await t('the question carries the room for the meal and what you said', () => {
+  const b = Q.budget({ kcal: 1000, p: 80, c: 90, f: null }, 0.5); assert.deepEqual(b, { kcal: 500, p: 40, c: 45 }); assert.equal(Q.budget(null), null); assert.equal(Q.budget({ kcal: null, p: 5 }), null);
+  const q = Q.question({ kind: 'out', place: 'Grill', text: 'steak', rules: 'no shellfish', budget: b, pics: 2, before: ['Taco'], change: 'less salt' });
+  for (const w of ['Grill', 'steak', 'no shellfish', '500 kcal', '40 g protein', '2 photos', 'Taco', 'less salt']) assert.ok(q.includes(w), w);
+  assert.ok(Q.question({ kind: 'home', text: 'soup', budget: { kcal: 20 } }).includes('next to nothing'));
+});
+await t('an answer with nothing in it says why', () => {
+  assert.throws(() => Q.readAnswer({ options: [], problem: 'The menu is too blurry to read.' }), /blurry/); assert.throws(() => Q.readAnswer(null), /didn't come back/);
+  assert.equal(Q.sample({ kind: 'out' }).options[0].items[0].basis, 'published');
+});
+await t('asking: searches, a pause, words instead of the tool, and search switched off', async () => {
+  await S.saveSettings({ apiKey: 'k' });
+  const sent = [], real = globalThis.fetch, hit = { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: 'https://grill.test/menu/nutrition' }] };
+  const use = { type: 'tool_use', id: 'u', name: 'suggest_meals', input: { where: 'Grill', options: [{ title: 'Tacos', foods: [taco] }] } };
+  const play = (...l) => { sent.length = 0; globalThis.fetch = async (_, o) => { sent.push(JSON.parse(o.body)); const [status, j] = l.shift(); return new Response(JSON.stringify(j), { status }); }; };
+  try {
+    play([200, { stop_reason: 'pause_turn', content: [hit] }], [200, { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tacos!' }] }], [200, { stop_reason: 'tool_use', content: [use] }]);
+    let r = await Q.suggest({ kind: 'out', place: 'Grill', pics: [] });
+    assert.equal(r.options[0].items[0].basis, 'published'); assert.deepEqual(sent.map((b) => b.messages.length), [1, 2, 4]); assert.ok(sent[0].tools.some((x) => x.name === 'web_search') && !sent[0].tool_choice);
+    play([400, { error: { message: 'Web search is not enabled for this organization.' } }], [200, { stop_reason: 'tool_use', content: [use] }]);
+    r = await Q.suggest({ kind: 'out', place: 'Grill', pics: [] }); assert.equal(r.options[0].items[0].basis, 'estimate'); assert.ok(/search is off/.test(r.note)); assert.equal(sent[1].tools.length, 1);
+    play([200, { stop_reason: 'tool_use', content: [use] }]); await Q.suggest({ kind: 'out', place: '', pics: ['AAA'] }); assert.equal(sent[0].tools.length, 1); assert.equal(sent[0].messages[0].content[0].type, 'image');
+    play([401, { error: { message: 'invalid x-api-key' } }]); await assert.rejects(Q.suggest({ kind: 'out', place: 'Grill', pics: [] }), /x-api-key/);
+  } finally { globalThis.fetch = real; await S.saveSettings({ apiKey: '' }); }
 });
 console.log(`food checks passed (${n})`);

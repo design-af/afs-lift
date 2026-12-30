@@ -8,6 +8,7 @@
     "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs && node scripts/test-food.mjs && node scripts/test-label.mjs && node scripts/test-plan.mjs && node scripts/test-fasting.mjs && node scripts/test-move.mjs && node scripts/test-week.mjs",
     "test:ui": "python3 scripts/test-ui.py",
     "test:food": "python3 scripts/test-food-ui.py",
+    "test:ask": "python3 scripts/test-ask-ui.py",
     "test:widgets": "python3 scripts/test-widgets-ui.py",
     "test:fasting": "python3 scripts/test-fasting-ui.py",
     "test:week": "python3 scripts/test-week-ui.py",

@@ -51,6 +51,7 @@ import { sheetScan, sheetScanPaste } from './ui/scans.js';
 import { sheetWeightImport } from './ui/weights.js';
 import { sheetMfImport } from './ui/macrofactor.js';
 import { sheetRestore, sheetTransfer } from './ui/transfer.js';
+import { sheetFoodAsk } from './ui/food-ask.js';
 import { sheetReorder } from './ui/reorder.js';
 import './ui/swipe.js';
 import { sheetGenerate } from './ui/sheets-generate.js';
@@ -82,6 +83,7 @@ Object.assign(SHEETS, {
   npcheck: sheetCheckin,
   last7: sheetLast7,
   foodfill: sheetFoodFill,
+  foodask: sheetFoodAsk,
   staples: sheetStaples,
   staple: sheetStaple,
   supps: sheetSupps,
