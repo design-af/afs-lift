@@ -49,10 +49,11 @@ export function status(p, date = iso()) {
 
 // ---- what you burn: the starting number, handed over to your own logs as they build up. The logs count in full
 // after three weeks with at least 8 weigh-ins; until then it's a mix, so one salty dinner can't swing it.
+// The food has to cover the time the weight does: three days in four.
 export function burnFrom(prior, days, weights) {
   const e = L.expenditureFrom(days, weights, { days: 5, weighs: 3, span: 6 });
   if (!e.ready) return { kcal: prior, share: 0, ...e, own: null };
-  const share = Math.min(1, e.days / 21) * Math.min(1, e.weighs / 8) * Math.min(1, e.span / 20);
+  const share = Math.min(1, e.days / Math.max(21, e.span * 0.75)) * Math.min(1, e.weighs / 8) * Math.min(1, e.span / 20);
   return { ...e, own: e.kcal, share, kcal: Math.round((e.kcal * share + prior * (1 - share)) / 10) * 10 };
 }
 // a starting number worked out from lean mass keeps up with your weight and your scans until the logs take over
@@ -60,7 +61,16 @@ export function priorNow(p, date = iso()) {
   const me = p.how === 'guess' && p.act && B.at(L.weightNow(date)?.kg, B.base(date));
   return me ? Math.round((B.resting(me.lean) * p.act) / 10) * 10 : p.burn;
 }
-export const burnNow = (p, date = iso()) => { const { days, weights } = L.window(date); return burnFrom(priorNow(p, date), days, weights); };
+// Someone who weighs in once a week has four readings in four weeks, and one off day tilts those by hundreds of
+// calories. So with fewer than 8 it looks back eight weeks, which is about as steady as daily ones over four.
+export const LONG = 56, STEADY = 8;
+export function burnNow(p, date = iso()) {
+  let w = L.window(date);
+  if (new Set(w.weights.map((x) => x.date)).size < STEADY) w = L.window(date, LONG);
+  return { ...burnFrom(priorNow(p, date), w.days, w.weights), lastWeigh: w.weights.reduce((a, x) => (x.date > a ? x.date : a), '') };
+}
+// enough to judge a week by the trend when the week itself has under two weigh-ins: four over three weeks, the last one recent
+export const trendOk = (b, end) => b.own != null && b.weighs >= 4 && b.span >= 20 && gap(b.lastWeigh, end) <= 10;
 // grams of protein for each kg you weigh, once it's worked out from lean mass
 export function proteinAt(p, kg, date = iso()) {
   const me = p.per === 'lean' && B.at(kg, B.base(date));
@@ -117,9 +127,10 @@ export function checkin(p, wk) {
   const b = burnNow(p, end), kg = L.weightNow(C.addDays(end, -1))?.kg || p.kg;
   const before = F.baseTarget(C.addDays(end, -1)), turn = last || next.i !== was.i;
   const plan = (was.phase.rate / 100) * (w.kg || kg);
-  const out = { week: wk, date: end, w, burn: b, kg, plan, before, last, turn, next, why: '' };
+  const trend = w.weighs < 2 && trendOk(b, end);
+  const out = { week: wk, date: end, w, trend, change: trend ? b.perWeek : w.change, burn: b, kg, plan, before, last, turn, next, why: '' };
   // same phase and too little to go on: leave it
-  if (!turn && before && (w.full < 4 || w.weighs < 2)) return { ...out, after: before, hold: true, why: w.full < 4 ? `Only ${w.full} full day${w.full === 1 ? '' : 's'} of food this week, so your targets stay as they are.` : 'Not enough weigh-ins this week to judge it, so your targets stay as they are.' };
+  if (!turn && before && (w.full < 4 || (w.weighs < 2 && !trend))) return { ...out, after: before, hold: true, why: w.full < 4 ? `Only ${w.full} full day${w.full === 1 ? '' : 's'} of food this week, so your targets stay as they are.` : 'Not enough weigh-ins to judge it, so your targets stay as they are. It takes two in the week, or one a week for about four weeks.' };
   let t = targetFor(p, b.kcal, kg, next.phase, end);
   // within a phase, move in steps you can live with
   if (!turn && before && Math.abs(t.kcal - before.kcal) > MAX_STEP) { t = { ...t, ...L.macros(before.kcal + Math.sign(t.kcal - before.kcal) * MAX_STEP, kg, proteinAt(p, kg, end), p.fat) }; out.why = `A bigger change is due. This takes ${MAX_STEP} kcal of it now and looks again next week.`; }
@@ -127,7 +138,7 @@ export function checkin(p, wk) {
   return { ...out, after: asTarget(p, t), notes: t.notes };
 }
 export async function applyCheckin(p, c, accept, today = iso()) {
-  const rec = { week: c.week, date: today, burn: c.burn.kcal, share: c.burn.share, kg: c.kg, change: c.w.change, plan: c.plan, full: c.w.full, kcal: c.w.kcal, p: c.w.p, before: c.before?.kcal || 0, after: accept ? c.after.kcal : c.before?.kcal || 0, applied: !!accept && !c.hold };
+  const rec = { week: c.week, date: today, burn: c.burn.kcal, share: c.burn.share, kg: c.kg, change: c.change, ...(c.trend ? { trend: true } : {}), plan: c.plan, full: c.w.full, kcal: c.w.kcal, p: c.w.p, before: c.before?.kcal || 0, after: accept ? c.after.kcal : c.before?.kcal || 0, applied: !!accept && !c.hold };
   if (accept && !c.hold) await F.setTarget(c.after, today);
   await S.put('foodprogs', { ...p, checkins: [...(p.checkins || []).filter((x) => x.week !== c.week), rec] });
 }

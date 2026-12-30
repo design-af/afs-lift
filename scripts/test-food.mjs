@@ -478,6 +478,24 @@ await t('recomposition numbers slide with body fat', () => {
   near(B.recomp(32, 'm').cal, -0.2, 1e-9); near(B.recomp(15, 'm').cal, -0.1, 1e-9); assert.ok(B.recomp(10, 'm').cal > 0); near(B.recomp(25, 'f').cal, -0.1, 1e-9);
   assert.equal(B.fatShare(35, 'm'), 0.35); assert.equal(B.fatShare(10, 'm'), 0.25);
 });
+await t('check-in with one weigh-in a week: goes by the trend, never by a single reading, and only when accepted', async () => {
+  const wipe = async () => { for (const c of ['records', 'foodlog', 'foodprogs']) await S.delMany(c, S.data[c].map((x) => x.id)); await S.saveSettings({ foodTargets: [], foodDays: {} }); };
+  const start = '2026-05-04', p = { ...cut, id: 'pw', start, phases: [{ rate: -0.5, weeks: 12 }] }, end = (wk) => C.addDays(start, 7 * wk);
+  const seed = async (weeks, wk, { kg = (i) => 80 - i * 0.3, skip = [] } = {}) => {
+    await wipe(); await S.put('foodprogs', p); await F.setTarget({ kcal: 2160, p: 160, c: 218, f: 72, prog: 'pw' }, start);
+    for (let i = 0; i < weeks * 7; i++) await F.log([{ food: food('meal', 100, 8, 10, 3), qty: 2000, u: 'g' }], C.addDays(end(wk), -1 - i), 700);
+    for (let i = 0; i < weeks; i++) if (!skip.includes(weeks - 1 - i)) await S.put('records', { id: 'w' + i, measureId: 'bodyweight', date: C.addDays(end(wk), -3 - 7 * (weeks - 1 - i)), value: kg(i) });
+  };
+  await seed(3, 3); let c = N.checkin(p, 3); assert.equal(c.w.weighs, 1); assert.equal(c.hold, true); assert.equal(c.trend, false); assert.match(c.why, /one a week for about four/);
+  await seed(4, 4); c = N.checkin(p, 4); assert.equal(c.trend, true); near(c.change, -0.3, 0.001); assert.equal(c.hold, undefined); assert.notEqual(c.after.kcal, 2160); assert.ok(Math.abs(c.after.kcal - 2160) <= N.MAX_STEP);
+  assert.equal(F.targetOn(end(4)).kcal, 2160); // proposed, not set
+  await N.applyCheckin(p, c, false, end(4)); assert.equal(F.targetOn(end(4)).kcal, 2160); assert.equal(S.get('foodprogs', 'pw').checkins[0].trend, true);
+  await seed(8, 8); let b = N.burnNow(p, end(8)); assert.equal(b.weighs, 8); assert.equal(b.share, 1); near(b.kcal, 2000 + (0.3 * 7700) / 7, 6); // eight weeks of them count in full
+  await seed(6, 6, { skip: [0] }); c = N.checkin(p, 6); assert.equal(c.w.weighs, 0); assert.equal(c.trend, true); // a few days late is fine
+  await seed(6, 6, { skip: [0, 1] }); c = N.checkin(p, 6); assert.equal(c.trend, false); assert.equal(c.hold, true); // two weeks without isn't
+  await seed(8, 8); await S.delMany('foodlog', S.data.foodlog.filter((e) => e.date < C.addDays(end(8), -21)).map((e) => e.id)); b = N.burnNow(p, end(8)); assert.ok(b.share < 0.6, String(b.share)); // three weeks of food can't speak for eight of weight
+  await wipe();
+});
 await t('a program works from lean mass, and follows your weight and scans', async () => {
   for (const r of [...S.data.records]) await S.del('records', r.id);
   await S.saveSettings({ sex: 'm' });

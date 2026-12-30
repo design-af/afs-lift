@@ -38,8 +38,8 @@ export function expenditureFrom(days, weights, need = NEED) {
   return { ready: true, kcal: Math.round((intake - slope * KCAL_PER_KG) / 10) * 10, intake: Math.round(intake), perWeek: slope * 7, ...have, span };
 }
 // the last four weeks of fully logged days (never today, which isn't over) and weigh-ins
-export function window(today = C.isoDate(new Date())) {
-  const from = C.addDays(today, -NEED.window);
+export function window(today = C.isoDate(new Date()), back = NEED.window) {
+  const from = C.addDays(today, -back);
   const dates = [...new Set(S.data.foodlog.map((e) => e.date))].filter((d) => d >= from && d < today && F.dayState(d) === 'full');
   const weights = S.data.records.filter((r) => r.measureId === 'bodyweight' && r.value > 0 && r.date >= from && r.date <= today).map((r) => ({ date: r.date, kg: r.value }));
   return { days: dates.map((date) => ({ date, kcal: F.dayTotal(date).kcal })), weights };

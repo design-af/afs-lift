@@ -486,6 +486,14 @@ async def homing(b, errs):
     check('and the section stays open', await pg.locator('#reminders[open]').count() == 1)
     await pg.click('#reminders [data-k=check]'); await T(300); check('and check-ins too', await notes() == {}, await notes())
     await pg.click('#reminders [data-k=weigh]'); await T(200); await pg.fill('#rm-at', '19:30'); await T(300); n = await notes(); check('the time can be changed', at(n, 4501) == await pg.evaluate(f"() => +new Date('{day(7)}T19:30:00')"), n)
+    # one weigh-in a week: the check-in goes by the trend, and changes nothing until it's accepted
+    ago = lambda n: str(__import__('datetime').date(2027, 1, 6) - __import__('datetime').timedelta(days=n))
+    weekly = {'foodprogs': [{**np, 'start': ago(35), 'checkins': [{'week': 4, 'date': ago(7), 'burn': 2600, 'full': 7, 'before': 2200, 'after': 2200}]}], 'records': [rec(ago(3 + 7 * i), 88 + i * .3) for i in range(5)], 'foodlog': [FOOD(f'k{i}{j}', ago(i), 600 + j * 200, 1000) for i in range(1, 36) for j in (0, 1)]}
+    pg3 = await page(b, errs, weekly); await tab(pg3, 'home'); await pg3.click('.hcheck .primary'); await T(300); t = await pg3.inner_text('#layer'); was = (await pg3.evaluate(DUMP))['settings']['foodTargets']
+    check('a check-in with one weigh-in a week goes by the trend', 'trend a week' in t.lower() and '5 weigh-ins over 4 weeks' in t and 'Not enough' not in t, t)
+    if os.environ.get('SHOT'): await pg3.screenshot(path=f"{os.environ['SHOT']}/home-trend.png")
+    check('and leaves the targets alone until you say so', await pg3.locator('[data-act=npaccept][data-v="0"]').count() == 1 and len(was) == 1)
+    await pg3.click('[data-act=npaccept][data-v="1"]'); await T(300); check('then sets them', len((await pg3.evaluate(DUMP))['settings']['foodTargets']) == 2)
     # no targets, no weigh-ins, no program: still tidy
     pg = await page(b, errs, {}, {'foodTargets': []}); T = pg.wait_for_timeout; await tab(pg, 'home'); await shot('empty'); t = await pg.locator('.home .hstats').nth(1).inner_text(); check('with nothing set up it shows what was eaten', 'eaten' in t and 'Weigh in' in t and await pg.locator('.hcheck').count() == 0, t)
 
