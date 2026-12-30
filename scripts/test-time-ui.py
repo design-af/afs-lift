@@ -87,6 +87,7 @@ async def choosing(a):
     check('one exercise to tomorrow', await a.on(N) == ['c1', 'c2'] and 'b2' in await a.on(Y), await a.on(N))
     pg = await a.open(); await a.go('[data-act=leftdrop]'); check('leaving it there takes the card away', await pg.locator('.carry.left').count() == 0 and len(await a.on(Y)) == 6)
     await a.go('.daybar [data-act=day][data-d="-1"]')
+    await pg.locator('.wex:has-text("Hammer Curl") .wexh [data-act=wcollapse]').click(); await a.T() # (a finished workout is folded)
     await pg.locator('.wex:has-text("Hammer Curl") [data-act=wmenu]').click(); await a.T(); await a.go('.asrow[data-k=move]')
     check("an exercise's own menu moves it", await pg.locator('[data-chg=copypick]:checked').count() == 1 and await pg.input_value('#cp-to') == D)
     await a.go('[data-act=copydo]'); check('to today', await a.on(D) == ['c1', 'c2'])

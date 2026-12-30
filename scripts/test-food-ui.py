@@ -40,6 +40,11 @@ def sheet(tabs):
             z.writestr(f'xl/worksheets/s{i}.xml', '<worksheet><sheetData>' + ''.join('<row>' + ''.join(f'<c r="{chr(65 + c)}{r + 1}" t="inlineStr"><is><t>{esc(v)}</t></is></c>' for c, v in enumerate(row)) + '</row>' for r, row in enumerate(rows)) + '</sheetData></worksheet>')
     return out.getvalue()
 
+# the message at the bottom can lie over the buttons at the end of a short day
+quiet = lambda pg: pg.locator('#toast').wait_for(state='hidden', timeout=8000)
+# hours that have passed start folded: open them all
+async def unfold(pg):
+    while await pg.locator('.fh.shut').count(): await pg.locator('.fh.shut').first.click(); await pg.wait_for_timeout(100)
 async def flow(b, w, h, full):
     errs = []
     try: await steps(b, w, h, full, errs)
@@ -123,7 +128,7 @@ async def steps(b, w, h, full, errs):
         await pg.evaluate("() => document.querySelector('#layer .sheet .scroll').scrollTo(0, 9999)"); await shot('05n-mf-foods')
         await pg.click('#layer details summary'); await T(); await pg.locator('#layer details [data-chg=mfwhole]').nth(3).uncheck(); await T(); check('any day can be left out, and the list stays open', '2 days left out' in (await txt('#layer .ffoot')).lower() and await pg.locator('#layer details[open]').count() == 1)
         await pg.click('[data-act=mfbring]'); await T(500); check('it says what was added', '58 foods and 2 for your library' in await txt('#toast'), await txt('#toast')); await back(9); await pg.click('[data-tab=food]'); await T()
-        await pg.click('[data-act=foodmenu]'); await T(); await pg.fill('#fday', old(60)); await T(400); t = await txt('.food'); check('past days show their food', 'House Curry' in t and '900' in t, t[:400]); await shot('05o-mf-day')
+        await pg.click('[data-act=foodmenu]'); await T(); await pg.fill('#fday', old(60)); await T(400); await unfold(pg); t = await txt('.food'); check('past days show their food', 'House Curry' in t and '900' in t, t[:400]); await shot('05o-mf-day')
         await pg.click('[data-act=foodadd]'); await T(); await pg.click('.ftabs button:has-text("Library")'); await T(); await pg.click('[data-act=foodlib][data-v=recipe]'); await T(); check('recipes are in the library', 'Oats Twice' in await txt('#layer .sheet')); await shot('05p-mf-library')
         await give(('log.csv', (head + days + shared).encode())); check('the same file again adds nothing', await pg.locator('[data-act=mfbring]').is_disabled() and '58 foods already' in await txt('#layer .sheet'), (await txt('#layer .sheet'))[:400]); await back(9); await pg.click('[data-tab=food]'); await T()
         await pg.click('[data-act=foodmenu]'); await T(); await pg.click('.modal [data-m=today], #modal [data-m=today]'); await T()
@@ -167,11 +172,11 @@ async def steps(b, w, h, full, errs):
         await pg.fill('#food-q', 'My blend'); await T(300); await pg.click('[data-act=suppown]'); await T(); check('one that is not found can be typed in', await pg.input_value('#sp-name') == 'My blend'); await pg.fill('#sp-caf', '150'); await pg.fill('#sp-at', '15:00'); await pg.press('#sp-at', 'Tab'); await T(); await shot('12-supplement'); await pg.click('[data-act=suppsave]'); await T()
     else: await back()
     n = 3 if full else 2; daily = lambda: txt('[data-act=suppsall]'); check('the Daily button has them all', f'0/{n}' in await daily(), await daily())
-    if full: await pg.click('.fendgo [data-act=supps]'); await T(); await shot('12b-supplements'); await back()
+    if full: await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await shot('12b-supplements'); await back()
     await pg.click('[data-act=suppsall]'); await T(); check('one tap logs them all, each on its own', f'{n}/{n}' in await daily() and await pg.locator('.frow.supp').count() == n and 'Logged' in await txt('#toast'), await daily()); await shot('12a-daily')
     check('at the time of the tap', await pg.locator('.fhour.now .frow.supp').count() == n)
     await pg.click('[data-act=suppsall]'); await T(); check('a second tap logs nothing twice', await pg.locator('.frow.supp').count() == n and 'Already logged' in await txt('#toast'))
-    await pg.click('.frow.supp:has-text("Creatine") .fline'); await T(); b = await txt('.fselbar'); check('one can be edited, moved or removed', all(x in b for x in ('Edit supplement', 'Move', 'Remove')) and 'Recipe' not in b, b); await shot('12a-daily-one')
+    await unfold(pg); await pg.click('.frow.supp:has-text("Creatine") .fline'); await T(); b = await txt('.fselbar'); check('one can be edited, moved or removed', all(x in b for x in ('Edit supplement', 'Move', 'Remove')) and 'Recipe' not in b, b); await shot('12a-daily-one')
     await pg.click('[data-act=foodmove]'); await T(); await pg.click('[data-act=fmstep][data-v="-60"]'); await pg.click('[data-act=fmgo]'); await T(); check('and moves', '1 supplement moved' in await txt('#toast') or 'another time' in await txt('#toast'), await txt('#toast'))
     while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
     if await pg.locator('.fselbar').count(): await pg.click('[data-act=foodunsel]'); await T()
@@ -180,14 +185,14 @@ async def steps(b, w, h, full, errs):
     check('a logged supplement counts', await pg.locator('.frow.supp').count() == 1 and f'1/{n}' in await daily())
     # one taken now and then: off the list, logged with + when it's taken
     n0 = await daily(); caf = lambda: pg.get_attribute('[data-act=caffeine]', 'aria-label'); c0 = await caf()
-    await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppnew]'); await T(); await pg.click('[data-act=suppadds][data-v="1"]'); await pg.fill('#food-q', 'preworkout'); await T(300); await shot('12c-supp-sometimes'); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
+    await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppnew]'); await T(); await pg.click('[data-act=suppadds][data-v="1"]'); await pg.fill('#food-q', 'preworkout'); await T(300); await shot('12c-supp-sometimes'); await pg.locator('#food-res [data-act=foodquickadd]').first.click(); await T()
     check('it says which kind it became', 'added to Sometimes' in await txt('#toast'), await txt('#toast')); await back(); t = await txt('#layer .sheet'); check('the page keeps the two apart', 'all logged together' in t.lower() and 'Logged only when you take one' in t, t); await shot('12d-supp-kinds'); await back()
     check('it stays off the day until taken', await pg.locator('.frow.supp:has-text("Pre-workout")').count() == 0 and await caf() == c0 and await daily() == n0, await caf())
     take = '.ffood:has-text("Pre-workout") [data-act=supptick]'
-    await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click(take); await T(); await shot('12f-supp-taken'); await back(); check('Log puts it on the day, with its caffeine', await pg.locator('.frow.supp:has-text("Pre-workout")').count() == 1 and await caf() != c0 and await daily() == n0 and 'Logged Pre-workout' in await txt('#toast'), await caf())
+    await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click(take); await T(); await shot('12f-supp-taken'); await back(); check('Log puts it on the day, with its caffeine', await pg.locator('.frow.supp:has-text("Pre-workout")').count() == 1 and await caf() != c0 and await daily() == n0 and 'Logged Pre-workout' in await txt('#toast'), await caf())
     await pg.click('#toast .tact'); await T(300); check('and Undo takes it back', await caf() == c0 and await pg.locator('.frow.supp:has-text("Pre-workout")').count() == 0)
-    await pg.click('.fendgo [data-act=supps]'); await T(); row = pg.locator('.ffood:has-text("Creatine")'); await row.locator('[data-act=suppkind][data-v="1"]').click(); await T(); await back(); check('a sometimes one leaves the Daily button', await daily() != n0, await daily())
-    await pg.click('.fendgo [data-act=supps]'); await T(); await row.locator('[data-act=suppkind][data-v=""]').click(); await T(); await pg.locator('[data-act=suppopen]:has-text("Pre-workout")').click(); await T(); check('a sometimes one has no days or time', await pg.locator('#sp-at').count() == 0); await shot('12h-supp-form'); await pg.click('[data-act=suppdel]'); await T(); await pg.locator('.modal button:has-text("Delete"), #modal button:has-text("Delete")').first.click(); await T(300); await back()
+    await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); row = pg.locator('.ffood:has-text("Creatine")'); await row.locator('[data-act=suppkind][data-v="1"]').click(); await T(); await back(); check('a sometimes one leaves the Daily button', await daily() != n0, await daily())
+    await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await row.locator('[data-act=suppkind][data-v=""]').click(); await T(); await pg.locator('[data-act=suppopen]:has-text("Pre-workout")').click(); await T(); check('a sometimes one has no days or time', await pg.locator('#sp-at').count() == 0); await shot('12h-supp-form'); await pg.click('[data-act=suppdel]'); await T(); await pg.locator('.modal button:has-text("Delete"), #modal button:has-text("Delete")').first.click(); await T(300); await back()
     check('switching back makes it a daily again', await daily() == n0, await daily())
 
     # caffeine
@@ -247,6 +252,7 @@ async def steps(b, w, h, full, errs):
     await pg.click('[data-act=foodownsave]'); await T()
     check('own food opens ready to log', '210' in await txt('#fi-out'), await txt('#fi-out')); await back(2)
     # edit an entry, partial day, survives a reload
+    await unfold(pg)
     await pg.locator('.frow .fline').first.click(); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.fill('#fi-qty', '4'); await shot('23-edit'); await pg.click('[data-act=fisave]'); await T()
     check('an entry can be changed', '4 ' in await pg.locator('.frow small').first.inner_text())
     await pg.click('[data-act=foodmenu]'); await T(); await shot('24-menu'); await pg.click('.modal', position={'x': 5, 'y': 5}); await T()
@@ -323,7 +329,7 @@ async def search(b, w, h):
     await pg.click('.fbox[data-act=suppnew], .fendgo [data-act=supps]'); await T(); await pg.evaluate("() => document.querySelector('#layer [data-act=suppnew]')?.click()"); await T(300); await find('zzqx'); await pg.click('[data-act=suppown]'); await T(); await pg.fill('#sp-name', long); await pg.click('[data-act=suppsave]'); await T(300)
     while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
     await pg.click('[data-act=suppsall]'); await T(); check('a long name fits its row', all(await pg.evaluate("() => { const r = document.querySelector('.frow.supp').getBoundingClientRect(); return [r.right <= innerWidth, r.height < 70]; }")))
-    await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]'); await T(); await pg.fill('#sp-short', 'Multi'); await shot('38-short'); await pg.click('[data-act=suppsave]'); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
+    await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]'); await T(); await pg.fill('#sp-short', 'Multi'); await shot('38-short'); await pg.click('[data-act=suppsave]'); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
     check('its short name is on the day', (await txt('.frow.supp .fname1 b')).strip() == 'Multi')
     await pg.click('.ffoot [data-act=foodadd]'); await T(400); await find('banana'); await pg.locator('.ffood:has-text("Banana") [data-act=foodquickadd]').first.click(); await T(); await pg.locator('#layer [data-act=back]').first.click(); await T()
     await pg.locator('.frow .fline').first.click(); await T(); await pg.click('[data-act=foodeditsel]'); await T(); await pg.click('[data-act=fishort]'); await T(); await pg.fill('#fsn', 'Nana'); await pg.click('.modal [data-m=set]'); await T(); await shot('39-food-name'); await pg.locator('#layer [data-act=back]').first.click(); await T()
@@ -333,7 +339,7 @@ async def search(b, w, h):
     await pg.evaluate('''async () => { const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); }); const tx = db.transaction(['supps', 'kv'], 'readwrite');
       tx.objectStore('supps').put({ id: 'oil', name: 'Fish Oil', brand: '', dose: '100 g', n: { kcal: 900, f: 100 }, days: [], at: null, order: 1 });
       const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, dosesFixed: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
-    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('a dose saved for 100 g asks for its dose', 'needs its dose' in await txt('.fendgo')); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); await pg.fill('#sp-cal', '15'); await shot('41-dose'); await pg.click('[data-act=suppsave]'); await T(300)
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); check('a dose saved for 100 g asks for its dose', 'needs its dose' in await txt('.fendgo')); await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); await pg.fill('#sp-cal', '15'); await shot('41-dose'); await pg.click('[data-act=suppsave]'); await T(300)
     await pg.click('[data-act=suppopen]:has-text("Fish Oil")'); await T(); check('and takes it from the label', await pg.input_value('#sp-kcal') == '15', await pg.input_value('#sp-kcal'))
     while await pg.locator('#layer.open [data-act=back]').count(): await pg.locator('#layer.open [data-act=back]').first.click(); await T()
     # the same supplements as saved by build 17, and then added again by barcode
@@ -341,7 +347,7 @@ async def search(b, w, h):
       const s = { id: 'old', name: 'Mens old multi', brand: 'Bayer', dose: '1 serving (1 g)', n: { ca: 2.1, mg: 1.2, zn: 0.11, va: 9, vc: 0.99, vd: 0.25, ve: 0.15, b6: 0.02, fo: 4, b12: 0.06 }, days: [], at: null, order: 2 };
       tx.objectStore('supps').put(s); tx.objectStore('supplog').put({ id: day + '|old', supp: 'old', date: day, min: 500, name: s.name, dose: s.dose, n: s.n });
       const g = tx.objectStore('kv').get('settings'); g.onsuccess = () => tx.objectStore('kv').put({ ...g.result, dosesFixed: false }, 'settings'); await new Promise((r) => { tx.oncomplete = r; }); }''')
-    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]:has-text("Mens old multi")'); await T()
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=food]'); await T(300); await quiet(pg); await pg.click('.fendgo [data-act=supps]'); await T(); await pg.click('[data-act=suppopen]:has-text("Mens old multi")'); await T()
     check('a multivitamin saved at 1% matches its label', [await pg.input_value(f'#sp-{k}') for k in ('ca', 'vd', 'zn', 'b1', 'iod')] == ['210', '25', '11', '1.32', '150']); await pg.locator('#sp-iod').scroll_into_view_if_needed(); await shot('42-multi-fixed')
     await pg.locator('#layer [data-act=back]').first.click(); await T(); await pg.click('[data-act=suppnew]'); await T(400); r = await find('one a day men'); check('its label is in the search', 'One A Day' in r, r[:200]); await shot('43-search-label')
     async def scan(code):

@@ -24,6 +24,7 @@ Obtainium tracks this repo's releases and installs updates.
 - **Supersets**: link exercises for a day (or give program items the same letter); saving a set moves you to the next exercise and rests after the last.
 - **Program prescriptions**: weight with linear / rep-range progression, % of a training max (TM rises when you hit every rep), or an RPE target (weight estimated from your recent best). Phases scale weights and set reps for a range of weeks; deload weeks too.
 - **Set blocks**: one exercise in a program can hold several groups of sets (e.g. a top set and back-offs), each progressing on its own. Targets come from, in order: a % of an earlier block as lifted today, that block's own last result, then your RPE-aware estimated max.
+- **Folding**: a finished exercise folds when the next set is logged on another one, and all of them once the workout is complete; in the Macros log, hours fold once they've passed. What you open or fold yourself holds.
 - **Swap exercise** for one workout or the rest of a program run.
 - **RPE / RIR** per set, **sets per muscle group**, **week streak**, **weekly report**.
 - **Body**: 7-entry moving average, progress photos with side-by-side compare.

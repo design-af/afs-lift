@@ -259,8 +259,30 @@ function rollup(list, e, finished, prs, allBtn = '') {
   }
   const skipped = list.filter((s) => s.skipped && !C.isDone(s)).length;
   // the summary, with the filled double check at the end of the line, under the chevron
-  return `<div class="wrollrow"><button class="wsum wroll" data-act="wcollapse" data-id="${list[0]?.exerciseId}" data-f="1">${icon('check')}<span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}${p.pr ? '<i class="wpr"></i>' : ''}`).join(' · ')}${skipped ? ` <small class="muted">· ${skipped} skipped</small>` : ''}</span></button>${allBtn}</div>`;
+  return `<div class="wrollrow"><button class="wsum wroll" data-act="wcollapse" data-id="${list[0]?.exerciseId}">${icon('check')}<span>${parts.map((p) => `${esc(p.t)}${p.n > 1 ? ` <small>×${p.n}</small>` : ''}${p.pr ? '<i class="wpr"></i>' : ''}`).join(' · ')}${skipped ? ` <small class="muted">· ${skipped} skipped</small>` : ''}</span></button>${allBtn}</div>`;
 }
+
+// Folding in the list view. 'open' and 'left' (sets still to do; 'left' once you've finished the workout),
+// 'last' (complete, and nothing has been logged since on another exercise), 'done', 'skip' and 'over' (complete, as is
+// the whole workout). The last logged set is by the time it was logged, not by the order on the page.
+const complete = (list) => list.every((s) => C.isDone(s) || s.skipped);
+export function foldState(date, exId) {
+  const all = setsOn(date), list = all.filter((s) => s.exerciseId === exId), end = clockOf(date)?.end;
+  // (sets added after you finished are still to do)
+  if (!complete(list)) return end && !list.some((s) => !C.isDone(s) && !s.skipped && s.t > end) ? 'left' : 'open';
+  if (end || complete(all)) return 'over';
+  if (!list.some(C.isDone)) return 'skip';
+  const at = (mine) => Math.max(0, ...all.filter((s) => C.isDone(s) && (s.exerciseId === exId) === mine).map((s) => s.at || 0));
+  return at(false) > at(true) ? 'done' : 'last';
+}
+// What you folded or opened yourself holds until the exercise moves on to another state. One opened after the
+// workout is over stays open while you change it.
+export function isFolded(date, exId) {
+  const st = foldState(date, exId), by = ui.collapsed?.[date + exId];
+  if (by && (by.st === st || (by.st === 'over' && st === 'left' && !by.v))) return by.v;
+  return st !== 'open' && st !== 'last';
+}
+export const setFold = (date, exId, v) => { (ui.collapsed ||= {})[date + exId] = { st: foldState(date, exId), v }; };
 
 export function exerciseSection(exId, list, n, focus = null) {
   const e = ex(exId);
@@ -272,11 +294,10 @@ export function exerciseSection(exId, list, n, focus = null) {
   const prs = prsFor(exId);
   const prevOf = previousFor(list, e, ui.date);
   const exNote = S.get('notes', `${ui.date}|${exId}`);
-  // a finished exercise rolls up in the list (tap the arrow to open it again)
   const open = list.filter((s) => !C.isDone(s) && !s.skipped);
   const finished = list.length > 0 && !open.length && list.some(C.isDone);
   const allSkipped = list.length > 0 && !open.length && !list.some(C.isDone);
-  const collapsed = (ui.collapsed || {})[ui.date + exId] ?? (finished || allSkipped);
+  const collapsed = isFolded(ui.date, exId);
   const weighted = e?.type === 'weight_reps' || e?.type === 'reps';
   const cardio = e?.type === 'distance_time' || e?.type === 'time';
   // the plan line: what to do, intentionally placed; the how-to cue sits on its own below
@@ -390,9 +411,9 @@ export function exerciseSection(exId, list, n, focus = null) {
       <span class="wnum" aria-label="Exercise ${n}">${String(n).padStart(2, '0')}</span>
       <div class="wnamebox"><span class="wcat">${esc(cat(e).name)}${soreTag(e, ui.date, true)}</span><button class="wname" data-act="exinfo" data-id="${exId}">${esc(e?.name || 'Deleted exercise')}</button></div>
       ${maxTag}
-      <button class="icon" data-act="wcollapse" data-id="${exId}" data-f="${finished || allSkipped ? 1 : ''}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
+      <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
-    ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}" data-f="1">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
+    ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${setupLine}
     <div class="plwrap" data-plex="${exId}">${open.length ? plStepsHtml(e, list) : ''}</div>

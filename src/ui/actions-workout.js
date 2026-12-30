@@ -7,7 +7,7 @@ import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
 import { $, W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, today, unit, We, uOf, needsKg, setKg } from './core.js';
-import { actionSheet, dayGroups, dayOrder, short } from './log.js';
+import { actionSheet, dayGroups, dayOrder, isFolded, setFold, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { checkWorkoutDone, restFor } from './actions.js';
 import * as T from '../programTag.js';
@@ -55,7 +55,7 @@ A.wcheck = async (d) => {
   const grp = P.supersetOf(s.date, s.exerciseId);
   labelRest(s.date, s.exerciseId);
   if (restsAfter(saved)) Timer.start(restFor(e, saved));
-  anchorEx(s.exerciseId); // no jumping: the exercise stays put even when it rolls up
+  anchorEx(s.exerciseId); // no jumping: the exercise stays put when one above it, or itself, folds
   render();
   await checkWorkoutDone(s.date);
 };
@@ -133,7 +133,7 @@ export function openSets() {
   if (!next) return render();
   const exId = next.exerciseId;
   ui.focus = { unit: doOrder(date).find((u) => u.members.includes(exId)).members[0], sel: next.id };
-  (ui.collapsed ||= {})[date + exId] = false;
+  setFold(date, exId, false);
   render();
   const sc = $('#main .wscroll'), sec = document.getElementById('wx-' + exId);
   if (!sc || !sec) return; // focus view shows only that set
@@ -200,6 +200,7 @@ export async function quickLog(id) {
   labelRest(s.date, s.exerciseId);
   const grp = P.supersetOf(s.date, s.exerciseId);
   if (restsAfter(saved)) Timer.start(restFor(e, saved));
+  anchorEx(s.exerciseId);
   render();
   await checkWorkoutDone(s.date);
 }
@@ -250,7 +251,7 @@ A.waddset = async (d) => {
   await S.put('sets', base);
   render();
 };
-A.wcollapse = (d) => { ui.collapsed ||= {}; const k = ui.date + d.id; ui.collapsed[k] = !(ui.collapsed[k] ?? !!d.f); anchorEx(d.id, ui.collapsed[k] ? 'bottom' : 'top'); render(); };
+A.wcollapse = (d) => { const v = !isFolded(ui.date, d.id); setFold(ui.date, d.id, v); anchorEx(d.id, v ? 'bottom' : 'top'); render(); };
 // Complete all: log every remaining set of an exercise as planned, in order (so back-offs follow the top
 // set). When they're all done the button undoes them instead.
 A.wall = async (d) => {
@@ -261,7 +262,7 @@ A.wall = async (d) => {
     const done = list().filter(C.isDone);
     if (!done.length || !(await confirmBox(`Undo all ${done.length} logged set${done.length === 1 ? '' : 's'} of ${esc(e?.name || 'this exercise')}?`, 'Undo all'))) return;
     await S.putMany('sets', done.map((s) => ({ ...s, done: false })));
-    ui.collapsed && delete ui.collapsed[ui.date + d.id];
+    setFold(ui.date, d.id, false);
     anchorEx(d.id, 'top');
     return render();
   }
@@ -355,7 +356,7 @@ A.wskipex = async (d) => {
   render();
   toast(r === 'carry' ? `${ex(d.id)?.name || 'Exercise'} skipped · your next workout offers to fit it in` : 'Sets skipped');
 };
-A.wunskipex = async (d) => { await P.unskipExercise(ui.date, d.id); refreshNext(ui.date); render(); };
+A.wunskipex = async (d) => { await P.unskipExercise(ui.date, d.id); setFold(ui.date, d.id, false); refreshNext(ui.date); render(); };
 // From the "Skipped last time" card: bring it into this workout, first or last, or let it go.
 A.carryin = async (d) => {
   const n = await P.bringBack(d.from, d.id, ui.date, d.w);

@@ -92,11 +92,31 @@ function week(date) {
 }
 // calories, protein, carbs, fat in four columns, the same ones for a food and for its hour's totals
 const cells = (n, cls = '', attrs = '') => `<span class="fcols ${cls}" ${attrs}><b>${r0(n.kcal)}<i>kcal</i></b>${[['p', 'P'], ['c', 'C'], ['f', 'F']].map(([k, l]) => `<span>${r0(n[k])}<i>${l}</i></span>`).join('')}</span>`;
-// hours with their logged food folded away, as 'date|hour'; what's planned always shows
+// an hour's logged food folds away once the hour has passed; what's planned always shows. Your own choice wins:
+// 'date|hour' is one you folded, 'date|hour|o' a passed one you opened
 const FOLDS = 'afs-lift-folds';
 let folds = new Set();
 try { folds = new Set(JSON.parse(localStorage.getItem(FOLDS) || '[]')); } catch {}
 const saveFolds = () => { try { localStorage.setItem(FOLDS, JSON.stringify([...folds].slice(-200))); } catch {} };
+const hourPassed = (date, h) => date < today() || (date === today() && h < Math.floor(F.nowMin() / 60));
+const landed = new Set(); // passed hours that just got food: open, so it's there to see, until you go to another day or the hour turns
+const isShut = (date, h) => { const k = `${date}|${h}`; return folds.has(k) || (hourPassed(date, h) && !folds.has(k + '|o') && !landed.has(k)); };
+function foldHour(date, h, shut) {
+  const k = `${date}|${h}`;
+  for (const x of [k, k + '|o']) folds.delete(x);
+  landed.delete(k);
+  if (shut) folds.add(k); else if (hourPassed(date, h)) folds.add(k + '|o');
+  saveFolds();
+}
+const land = (date, min) => { const h = Math.floor(min / 60); if (hourPassed(date, h)) landed.add(`${date}|${h}`); };
+const showHour = (date, min) => { if (folds.delete(`${date}|${Math.floor(min / 60)}`)) saveFolds(); land(date, min); };
+// the hour turning with the page open: the one that just passed folds away
+let hourWas = new Date().getHours();
+setInterval(() => {
+  const h = new Date().getHours();
+  if (h === hourWas || document.hidden || ui.tab !== 'food' || ui.stack.length || st0.sel.size || document.querySelector('.modal, .frow.swiping')) return;
+  hourWas = h; landed.clear(); render();
+}, 5000);
 let outs = new Map(); // planned foods that fall in a fast
 const rowMain = (e, n) => `<button class="fline" data-act="foodsel" data-id="${e.id}" aria-pressed="${st0.sel.has(e.id)}"><span class="fname1"><b>${esc(F.nameOf(e.food))}</b> <small>${e.plan && outs.has(e.id) ? `${outs.get(e.id)} your window · ` : ''}${e.plan && e.min % 60 ? `${clockName(e.min)} · ` : ''}${esc(F.amountText(e))}${n.caf >= 1 ? ` · ${r0(n.caf)} mg caffeine` : ''}${e.food.brand ? ` · ${esc(e.food.brand)}` : ''}${e.food.est ? ' · estimate' : ''}</small></span>${cells(n)}</button>`;
 // a logged supplement: its dose, and its macros only when it has any
@@ -129,7 +149,7 @@ function timeline(date) {
     const l = by.get(h) || [], had = l.filter((e) => !e.plan), pl = l.filter((e) => e.plan), n = total(had);
     const min = h === now ? F.nowMin() : h * 60;
     // (one with something selected in it stays open)
-    const shut = had.length > 0 && folds.has(`${date}|${h}`) && !l.some((e) => st0.sel.has(e.id)), fold = had.length > 0 && !st0.sel.size, act = `data-act="foodhour" data-h="${h}"`;
+    const shut = had.length > 0 && isShut(date, h) && !l.some((e) => st0.sel.has(e.id)), fold = had.length > 0 && !st0.sel.size, act = `data-act="foodhour" data-h="${h}"`;
     return `<section class="fhour ${h === now ? 'now' : ''} ${l.length ? '' : 'none'}"><header><button class="fh ${shut ? 'shut' : ''}" ${act} ${l.length ? '' : 'disabled'} ${fold ? `aria-expanded="${!shut}" aria-label="${hourName(h)}, ${shut ? 'show' : 'hide'} ${had.length} logged"` : ''}>${hourName(h)}${had.length ? icon('down') : ''}</button>${had.length ? cells(n, '', act) : pl.length ? cells(F.sum(pl), 'plan') : '<span></span>'}<button class="icon sm" data-act="foodadd" data-min="${min}" ${date > today() || (now >= 0 && h > now) ? 'data-plan="1"' : ''} aria-label="Add food at ${hourName(h)}">${icon('plus')}</button>${had.length && pl.length ? `<em>plan</em>${cells(F.sum(pl), 'plan')}` : ''}</header>${pl.length > 1 && date <= today() && !st0.sel.size ? `<button class="fhad" data-act="foodhadhour" data-h="${h}">Had all ${pl.length} planned</button>` : ''}${(shut ? pl : l).map(row).join('')}</section>`;
   }).join('');
 }
@@ -164,7 +184,7 @@ export function viewFood() {
       <footer class="fend">${dayClose(date)}<div class="fendgo"><button data-act="foodfill">${icon('food')}<span>Fill my day</span></button>${suppsBtn()}</div></footer>
     </div>${foot}`;
 }
-const goto = (d) => { st0.date = d; st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
+const goto = (d) => { st0.date = d; landed.clear(); st0.sel.clear(); render(); $('#main .scroll')?.scrollTo(0, 0); };
 A.foodday = (d) => goto(C.addDays(st0.date, Number(d.d)));
 A.foodgo = (d) => goto(d.date);
 A.foodsel = (d) => { st0.sel.has(d.id) ? st0.sel.delete(d.id) : st0.sel.add(d.id); render(); };
@@ -173,9 +193,7 @@ A.foodunsel = () => { st0.sel.clear(); render(); };
 // tapping an hour folds its logged food away; while you're selecting, or when it's all planned, it selects the hour
 A.foodhour = (d) => {
   if (!st0.sel.size && logOf(st0.date).some((e) => !e.plan && Math.floor(e.min / 60) === Number(d.h))) {
-    const k = `${st0.date}|${Number(d.h)}`;
-    if (!folds.delete(k)) folds.add(k);
-    saveFolds();
+    foldHour(st0.date, Number(d.h), !isShut(st0.date, Number(d.h)));
     return render();
   }
   const ids = logOf(st0.date).filter((e) => Math.floor(e.min / 60) === Number(d.h)).map((e) => e.id);
@@ -250,11 +268,10 @@ A.fmgo = async () => {
   const st = top(), es = st.ids.map(item).filter(Boolean), pills = es.filter((e) => e.supp).map((e) => e.id), what = things(st.ids);
   if (pills.length && st.date > today()) return toast('Supplements are logged on the day you take them');
   if (st.move && es.every((e) => e.date === st.date && placed(st, e.min) === e.min)) return toast('Pick another time or day');
-  const same = st.move && es.every((e) => e.date === st.date), food = st.ids.filter((id) => !pills.includes(id));
+  const same = st.move && es.every((e) => e.date === st.date), to = es.map((e) => placed(st, e.min)), food = st.ids.filter((id) => !pills.includes(id));
   const undoFood = food.length ? await F.transfer(food, st.date, (e) => placed(st, e.min), st.move, (e) => planned(st, e)) : null, undoSupp = pills.length ? await X.moveTaken(pills, st.date, (l) => placed(st, l.min)) : null;
   // where they land is opened, so they're there to see
-  for (const e of es) folds.delete(`${st.date}|${Math.floor(placed(st, e.min) / 60)}`);
-  saveFolds();
+  for (const m of to) showHour(st.date, m);
   st0.sel.clear(); pop();
   undoable(`${what} ${st.move ? 'moved' : 'copied'} to ${same ? clockName(st.min) : dateLabel(st.date)}`, async () => { await undoFood?.(); await undoSupp?.(); });
 };
@@ -479,6 +496,7 @@ A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i], a = F.us
   if (st.into || st.staple || st.supp) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
   const it = [{ food: F.bare(food), qty: a.qty, u: a.u }], s = st.plan && st.repeat ? await F.repeat(it, st.date, st.min, st.repeat) : null;
   const rows = s ? [] : await F.log(it, st.date, st.min, st.plan);
+  if (!st.plan) land(st.date, st.min);
   refill(st);
   undoable(`${st.plan ? 'Planned' : 'Logged'} ${F.amountText({ food, ...a })} ${food.name}`, async () => { if (s) await F.stopRepeat(s.id); else await S.delMany('foodlog', rows.map((r) => r.id)); });
 };
@@ -571,6 +589,7 @@ const logPlate = async (st) => {
   if (!plate.length) return;
   const n = plate.length, kept = plate, kind = mode, what = `${n} food${n === 1 ? '' : 's'}`;
   const s = st.plan && st.repeat ? await F.repeat(plate, st.date, st.min, st.repeat) : null, rows = s ? [] : await F.log(plate, st.date, st.min, st.plan);
+  if (!st.plan) land(st.date, st.min);
   plate = []; savePlate();
   st0.date = st.date; ui.stack = []; ui.tab = 'food'; render();
   undoable(!st.plan ? `Logged ${what}` : `Planned ${what}${st.repeat ? `, ${repeatText(st.repeat)}` : ''}`, async () => { if (s) await F.stopRepeat(s.id); else await S.delMany('foodlog', rows.map((r) => r.id)); usePlate(kind); plate = kept; savePlate(); });

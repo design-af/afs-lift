@@ -76,6 +76,10 @@ async def back(pg):
 async def tab(pg, t): await back(pg); await pg.click(f'#nav [data-tab={t}]'); await pg.wait_for_timeout(200)
 widget = lambda pg: pg.evaluate('() => window.__afsQuick.widgetData()')
 
+# hours that have passed start folded: open them all
+async def unfold(pg):
+    while await pg.locator('.fh.shut').count(): await pg.locator('.fh.shut').first.click(); await pg.wait_for_timeout(100)
+
 async def planning(b, errs):
     pg = await page(b, errs, {}); T = pg.wait_for_timeout
     f = (await widget(pg))['food']; check('nothing planned: every day ahead is a rest day for food', len({f[day(n)]['t']['kcal'] for n in range(1, 7)}) == 1, {k: v['t']['kcal'] for k, v in f.items()})
@@ -169,11 +173,11 @@ async def phone(b, errs):
     # a widget button
     await pg.evaluate("() => { phone.go = 'log'; phone.on.go(); }"); await T(300); check('a widget button opens its page over whatever was open', await pg.locator('#food-q').count() == 1)
     # taken off in the log, it's off the widget too; and a tap made while the app was closed is taken in on opening it again
-    await back(pg); await pg.click('#nav [data-tab=food]'); await T(200); await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st()
+    await back(pg); await pg.click('#nav [data-tab=food]'); await T(200); await unfold(pg); await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200); await pg.clock.run_for(2500); await T(200); p = await st()
     check('one removed in the log is off the widget, and the sometimes one stays', p['widget']['food'][D]['now']['k'] == 0 and p['widget']['food'][D]['now']['n']['kcal'] == 10 and p['notes']['4401']['at'] == opens, p['widget']['food'][D]['now'])
     await pg.evaluate(f"() => {{ phone.taps = JSON.stringify({{ '{D}': {{ on: true, min: 600 }} }}); phone.on.appStateChange({{ isActive: true }}); }}"); await T(300); await pg.clock.run_for(2500); await T(200)
     p = await st(); check('coming back to the app takes in what was tapped meanwhile', p['taps'] == '{}' and p['widget']['food'][D]['now']['k'] == 1, p['widget']['food'][D]['now'])
-    await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200)
+    await unfold(pg); await pg.click('.frow.supp:has-text("Whey") .fline'); await T(200); await pg.click('[data-act=foodremove]'); await T(200)
     await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.fast_forward(4 * 3600 * 1000); await pg.click('[data-act=foodhad]'); await T(200); await pg.clock.run_for(2500); await T(200)
     p = await st(); check('ticking a planned food moves the widget and the fast', p['widget']['food'][D]['now']['n']['kcal'] == 610 and 'plan' not in p['widget']['food'][D] and p['notes']['4401']['at'] > opens + 12 * 36e5, p['widget']['food'][D]['now'])
     # while the window is open the widget is the closed day's grid with bars, and the time is when the window ends
@@ -201,6 +205,36 @@ async def phone(b, errs):
     check('and the fast goes on at the top', n['fast'] == f and x['top'][1:] == ['AM', 'Fasting'], (n['fast'], x)); await back(pg)
     await pg.click('#nav [data-tab=more]'); await pg.clock.fast_forward(2 * 3600 * 1000); await pg.click('#nav [data-tab=food]'); await T(200); await pg.clock.run_for(2500); await T(200)
     x = await preview(); check('a fast that is long enough says ready to eat', x['top'] == ['Ready', 'to', 'eat'] and x['bars'] == 5, x); await back(pg)
+
+async def folding(b, errs):
+    exs = [{**BASE['exercises'][0], 'id': i, 'name': n} for i, n in (('sq', 'Squat'), ('bp', 'Bench Press'), ('row', 'Row'))]
+    sets = [{'id': f'{e["id"]}{i}', 'date': D, 'exerciseId': e['id'], 'kg': 60, 'reps': 8, 't': k * 10 + i, 'done': False} for k, e in enumerate(exs) for i in range(2)]
+    food = [FOOD('early', D, 8 * 60), FOOD('late', D, 8 * 60 + 5, plan=True), FOOD('now', D, 10 * 60 + 1), FOOD('was', day(-1), 12 * 60)]
+    pg = await page(b, errs, {'exercises': exs, 'sets': sets, 'foodlog': food}, at=f'{D}T10:30:00'); T = pg.wait_for_timeout
+    shut = lambda: pg.evaluate("() => [...document.querySelectorAll('#main .wex')].filter((e) => !e.querySelector('.wtable')).map((e) => e.id.slice(3))")
+    async def log(id): await pg.clock.fast_forward(60000); await pg.click(f'.wcheck[data-id={id}]'); await T(250)
+    fold = lambda id: pg.click(f'#wx-{id} .wexh [data-act=wcollapse]')
+    await tab(pg, 'log'); await log('bp0'); await log('row0'); check('an exercise with sets left stays open when another is started', await shut() == [], await shut())
+    await log('bp1'); check('a finished one stays open until the next set', await shut() == [], await shut())
+    y = lambda: pg.evaluate("() => document.getElementById('wx-row').getBoundingClientRect().top")
+    await pg.evaluate("() => document.getElementById('wx-row').scrollIntoView()"); await log('row1'); check('then folds, though it is not the last on the page', await shut() == ['bp'], await shut())
+    await pg.evaluate("() => { const s = document.querySelector('.wscroll'); s.scrollTop = 0; }"); await fold('bp'); await T(200); await log('sq0'); check('one opened by hand stays open, and the last logged one folds', await shut() == ['row'], await shut())
+    await fold('row'); await T(150); await fold('row'); await T(150); await log('sq1'); check('the workout complete: all fold', await shut() == ['sq', 'bp', 'row'], await shut())
+    await back(pg); await fold('sq'); await T(200); await pg.click('#wx-sq [data-act=waddset]'); await T(200); check('one opened afterwards stays open while it changes', await shut() == ['bp', 'row'], await shut())
+    # finishing with sets left folds those too
+    await pg.evaluate(SEED, {'data': {**BASE, 'exercises': exs, 'sets': sets, 'foodlog': food}, 'settings': SETTINGS}); await pg.reload(); await pg.wait_for_selector('#nav button'); await tab(pg, 'log')
+    await log('sq0'); await pg.click('[data-act=finish]'); await T(200); await pg.click('.modal [data-m=ok]'); await T(400); await back(pg); check('finishing early folds every exercise', await shut() == ['sq', 'bp', 'row'], await shut())
+    if os.environ.get('SHOTS'): await pg.screenshot(path=os.environ['SHOTS'] + '/fold-workout.png')
+    # food: the hours that have passed
+    ids = lambda: pg.evaluate("() => [...document.querySelectorAll('.frow .fline')].map((e) => e.dataset.id)")
+    await tab(pg, 'food'); check('a passed hour is folded but for its plan, this hour is open', await ids() == ['late', 'now'], await ids())
+    if os.environ.get('SHOTS'): await pg.locator('.fhour').last.scroll_into_view_if_needed(); await pg.screenshot(path=os.environ['SHOTS'] + '/fold-food.png')
+    await pg.click('.fh[data-h="10"]'); await T(150); a = await ids(); await pg.click('.fh[data-h="10"]'); await T(150); check('this hour folds by hand', a == ['late'] and await ids() == ['late', 'now'], a)
+    await pg.click('.fh[data-h="8"]'); await T(150); await pg.reload(); await pg.wait_for_selector('#nav button'); await tab(pg, 'food'); check('a passed hour you opened stays open', await ids() == ['early', 'late', 'now'], await ids())
+    await pg.clock.run_for(31 * 60000); await T(200); check('this hour folds once it has passed, with the page open', await ids() == ['early', 'late'], await ids())
+    await pg.click('.fline[data-id=early]'); await T(150); await pg.click('[data-act=foodmove][data-m=move]'); await T(200); await pg.fill('#fm-time', '09:00'); await T(150); await pg.click('[data-act=fmgo]'); await T(300)
+    check('food moved to a passed hour is there to see', await ids() == ['late', 'early'], await ids())
+    await pg.click('[data-act=foodday][data-d="-1"]'); await T(200); check('on days gone by every hour is folded', await ids() == [] and await pg.locator('.fh.shut').count() == 1)
 
 async def tapped(b, errs):
     # tapping a workout notification: the exercise you're on, at its next set
@@ -356,7 +390,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, tapped, keeping, recovering)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
