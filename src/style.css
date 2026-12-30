@@ -1791,6 +1791,10 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .fmode button { background: none; padding: 8px; border-radius: 10px; color: var(--mute); font-weight: 600; }
 .fmode .on { background: var(--accent); color: var(--accent-fg); }
 .fban button + span { white-space: nowrap; }
+/* the filter beside the time; what's left goes on two lines before it goes under */
+.fban:has(.chip) { flex-wrap: wrap; gap: 6px 8px; }
+.fban .chip + span { flex: 1 1 72px; white-space: normal; text-align: right; line-height: 1.25; }
+.fban .chip + span > span { white-space: nowrap; }
 .ftiles button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 14px; }
 .ftiles b { font-size: 21px; }
 .ftiles button[data-act=foodfill] { justify-content: center; }
@@ -1938,6 +1942,7 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 /* food search: with the keyboard up only the search box and the results stay */
 .fsearch > .icon { display: none; }
 .ffit { align-items: center; gap: 10px; margin: 10px 0 2px; }
+:root:not(.kb) .kbfit { display: none; }
 .fmore { display: block; margin: 4px auto; padding: 10px; }
 .fsay { margin: 10px 0 0; }
 .kb .sheet:has(.fsearch) > :is(header.top, #food-ban, .ftabs) { display: none; }

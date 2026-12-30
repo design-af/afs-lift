@@ -333,6 +333,7 @@ A.foodadd = (d) => {
 };
 // what's left of the day being logged, with the plate (and, when planning, the plan) counted
 const roomFor = (st) => F.leftOn(st.date, [...plate, ...(st.picks ? picksOn(st.date) : []), ...(st.plan ? F.planOn(st.date) : [])]);
+const fitChip = (st) => `<button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left</button>`;
 function banner(st) {
   if (st.staple) return '<div class="fban"><span>Pick a food, then set the portion you\'d normally have</span></div>';
   if (st.supp) return `<div class="fmode">${[['', 'Daily'], ['1', 'Sometimes']].map(([v, l]) => `<button class="${!!v === !!st.some ? 'on' : ''}" data-act="suppadds" data-v="${v}" aria-pressed="${!!v === !!st.some}">${l}</button>`).join('')}</div><div class="fban"><span>${st.some ? 'For things like pre-workout. Logged only when you take it.' : 'Logged together with one tap on Daily.'}</span></div>`;
@@ -340,9 +341,9 @@ function banner(st) {
   if (st.into) { const n = F.sum(st.into.draft.items); return `<div class="fban"><span>Adding to <b>${esc(st.into.draft.name || 'your recipe')}</b></span><span>${r0(n.kcal)} kcal · ${r0(n.p)} P</span></div>`; }
   const t = F.targetOn(st.date), day = F.dayTotal(st.date), n = F.sum([...plate, ...(st.plan ? F.planOn(st.date) : [])]);
   const left = t?.kcal ? `${r0(t.kcal - day.kcal - n.kcal)} kcal` : null, pl = t?.p ? `${r0(Math.max(0, t.p - day.p - n.p))} P` : null;
-  const what = left || pl ? `${[left, pl].filter(Boolean).join(' · ')} left` : `${r0(day.kcal + n.kcal)} kcal · ${r0(day.p + n.p)} P today`;
+  const what = left || pl ? `${left && pl ? `<span>${left} ·</span> ` : ''}<span>${pl || left} left</span>` : `${r0(day.kcal + n.kcal)} kcal · ${r0(day.p + n.p)} P today`;
   const m = (v, l, on) => `<button class="${on ? 'on' : ''}" data-act="foodmode" data-v="${v}" aria-pressed="${on}">${l}</button>`;
-  return `<div class="fmode">${m('log', 'Eating now', !st.plan)}${m('plan', 'Planning', st.plan)}</div><div class="fban"><button data-act="foodwhen">${esc(dateLabel(st.date))}, ${clockName(st.min)}${st.repeat ? `, ${repeatText(st.repeat)}` : ''}</button><span>${what}</span></div>`;
+  return `<div class="fmode">${m('log', 'Eating now', !st.plan)}${m('plan', 'Planning', st.plan)}</div><div class="fban"><button data-act="foodwhen">${esc(dateLabel(st.date))}, ${clockName(st.min)}${st.repeat ? `, ${repeatText(st.repeat)}` : ''}</button>${st.tab === 'search' && roomFor(st) ? fitChip(st) : ''}<span>${what}</span></div>`;
 }
 const wd = (i, w = 'short') => C.parseIso(C.addDays('2026-01-04', i)).toLocaleDateString(undefined, { weekday: w });
 const repeatText = (r) => (!r.length ? 'every day' : r.join() === '1,2,3,4,5' ? 'weekdays' : r.map((i) => wd(i)).join(' '));
@@ -373,7 +374,8 @@ const UNREADY = /, dry$|(chicken|turkey|beef|salmon|shrimp|steak|potato).*, raw$
 function results(st) {
   st.found = [];
   const q = st.q.trim(), room = st.into || st.staple || st.supp ? null : roomFor(st), left = st.fit ? room : null;
-  const chip = room ? `<div class="chips ffit"><button class="chip ${st.fit ? 'on' : ''}" data-act="foodfit" aria-pressed="${!!st.fit}">Fits what's left</button><span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '';
+  // it sits beside the time; here only when that row isn't there: picking for Fill my day, or with the keyboard up
+  const chip = room ? `<div class="chips ffit ${st.picks ? '' : 'kbfit'}">${fitChip(st)}<span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '';
   const swapped = new Set(S.data.foods.map((f) => f.from).filter(Boolean));
   const keep = (l) => (left ? F.fitting(l, left, st.min) : l);
   if (!q && st.supp) return '<p class="muted center fhint">Search by name or brand, or scan the barcode. Tap + to add one serving, or a name to change the amount.</p><button class="wide" data-act="suppown">Enter one myself</button>';
@@ -414,7 +416,7 @@ const autoBrands = (st) => !!S.settings.usdaKey && !st.supp && navigator.onLine 
 let typing = 0;
 const brandsSoon = (st) => { clearTimeout(typing); if (autoBrands(st) && st.q.trim().length > 2) typing = setTimeout(() => { if (top() === st && st.brands?.q !== st.q.trim()) A.foodbrands(); }, 600); };
 A.foodmore = () => { const st = top(); st.more = true; fill(st); };
-A.foodfit = () => { const st = top(); st.fit = !st.fit; fill(st); $('#layer .flogger')?.scrollTo(0, 0); };
+A.foodfit = () => { const st = top(); st.fit = !st.fit; refill(st); $('#layer .flogger')?.scrollTo(0, 0); };
 function quickTab(st) {
   const q = st.quick;
   const f = (k, l, ph) => `<div><label class="lab" for="fq-${k}">${l}</label><input id="fq-${k}" data-fin="quick" data-f="${k}" inputmode="decimal" value="${q[k] || ''}" placeholder="${ph}"></div>`;
@@ -516,7 +518,7 @@ A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i], a = F.us
   undoable(`${st.plan ? 'Planned' : 'Logged'} ${F.amountText({ food, ...a })} ${food.name}`, async () => { if (s) await F.stopRepeat(s.id); else await S.delMany('foodlog', rows.map((r) => r.id)); });
 };
 // tapping + or the filter leaves the keyboard as it is
-document.addEventListener('mousedown', (e) => { if (e.target.closest?.('#food-res .fplus, #food-res .ffit button')) e.preventDefault(); });
+document.addEventListener('mousedown', (e) => { if (e.target.closest?.('#food-res .fplus, [data-act=foodfit]')) e.preventDefault(); });
 // with the keyboard up there's little room, so everything above the search box steps aside (style.css, .kb)
 let tall = { w: innerWidth, h: innerHeight };
 addEventListener('resize', () => {
