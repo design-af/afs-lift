@@ -169,7 +169,7 @@ export function bodyKg() {
 
 // What goes on each side (or the belt) for every set of an exercise, picked for the fewest plate changes over the
 // whole exercise: set id → plates, inside first. A logged set keeps the plates it was shown with, so changing a
-// later weight plans on from what's on the bar. sets are in order; keep: false for a preview.
+// later weight plans on from what's on the bar, unless you've since said you don't have those plates. sets are in order; keep: false for a preview.
 const shown = new Map(); // set id → plates last shown for it
 const plans = new Map(); // plans already worked out: the log redraws far more often than its weights change
 function planFor(sums, opt) {
@@ -190,10 +190,10 @@ export function plateLoads(lo, u, sets, { keep = true } = {}) {
   }
   const sums = rows.map((r) => r.sum), same = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
   let plan = planFor(sums, { plates, limits }) || rows.map((r) => r.side);
-  const was = [];
+  const was = [], have = (x) => x.every((p) => x.filter((q) => q === p).length <= (limits[p] ?? 0));
   for (const r of rows) {
     const x = C.isDone(r.s) && shown.get(r.s.id);
-    if (!x || Math.abs(x.reduce((a, p) => a + p, 0) - r.sum) > 1e-6) break;
+    if (!x || !have(x) || Math.abs(x.reduce((a, p) => a + p, 0) - r.sum) > 1e-6) break;
     was.push(x);
   }
   if (was.some((x, i) => !same(x, plan[i]))) {

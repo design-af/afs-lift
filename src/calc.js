@@ -145,6 +145,14 @@ export function loadPlan(target, { base = 0, sides = 2, ratio = 1, plates = [], 
   for (let a = Math.floor(want + 1e-6) + 1; a <= top; a++) if (reach[0][a]) { hi = build(a); break; }
   return { need, ok: false, side: lo?.side || [], sum: lo?.sum || 0, logged: lo?.logged ?? base, under: lo, over: hi };
 }
+// The next weight up (dir 1) or down (dir -1) from t that these plates can make, or null past the heaviest.
+// Not a fixed step: without 5s, 25s and 10s make weights a pair of 10s would step over.
+export function nextLoad(t, opt, dir) {
+  const base = opt.base || 0, x = t + dir * 0.004 * ((opt.sides || 2) / (opt.ratio || 1));
+  if (x < base) return base;
+  const r = loadPlan(Math.max(x, 1e-4), opt), n = dir > 0 ? r.over : r.under;
+  return n ? n.logged : null;
+}
 // The plates on one side for every set of an exercise, picked together so the whole exercise takes the fewest
 // plate changes: loading up, every change between sets, and unloading. sums = weight per side for each set, in
 // order, each one makeable. Plates go on and come off from the outside, and always step down in size: nothing

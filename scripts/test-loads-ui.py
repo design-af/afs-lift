@@ -30,6 +30,7 @@ SEED = """async () => {
   add('teach', 'Crossover', { kind: 'stack2', log: 'each' }, [[50, 12], [60, 12]]);
   add('trow', 'Plate Row', { kind: 'plates', base: 10 * lb, sides: 2 }, [[100, 8, 'warm'], [150, 5, 'warm'], [200, 4], [200, 4]]);
   add('tpull', 'Plate Pullover', { kind: 'plates', base: 0, sides: 2, off: { lb: [35] } }, [[110, 8, 'warm'], [150, 5, 'warm'], [220, 8], [165, 20]]);
+  add('thack', 'Plate Hack', { kind: 'plates', base: 50 * lb, sides: 2, counts: { lb: { 45: 10, 25: 6 } }, off: { lb: [35] } }, [[150, 8, 'warm'], [240, 5]]);
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
@@ -72,6 +73,22 @@ async def steps(b, w, h):
         t = text(await pg.inner_text('#pl-out'))
         check(f'{w}x{h} the set editor shows the same plates as the line', '45, 25, 25 each side' in t, t)
         await pg.click('#layer.open [data-act=back]'); await T(400)
+        # a logged warm-up shown as 45, 5; then there turn out to be no 5s or 2.5s
+        hack = pg.locator('.wex:has-text("Plate Hack")'); await hack.locator('.wcheck').first.click(); await T(300)
+        await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        await hack.locator('.wset').first.click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        t = text(await pg.inner_text('#pl-out')); check(f'{w}x{h} a logged set keeps the plates it was shown with', '45, 5 each side' in t, t)
+        for size in ('5', '2.5'):
+            c = pg.locator(f'#layer .plcnt[data-v="{size}"]'); await c.fill('0'); await c.dispatch_event('change'); await T(300)
+        t = text(await pg.inner_text('#pl-out')); check(f'{w}x{h} with no 5s a logged 50 a side is two 25s', '25, 25 each side' in t, t)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/hack_{w}x{h}.png')
+        seen = []
+        await pg.fill('#pl-t', '290'); await pg.dispatch_event('#pl-t', 'input')
+        for v in ('1', '1', '1', '1', '-1', '-1'): await pg.click(f'[data-act=plstep][data-v="{v}"]'); await T(120); seen.append(await pg.input_value('#pl-t'))
+        check(f'{w}x{h} + and − stop at every weight the plates make', seen == ['300', '310', '320', '330', '320', '310'], str(seen))
+        await pg.fill('#pl-t', '150'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
+        await pg.click('#layer.open [data-act=back]'); await T(400)
+        t = text(await line('Plate Hack').inner_text()); check(f'{w}x{h} and so is the line under the exercise', t.startswith('Each side 25·25 →'), t)
         box = pg.locator('.wex:has-text("Two Stack") .win[data-wf=kg]').nth(1)
         await box.fill('200'); await T()
         t = text(await line('Two Stack').inner_text())

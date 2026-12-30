@@ -66,11 +66,16 @@ export function stepWeight(st, cur, dir) {
     const nx = dir > 0 ? list.find((w) => w > per + 1e-6) : [...list].reverse().find((w) => w < per - 1e-6);
     return (nx ?? (dir > 0 ? list[list.length - 1] : list[0])) * two;
   }
-  const step = plateStep(st);
+  if (PLATE_KINDS.has(lo.kind) || (lo.kind === 'bwplus' && (cur > 0 || (cur === 0 && dir > 0)))) {
+    const u = seU(st), L = loPlates(lo);
+    const v = dir === 0 ? loadableIn(lo, u, cur) : C.nextLoad(cur, { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates: S.settings.plates[u] || [], limits: invLimits(L, u) }, dir);
+    if (v != null) return v;
+  }
+  const step = plateStep(st); // stacks, assistance, and past the plates you have
   const next = Math.round(cur / step) * step + dir * step;
   return lo.kind === 'bwplus' ? next : Math.max(0, next); // bodyweight +: below zero is assistance
 }
-// The step weights move by for this loading (−/+ and rounding the % rows).
+// The step weights move by where there's no list of what can be made.
 export function plateStep(st) {
   const u = seU(st);
   const lo = st.lo || loadingFor(st.exId);

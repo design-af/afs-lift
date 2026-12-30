@@ -204,6 +204,24 @@ t('plate loading', () => {
   assert.equal(r.ok, false); assert.equal(r.under.logged, 310); assert.equal(r.over.logged, 315);
 });
 
+t('+ and − stop at every weight the plates can make', () => {
+  // the hack squat: 50 empty, no 5s or 2.5s, so 320 goes to 330 with another 25
+  const lims = { 45: 5, 35: 0, 25: 3, 10: 2, 5: 0, 2.5: 0 }, plates = [45, 35, 25, 10, 5, 2.5];
+  assert.equal(C.nextLoad(320, { base: 50, plates, limits: lims }, 1), 330);
+  assert.equal(C.nextLoad(330, { base: 50, plates, limits: lims }, -1), 320);
+  const two = Object.fromEntries(plates.map((p) => [p, 2]));
+  for (const opt of [{ base: 50, plates, limits: lims }, { base: 45, plates, limits: two }, { base: 0, sides: 1, plates, limits: lims }, { base: 10, ratio: 2, plates, limits: lims }, { base: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], limits: { 25: 2, 20: 0, 15: 1, 10: 1, 5: 1, 2.5: 0, 1.25: 1 } }]) {
+    let sums = new Set([0]);
+    for (const p of opt.plates) sums = new Set([...sums].flatMap((x) => Array.from({ length: opt.limits[p] + 1 }, (_, k) => x + k * p)));
+    const all = [...sums].sort((a, b) => a - b).map((x) => opt.base + (x * (opt.sides || 2)) / (opt.ratio || 1));
+    all.forEach((v, i) => {
+      assert.equal(C.nextLoad(v, opt, 1), all[i + 1] ?? null, `up from ${v}`);
+      assert.equal(C.nextLoad(v, opt, -1), all[i - 1] ?? opt.base, `down from ${v}`);
+    });
+  }
+  assert.equal(C.nextLoad(0, { base: 45, plates, limits: two }, 1), 45);
+  assert.equal(C.nextLoad(0, { base: 0, plates, limits: two }, 1), 5);
+});
 t('plates planned over a whole exercise', () => {
   const lb = [45, 35, 25, 10, 5, 2.5], two = Object.fromEntries(lb.map((p) => [p, 2]));
   const plan = (sums, o = {}) => C.planLoads(sums, { plates: lb, limits: two, ...o });
