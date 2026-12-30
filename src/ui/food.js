@@ -491,7 +491,15 @@ A.foodwhen = async () => {
   if (st.date > today() && !st.plan) { const m = st.min; A.foodmode({ v: 'plan' }); st.min = m; } else if (st.date < today() && st.plan) { const at = [st.date, st.min]; A.foodmode({ v: 'log' }); [st.date, st.min] = at; }
   renderLayer();
 };
-A.foodpick = (d) => { const st = top(), food = st.found[d.i], a = F.usualAmount(food, st.min); push({ type: 'fooditem', mode: 'new', from: st, food, qty: String(a.qty), u: a.u }); moreMeasures(top()); };
+// Fill my day: a food you pick goes straight in with a serving that fits, and you're back at the day to add the next
+function choose(st, food) {
+  const list = picksOn(st.date);
+  if (list.some((e) => food.ref && F.keyOf(e.food) === F.keyOf(food))) return toast('Already in your day. Change it there with − and +');
+  setPicks(st.date, [...list, L.suggest(food, L.remaining(st.date, [...plate, ...list]), { min: st.min })]);
+  while (ui.stack.length > 1 && top().type !== 'foodfill') ui.stack.pop();
+  renderLayer();
+}
+A.foodpick = (d) => { const st = top(), food = st.found[d.i]; if (st.picks && !food.ask) return choose(st, food); const a = F.usualAmount(food, st.min); push({ type: 'fooditem', mode: 'new', from: st, food, qty: String(a.qty), u: a.u }); moreMeasures(top()); };
 // a USDA basic food comes without its household measures: look them up now, and once is enough
 async function moreMeasures(it) {
   const f = it.food, was = it.qty;
@@ -509,8 +517,8 @@ async function moreMeasures(it) {
   } catch { /* grams still work */ }
 }
 // + logs (or plans) your usual amount at the time shown and leaves the search open for the next one
-A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i], a = F.usualAmount(food, st.min); 
-  if (st.into || st.staple || st.supp || st.picks) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
+A.foodquickadd = async (d) => { const st = top(), food = st.found[d.i]; if (st.picks) return A.foodpick(d); const a = F.usualAmount(food, st.min); 
+  if (st.into || st.staple || st.supp) { await add(st, food, a); refill(st); return toast(st.supp ? `${food.name} added to ${st.some ? 'Sometimes' : 'Daily'}` : `${st.staple ? 'Staple added:' : 'Added'} ${F.amountText({ food, ...a })}`); }
   const it = [{ food: F.bare(food), qty: a.qty, u: a.u }], s = st.plan && st.repeat ? await F.repeat(it, st.date, st.min, st.repeat) : null;
   const rows = s ? [] : await F.log(it, st.date, st.min, st.plan);
   if (!st.plan) land(st.date, st.min);
@@ -559,6 +567,7 @@ A.foodcode = async () => {
   st.busy = false;
   if (top() !== st) return;
   if (!food) return renderLayer();
+  if (st.picks && !food.ask) return choose(st, food);
   const a = F.usualAmount(food, st.min);
   push({ type: 'fooditem', mode: 'new', from: st, food, qty: String(a.qty), u: a.u });
 };
@@ -789,6 +798,7 @@ A.foodownsave = async () => {
   const below = top(), log = logger();
   if (below?.type === 'fooditem' && below.mode === 'new') { below.food = f; below.u = f.sv[0].l; if (!old) below.qty = '1'; } // edited from its page: show the new numbers
   else if (below?.type === 'fooditem') { const e = below.mode === 'entry' && S.get('foodlog', below.id), x = e || fix({ food: below.food, qty: dec(below.qty), u: below.u }); below.food = x.food; below.u = x.u; }
+  else if (!old && log?.picks) choose(log, f);
   else if (!old && log) push({ type: 'fooditem', mode: 'new', from: log, food: f, qty: '1', u: f.sv[0].l });
   render(); toast('Saved');
 };

@@ -88,6 +88,20 @@ export async function setStaple(food, stock) {
   return S.put('foods', { ...(f || { ...F.bare(food), id: food.ref, kind: 'saved', fav: false }), stock: { max: 2, ...f?.stock, ...stock } });
 }
 const WEIGHED = /^(g|ml|oz|lb|fl oz)$/;
+// how far some food leaves you from what's left of the day; lower is better
+function costOf(rem) {
+  const has = (k) => rem[k] != null;
+  return (n, kinds, units) => {
+    let v = kinds * 0.35 + units * 0.08;
+    if (has('kcal')) v += n.kcal > rem.kcal ? (n.kcal - rem.kcal) / 40 : (rem.kcal - n.kcal) / 100; else v += n.kcal / 250;
+    if (has('p')) v += n.p < rem.p ? ((rem.p - n.p) / 10) * 1.5 : (n.p - rem.p) / 60;
+    // carbs and fat trade with each other up to their soft limits; the calories above already hold the total
+    const top = rem.max || rem;
+    if (has('c')) v += n.c > top.c ? (n.c - top.c) / 30 : Math.max(0, rem.c - n.c) / 80;
+    if (has('f')) v += n.f > top.f ? (n.f - top.f) / 10 : Math.max(0, rem.f - n.f) / 40;
+    return v;
+  };
+}
 // rem: { kcal, p, c, f } still to go (leave out what has no target); list: [{ food, qty, u, max }]
 // → up to three ways to get there, best first: [{ items, n }]
 export function fill(rem, list, { limit = 3 } = {}) {
@@ -102,16 +116,7 @@ export function fill(rem, list, { limit = 3 } = {}) {
     return out;
   });
   const deep = list.length > 24 ? 3 : 4, cap = has('kcal') ? rem.kcal * 1.03 + 25 : Infinity;
-  const cost = (n, kinds, units) => {
-    let v = kinds * 0.35 + units * 0.08;
-    if (has('kcal')) v += n.kcal > rem.kcal ? (n.kcal - rem.kcal) / 40 : (rem.kcal - n.kcal) / 100; else v += n.kcal / 250;
-    if (has('p')) v += n.p < rem.p ? ((rem.p - n.p) / 10) * 1.5 : (n.p - rem.p) / 60;
-    // carbs and fat trade with each other up to their soft limits; the calories above already hold the total
-    const top = rem.max || rem;
-    if (has('c')) v += n.c > top.c ? (n.c - top.c) / 30 : Math.max(0, rem.c - n.c) / 80;
-    if (has('f')) v += n.f > top.f ? (n.f - top.f) / 10 : Math.max(0, rem.f - n.f) / 40;
-    return v;
-  };
+  const cost = costOf(rem);
   const best = new Map(); // which foods → the best amounts of them
   const walk = (i, n, picked, units) => {
     if (picked.length) {
@@ -151,6 +156,34 @@ export function pickAdd(list, food, amt) {
   if (i < 0) return [...list, pick(food, amt)];
   const was = list[i], g = F.grams(was) + F.grams({ food, ...amt }), u = F.unitOf(was.food, was.u);
   return list.map((e, j) => (j === i ? pick(e.food, { qty: Number((g / u.g).toFixed(3)), u: u.u }) : e));
+}
+// The serving to start a picked food with: your usual one, less when that doesn't fit what's left, more when it
+// finishes the day or when the protein still to go would be hard to get from the calories after it.
+export function suggest(food, rem, { min, max } = {}) {
+  const stock = S.get('foods', food.ref)?.stock, usual = stock?.qty > 0 ? { qty: stock.qty, u: stock.u } : F.usualAmount(food, min), e = pick(food, usual);
+  if (!rem) return e;
+  const u = servingsOf(e), step = WEIGHED.test(e.one.u) || /cup/i.test(e.one.u) || F.nutrition(servings(e, 1)).kcal >= 250 ? 0.5 : 1, top = max ? u * max : stock?.max ? u * stock.max : u * 2, tries = new Set([u]);
+  for (let x = step; x <= top + 1e-9; x += step) tries.add(x);
+  const bad = (x) => {
+    const n = F.nutrition(servings(e, x)), lim = rem.max || rem, over = (k, by) => (lim[k] == null ? 0 : Math.max(0, n[k] - lim[k]) / by);
+    let v = 0.8 * Math.abs(Math.log2(x / u)) + over('c', 30) + over('f', 10) + (rem.p == null ? 0 : Math.max(0, n.p - rem.p) / 25);
+    if (rem.kcal != null) {
+      const left = rem.kcal - n.kcal;
+      v += left < 0 ? -left / 40 : left < 200 ? left / 200 : 1;
+      if (rem.p != null && left > 100) v += 6 * Math.max(0, (4 * Math.max(0, rem.p - n.p)) / left - 0.35);
+    }
+    return v;
+  };
+  return servings(e, [...tries].map((x) => [bad(x), x]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0][1]);
+}
+// foods: [{ food, max }], max being how many portions of it are still open.
+// Foods to add next, each with its serving: the ones that fit what's left. Best first, or `asIs` in the order given.
+export function next(foods, rem, { min, asIs = false } = {}) {
+  if (!rem || (rem.kcal != null ? rem.kcal < 50 : !(rem.p > 5))) return [];
+  const cost = costOf(rem), idle = cost(F.zero(), 0, 0);
+  const l = foods.map(({ food, max }) => { const e = suggest(food, rem, { min, max }), n = F.nutrition(e); return { e, n, v: cost(n, 1, 1) }; })
+    .filter(({ n, v }) => n.kcal >= 5 && (rem.kcal == null || n.kcal <= rem.kcal * 1.03 + 25) && v < idle);
+  return (asIs ? l : l.sort((a, b) => a.v - b.v)).map((x) => x.e);
 }
 // Up to three ways to fill what `picks` leave of the day. How much of each pick you have is yours to say, so
 // they're never topped up.

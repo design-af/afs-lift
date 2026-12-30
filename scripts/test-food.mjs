@@ -152,6 +152,17 @@ await t('picked foods: servings, the same food twice, and the rest filled around
   for (const p of r.plans) { assert.ok(p.items.every((i) => ![shake.ref, rice.ref].includes(i.food.ref))); assert.ok(p.n.kcal + own.kcal <= 2000 * 1.03 + 25); }
   assert.notDeepEqual(r.plans, L.around(d, []).plans);
   assert.deepEqual(L.around(d, [L.pick(rice, { qty: 2000, u: 'g' })]).plans, []); // nothing on top of a full day
+  // the serving to start with: the usual one, less when it won't fit, more when protein is behind or it finishes the day
+  const x = (f, rem) => L.servingsOf(L.suggest(f, rem)), chicken = st[0].food;
+  assert.equal(x(chicken, { kcal: 2000, p: 100, c: 200, f: 60 }), 1);
+  assert.equal(x(chicken, { kcal: 800, p: 110, c: 40, f: 25 }), 1.5);
+  assert.equal(x(rice, { kcal: 140, p: 5, c: 30, f: 5 }), 0.5);
+  assert.equal(x(rice, { kcal: 520, p: 10, c: 110, f: 10 }), 2);
+  assert.equal(L.servingsOf(L.suggest(chicken, null)), 1);
+  const rem = { kcal: 600, p: 60, c: 60, f: 15 }, nx = L.next(st, rem);
+  assert.ok(nx.length >= 3 && ['chicken', 'shake'].includes(nx[0].food.name), nx.map((e) => e.food.name).join());
+  assert.ok(nx.every((e) => F.nutrition(e).kcal <= 643)); assert.deepEqual(L.next(st, { kcal: 20, p: 40 }), []);
+  assert.equal(L.servingsOf(L.next([{ food: chicken, max: 1 }], { kcal: 800, p: 110, c: 40, f: 25 })[0]), 1); // what's left of a staple's limit holds
   for (const s of st) await L.setStaple(s.food, null);
   await S.saveSettings({ foodTargets: was });
 });
