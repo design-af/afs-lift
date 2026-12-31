@@ -2183,3 +2183,6 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .wrow.warm.done .wtgt b { color: #e8c547; }
 .htile .hval:has(.ic) { align-items: center; }
 .htile .hval .ic { display: block; width: 24px; height: 24px; margin-left: -4px; color: var(--accent); }
+
+/* a warm-up's smaller circle has its middle where a checked one has it */
+.wrow.warm:not(.done) .wcheck { margin-right: 3px; }

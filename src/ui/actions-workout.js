@@ -6,7 +6,7 @@ import * as P from '../programs.js';
 import { tap } from '../native.js';
 import * as Timer from '../timer.js';
 import { A, ui } from './state.js';
-import { $, W, anchorEx, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, today, unit, We, uOf, needsKg, setKg } from './core.js';
+import { $, W, anchorEx, anchorSet, confirmBox, dUnit, esc, ex, promptBox, prsFor, push, render, renderLayer, setsOn, toast, today, unit, We, uOf, needsKg, setKg } from './core.js';
 import { actionSheet, dayGroups, dayOrder, isFolded, setFold, short } from './log.js';
 import { openPlates } from './sheets-tools.js';
 import { checkWorkoutDone, restFor } from './actions.js';
@@ -40,7 +40,7 @@ export async function fillEmpty(set) {
 A.wcheck = async (d) => {
   const s = S.get('sets', d.id);
   const e = ex(s.exerciseId);
-  if (C.isDone(s)) { await S.put('sets', { ...s, done: false }); render(); return; }
+  if (C.isDone(s)) { await S.put('sets', { ...s, done: false }); anchorSet(s); render(); return; }
   const o = applyValues(s, rowValues(d.id), e);
   if ((e.type === 'weight_reps' || e.type === 'reps') && !(o.reps > 0)) return toast('Enter the reps first.');
   if (needsKg(e) && !(o.kg > 0)) return toast('Enter the weight first.');
@@ -55,7 +55,7 @@ A.wcheck = async (d) => {
   const grp = P.supersetOf(s.date, s.exerciseId);
   labelRest(s.date, s.exerciseId);
   if (restsAfter(saved)) Timer.start(restFor(e, saved));
-  anchorEx(s.exerciseId); // no jumping: the exercise stays put when one above it, or itself, folds
+  anchorSet(s); // no jumping: the circle you tapped stays put, also when an exercise above folds
   render();
   await checkWorkoutDone(s.date);
 };
@@ -200,7 +200,7 @@ export async function quickLog(id) {
   labelRest(s.date, s.exerciseId);
   const grp = P.supersetOf(s.date, s.exerciseId);
   if (restsAfter(saved)) Timer.start(restFor(e, saved));
-  anchorEx(s.exerciseId);
+  anchorSet(s);
   render();
   await checkWorkoutDone(s.date);
 }
@@ -285,7 +285,7 @@ A.wall = async (d) => {
   tap();
   toast(missing ? `Logged ${n}; ${missing} set${missing === 1 ? ' needs' : 's need'} a weight or reps first` : `Logged ${n} set${n === 1 ? '' : 's'}`);
   if (S.settings.wview === 'focus') (ui.focus ||= {}).advance = true;
-  anchorEx(d.id);
+  anchorEx(d.id, 'top'); // the button you tapped is at the top
   render();
   await checkWorkoutDone(ui.date);
 };

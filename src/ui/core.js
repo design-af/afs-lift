@@ -182,17 +182,51 @@ export function anchorEx(exId, edge = 'bottom') {
   const el = document.getElementById('wx-' + exId);
   ui.anchor = el ? { id: exId, edge, y: el.getBoundingClientRect()[edge] } : null;
 }
+// The same for a set you check or undo: the middle of its circle stays under your finger, so the row shrinks and grows
+// evenly around it. (Falls back to the exercise when that folds away.)
+const circle = (id) => { const r = document.querySelector(`#main .wscroll .wcheck[data-id="${id}"]`)?.getBoundingClientRect(); return r && r.top + r.height / 2; };
+export function anchorSet(set) {
+  anchorEx(set.exerciseId);
+  const y = circle(set.id);
+  if (ui.anchor && y != null) Object.assign(ui.anchor, { set: set.id, mid: y });
+}
+// At the very top or end of the page there's nothing to scroll by, so a sliver of space makes up for it, until you
+// scroll away from it. At most half a row per tap: an exercise folding above can't leave a big gap.
+let slack = { top: 0, end: 0 };
+function setSlack(sc, top, end) {
+  slack = { top, end };
+  sc.style.paddingTop = top ? `${top}px` : '';
+  sc.style.paddingBottom = end ? `${140 + end}px` : ''; // 140: .wscroll's own
+}
+function holdCircle(sc, by) {
+  const room = (was, need) => Math.max(0, Math.min(need, was + 24, 120));
+  const want = sc.scrollTop - slack.top + by, was = slack;
+  setSlack(sc, 0, 0);
+  const max = sc.scrollHeight - sc.clientHeight;
+  setSlack(sc, room(was.top, -want), room(was.end, want - Math.max(0, max)));
+  sc.scrollTop = want + slack.top;
+}
+document.addEventListener('scroll', (e) => {
+  const sc = e.target;
+  if (!(slack.top || slack.end) || !sc.classList?.contains('wscroll')) return;
+  const { top, end } = slack, y = sc.scrollTop;
+  if (top && y >= top) { setSlack(sc, 0, end); sc.scrollTop = y - top; }
+  else if (end && y <= sc.scrollHeight - sc.clientHeight - end) setSlack(sc, top, 0);
+}, { capture: true, passive: true });
 export function render() {
   renderNav();
   const views = { home: viewHome, log: viewLog, cal: viewCalendar, programs: viewPrograms, food: viewFood, more: viewMore };
   const keep = $('#main .scroll')?.scrollTop || 0;
   const sameView = render.last === ui.tab + ui.date;
   $('#main').innerHTML = views[ui.tab]();
-  if (sameView) { const sc = $('#main .scroll'); if (sc) sc.scrollTop = keep; }
+  if (!sameView) slack = { top: 0, end: 0 };
+  if (sameView) { const sc = $('#main .scroll'); if (sc) { if (slack.top || slack.end) setSlack(sc, slack.top, slack.end); sc.scrollTop = keep; } }
   // keep an exercise where it was on screen when it changes size (e.g. rolls up after its last set)
   if (sameView && ui.anchor) {
     const sc = $('#main .scroll'), el = document.getElementById('wx-' + ui.anchor.id);
-    if (sc && el) {
+    const y = ui.anchor.set && circle(ui.anchor.set);
+    if (sc && ui.anchor.set && y != null) holdCircle(sc, y - ui.anchor.mid);
+    else if (sc && el) {
       sc.scrollTop += el.getBoundingClientRect()[ui.anchor.edge] - ui.anchor.y;
     }
   }

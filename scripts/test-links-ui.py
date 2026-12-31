@@ -248,6 +248,33 @@ async def folding(b, errs):
     check('food moved to a passed hour is there to see', await ids() == ['late', 'early'], await ids())
     await pg.click('[data-act=foodday][data-d="-1"]'); await T(200); check('on days gone by every hour is folded', await ids() == [] and await pg.locator('.fh.shut').count() == 1)
 
+async def circles(b, errs):
+    # the circle you tap stays where it is, checking and undoing, with the row even around it
+    exs = [{**BASE['exercises'][0], 'id': i, 'name': n} for i, n in (('sq', 'Squat'), ('bp', 'Bench Press'), ('row', 'Row'))]
+    sets = [{'id': f'{e["id"]}{i}', 'date': D, 'exerciseId': e['id'], 'kg': 60, 'reps': 8, 't': k * 10 + i, 'done': False, **({'kind': 'warm'} if i == 0 else {})} for k, e in enumerate(exs) for i in range(5)]
+    pg = await page(b, errs, {'exercises': exs, 'sets': sets}); T = pg.wait_for_timeout; await tab(pg, 'log')
+    mid = lambda id: pg.evaluate("(id) => { const r = document.querySelector(`.wcheck[data-id=${id}]`).getBoundingClientRect(), w = document.querySelector(`.wcheck[data-id=${id}]`).closest('.wrow').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, w.y + w.height / 2, w.height]; }", id)
+    async def go(where, ids):
+        for id in ids:
+            a = await mid(id); seen = [a]
+            for _ in range(3): await pg.mouse.click(a[0], a[1]); await T(200); seen.append(await mid(id))
+            hs = [round(x[3]) for x in seen]
+            check(f'{where}: {id} is checked and undone in place', all(abs(x[i] - a[i]) <= 1 for x in seen for i in (0, 1, 2)) and hs[0] == hs[2] > hs[1] == hs[3], seen)
+    scroll = lambda y: pg.evaluate("(y) => { document.querySelector('.wscroll').scrollTop = y; }", y)
+    pad = lambda: pg.evaluate("() => { const s = document.querySelector('.wscroll'); return [s.style.paddingTop, s.style.paddingBottom, Math.round(s.scrollTop)]; }")
+    await go('at the top', ['sq0', 'sq1', 'sq2']); p = await pad(); check('the top made a little room', p[0] != '', p)
+    if os.environ.get('SHOTS'): await pg.screenshot(path=os.environ['SHOTS'] + '/circle-top.png')
+    y = (await mid('sq3'))[1]; await pg.mouse.move(200, 400); await pg.mouse.wheel(0, 150); await T(400); p = await pad(); check('which goes once you scroll, without a jump', p[0] == '' and abs(y - 150 - (await mid('sq3'))[1]) <= 1, (p, y, await mid('sq3')))
+    await scroll(300); await T(150); await go('in the middle', ['bp1', 'bp2'])
+    await scroll(99999); await T(150); await go('at the end', ['row4', 'row3', 'row2']); p = await pad()
+    await pg.mouse.wheel(0, -200); await T(400); check('the room at the end goes too', (await pad())[1] == '', (p, await pad()))
+    # an exercise folding above
+    await pg.evaluate("() => document.querySelector('.wcheck[data-id=bp4]').scrollIntoView({ block: 'center' })"); await T(150)
+    for i in ('bp0', 'bp3', 'bp4'):
+        await pg.evaluate("(i) => document.querySelector(`.wcheck[data-id=${i}]`).scrollIntoView({ block: 'center' })", i); await T(100); await pg.click(f'.wcheck[data-id={i}]'); await T(150)
+    await pg.evaluate("() => document.querySelector('.wcheck[data-id=row0]').scrollIntoView({ block: 'center' })"); await T(150); a = await mid('row0'); await pg.mouse.click(a[0], a[1]); await T(250); z = await mid('row0')
+    check('also when the exercise above folds', await pg.locator('#wx-bp .wtable').count() == 0 and abs(a[1] - z[1]) <= 1, (a, z))
+
 async def tapped(b, errs):
     # tapping a workout notification: the exercise you're on, at its next set
     exs = [{**BASE['exercises'][0], 'id': i, 'name': n} for i, n in (('sq', 'Squat'), ('bp', 'Bench Press'), ('row', 'Row'), ('cu', 'Curl'))]
@@ -517,7 +544,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, tapped, keeping, recovering, label, pages, homing)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, circles, tapped, keeping, recovering, label, pages, homing)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
