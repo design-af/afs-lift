@@ -94,7 +94,7 @@ a row on one day, that is one ITEM with two blocks.
 |---|---|
 | `pct_1rm` | weight = that % of your estimated 1RM (from logged sets, RPE-aware); the midpoint of a range |
 | reps range, no % | rep-range progression from what you did last time in that slot; first time, weight from your max at the target RPE |
-| fixed reps + `rpe`/`rir` | weight from your max for those reps at that RPE |
+| fixed reps + `rpe`/`rir` | last time's weight in that block, a step up when you got every rep; converted when the reps or RPE change; first time, weight from your max for those reps at that RPE |
 | `relative_pct` | % of today's heaviest set in the first block |
 | `rpe_by_set`, `last_set_rpe` | target RPE shown on each planned set |
 | `warmup_sets`, `rest` | that many warm-up sets ramped to the working weight; rest timer length |

@@ -220,7 +220,7 @@ export function programBanner(st, e, list) {
       if (pl.source === 'e1rm') return `From your max (e1RM ${C.num(C.toUnit(pl.e1, unit()), 0)}) for ${pl.reps} reps at RPE ${pl.block.rpe || 8}`;
       if (pl.source === 'tm') return `${pl.block.pct}% of training max ${W(pl.tm)}`;
       if (pl.source === 'pct1rm') return `${C.num(pl.block.pct, 1)}% of your e1RM (${C.num(C.toUnit(pl.e1, unit()), 0)})`;
-      if (pl.source === 'history') return pl.last === 'hit' ? `Hit it last time: +${W(P.stepKg(item))}` : pl.last === 'deload' ? 'Missed too often: reset lighter' : pl.last === 'reps' ? 'Rep range: add a rep' : pl.last === 'miss' ? 'Missed last time: same weight' : 'Same as last time';
+      if (pl.source === 'history') return pl.last === 'hit' ? `Hit it last time: +${W(P.stepKg(item))}` : pl.last === 'deload' ? 'Missed too often: reset lighter' : pl.last === 'reps' ? 'Rep range: add a rep' : pl.last === 'miss' ? 'Missed last time: same weight' : pl.last === 'hard' ? 'Harder than the target last time: same weight' : pl.last === 'match' ? `From last time, matched to ${pl.reps} reps${pl.block.rpe ? ` at RPE ${pl.block.rpe}` : ''}` : 'Same as last time';
       if (pl.source === 'start' || pl.source === 'last') return 'Starting weight';
       return 'No history yet: pick a weight';
     };
@@ -239,7 +239,7 @@ export function programBanner(st, e, list) {
       ? `${item.sets}×${t.reps} @ RPE ${item.rpe || 8}${t.kg ? ` · about ${W(t.kg)} ${unit()}` : ''}`
       : `${item.sets}×${t.reps} @ ${item.pct || 75}%${t.kg ? ` = ${W(t.kg)} ${unit()}` : ''}`;
     const sub = item.mode === 'rpe'
-      ? (t.start ? `Estimated from your recent best (e1RM ${W(t.start)}). Adjust the weight until it feels like RPE ${item.rpe || 8}.` : 'No recent history: pick a weight that feels like the target RPE.')
+      ? (t.source === 'history' ? `${t.last === 'hit' ? `You hit every rep last time: +${W(P.stepKg(item))} ${unit()}` : 'From what you did here last time'}. Adjust the weight until it feels like RPE ${item.rpe || 8}.` : t.start ? `Estimated from your recent best (e1RM ${W(t.start)}). Adjust the weight until it feels like RPE ${item.rpe || 8}.` : 'No recent history: pick a weight that feels like the target RPE.')
       : (t.tm ? `Training max ${W(t.tm)} ${unit()}${t.last === 'hit' ? `: went up after you hit every rep` : ''}` : 'Set a training max for this lift in the program editor.');
     return `<div class="progbanner"><div class="pbtop"><span>${esc(p.name)} · ${esc(p.days[tagged.dy]?.name || '')} · W${tagged.wk}${t.phase ? ` · ${esc(t.phase.name)}` : ''}</span>${t.deload ? '<span class="progtag">deload</span>' : ''}</div>
       <b>${line}</b><span class="muted small">${sub}</span>${item.note ? `<p class="coach">${esc(item.note)}</p>` : ''}</div>`;

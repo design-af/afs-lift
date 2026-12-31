@@ -238,7 +238,7 @@ export function progStats(p) {
 }
 
 // ---- set blocks editor (inside a program item)
-export const BLOCK_MODES = [['progress', 'Last time, then progression'], ['rpe', 'RPE target, from your max'], ['pct', '% of training max'], ['relative', '% of another block today']];
+export const BLOCK_MODES = [['progress', 'Last time, then progression'], ['rpe', 'RPE target, from last time'], ['pct', '% of training max'], ['relative', '% of another block today']];
 export function blockEditor(it, ii) {
   const u = unit();
   const ew = top()?.ew || 0;
@@ -260,7 +260,7 @@ export function blockEditor(it, ii) {
           <div><label class="lab">Block</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="ref">${others.map((o) => `<option value="${o.id}" ${(b.ref || others[0].id) === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div></div>
         <p class="muted small">Uses the heaviest set you actually logged in that block today, so a big top set pulls this block up with it.</p>` : ''}
       ${b.mode === 'pct' ? `<div class="row3"><div><label class="lab">% of TM</label>${f('pct', b.pct || 75)}</div><div><label class="lab">TM (${u})</label>${f('tmKg', b.tmKg ? W(b.tmKg) : '', 'decimal', 'auto')}</div><div></div></div>` : ''}
-      ${b.mode === 'rpe' ? `<p class="muted small">Weight for ${b.reps || '?'} reps at RPE ${b.rpe || 8}, worked out from your best recent sets (logged RPE counts). Rises as you get stronger.</p>` : ''}
+      ${b.mode === 'rpe' ? `<p class="muted small">Weight for ${b.reps || '?'} reps at RPE ${b.rpe || 8}, from what this block did last time, a step up when you got every rep. The first time, it's worked out from your max.</p>` : ''}
       ${b.mode === 'progress' || b.mode === 'pct' ? `<label class="lab">Progression</label><select data-bind="pblock" data-ii="${ii}" data-bi="${bi}" data-f="rule">${Object.entries(RULE_LABEL).map(([k, l]) => `<option value="${k}" ${b.rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${b.rule !== 'none' ? `<div class="row3"><div><label class="lab">Add (${u})</label>${f('inc', b.inc ? W(b.inc) : '', 'decimal', W(P.stepKg({ ...it, inc: 0 })))}</div>
           <div><label class="lab">Misses → reset</label>${f('failLimit', b.failLimit || '', 'numeric', 'never')}</div>

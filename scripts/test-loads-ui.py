@@ -40,6 +40,20 @@ SEED = """async () => {
   await new Promise((r) => { tx.oncomplete = r; });
 }"""
 
+# a program's fixed-rep press: 260x10 then a back-off of 160x20 five days ago, both hit at RPE 10
+BACKOFF = """async () => {
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const tx = db.transaction(['sets', 'exercises', 'programs'], 'readwrite'), lb = 0.45359237;
+  const all = await new Promise((r) => { const q = tx.objectStore('exercises').getAll(); q.onsuccess = () => r(q.result); });
+  tx.objectStore('sets').clear();
+  tx.objectStore('exercises').put({ ...all.find((e) => (e.type || 'weight_reps') === 'weight_reps'), id: 'tpress', name: 'Slot Press', unit: 'lb', increment: 10 * lb, loading: { kind: 'plates', base: 0, sides: 2 } });
+  const block = (id, name, reps) => ({ id, name, sets: 1, reps, repMax: 0, mode: 'rpe', rule: 'none', rpe: 10, rpeBySet: [10], byWeek: {} });
+  tx.objectStore('programs').put({ id: 'tp', name: 'Slots', weeks: 4, deloadWeeks: [], phases: [], run: { id: 'tr', start: iso(-5), skipped: [] }, days: [{ name: 'Push', items: [{ id: 'ti', exerciseId: 'tpress', sets: 1, reps: 10, rule: 'none', byWeek: {}, blocks: [block('tm', 'Working sets', 10), block('tb', 'Back-off', 20)] }] }] });
+  [['tm', 260, 10], ['tb', 160, 20]].forEach(([b, w, reps], i) => tx.objectStore('sets').put({ id: 'tl' + i, exerciseId: 'tpress', date: iso(-5), t: i, kg: w * lb, tkg: w * lb, reps, treps: reps, rpeTarget: 10, done: true, prog: 'tp', run: 'tr', wk: 1, dy: 0, item: 'ti', block: b }));
+  await new Promise((r) => { tx.oncomplete = r; });
+}"""
+
 async def steps(b, w, h):
     errs = []
     ctx = await b.new_context(viewport={'width': w, 'height': h}, timezone_id='America/New_York')
@@ -122,6 +136,13 @@ async def steps(b, w, h):
         t = text(await pg.locator('.fex.active .fplates').inner_text())
         check(f'{w}x{h} focus view says what to load', t in ('Load 50 lb on each stack', 'Load 50 lb in each hand'), t)
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/focus_{w}x{h}.png')
+        await pg.evaluate(BACKOFF); await pg.reload(); await pg.wait_for_selector('#nav button')
+        await pg.locator('#nav button', has_text='Workout').click(); await T()
+        await pg.locator('[data-act=startday]').first.click(); await T(500)
+        if await pg.locator('.wfocus').count(): await pg.click('[data-act=wview]'); await T()
+        t = text(await pg.locator('.wex:has-text("Slot Press") .wtable').inner_text())
+        check(f'{w}x{h} a back-off goes by its own last time, not the max', '170×20' in t and '210×20' not in t, t)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/backoff-{w}x{h}.png')
     except Exception as e: check(f'{w}x{h}: ran to the end', False, str(e)[:400])
     check(f'{w}x{h} no page errors', not errs, '; '.join(errs))
     await ctx.close()

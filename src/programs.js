@@ -324,7 +324,8 @@ export function doneTop(date, exerciseId, blockId) {
 // Target for one block. Sources, in order:
 //  1. relative blocks: a % of an earlier block in today's workout (what you actually lifted, else its plan)
 //  2. this block's own last result (its progression rule moves it), across runs of this program
-//  3. your estimated max (RPE-aware) for the block's reps and RPE
+//  3. your estimated max (RPE-aware) for the block's reps and RPE: only until the block has a result of its
+//     own (an estimate from a heavy set of 10 is far too heavy for 20 reps, for example)
 // Planned weight for a block, rounded to what you can actually load for that exercise (plates you own,
 // its pin stack or your dumbbell rack) once you've set its loading up. When rounding would undo a
 // progression (back to last time's weight), it goes to the next loadable weight up instead.
@@ -375,7 +376,6 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
   // recent sets first; if there are none (e.g. history imported from another app), any time you've done it
   const e1 = maxFor(exId, b.mode === 'pct' ? 0 : reps0);
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
-  if (b.mode === 'rpe') return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
 
   // this block's history: current run first, then earlier runs of the same program. Only sets logged in the
   // app count: imported days linked to the program (FitNotes has no warm-ups or blocks, so its sets can't be
@@ -390,8 +390,17 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
     g.sets.push(s);
     if (s.date < g.date) g.date = s.date;
   }
-  const hist = [...groups.values()].sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)).map((g) => ({ deload: g.run === p.run?.id && deload.has(g.wk), sets: g.sets }));
+  const hist = [...groups.values()].sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)).map((g) => ({ deload: g.run === p.run?.id && deload.has(g.wk), date: g.date, wk: g.run === p.run?.id ? g.wk : 0, sets: g.sets }));
   const blk = { sets: b.sets, reps: b.reps, repMax: b.repMax, rule: b.mode === 'progress' || b.mode === 'pct' ? b.rule : 'none', inc: step, failLimit: b.failLimit, deloadPct: b.deloadPct };
+  if (b.mode === 'rpe') {
+    const reps = phase?.reps > 0 ? phase.reps : reps0;
+    const r = fromLastRpe(p, b, hist.filter((h) => !h.deload && (!date || h.date < date)), reps, step, wk && deload.has(wk));
+    if (r) {
+      if (r.last === 'hit' && F.verdict(exId, F.lastDayOf(exId, date || C.isoDate(new Date())))?.act === 'hold') Object.assign(r, { kg: r.base, last: 'same', held: true });
+      return finish(res(r.kg, reps0, 'history', { ...r, e1, fails: 0 }));
+    }
+    return finish(res(fromMax(reps0, b.rpe || 8), reps0, e1 ? 'e1rm' : 'none', { e1, last: 'rpe', fails: 0 }));
+  }
   if (b.mode === 'pct' && b.pctOf === '1rm') {
     // % of your estimated 1RM (how most published programs write it); the max itself rises as you log
     const kg = e1 ? C.roundToStep(e1 * (b.pct || 75) / 100, step) : 0;
@@ -421,6 +430,35 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
   }
   const prevTop = hist.length ? Math.max(0, ...hist[hist.length - 1].sets.filter((x) => C.isDone(x) && x.kind !== 'warm').map((x) => x.kg || 0)) : 0;
   return finish(res(r.kg, r.reps, hist.length ? 'history' : source, { ...r, e1, fb: fbv, prevTop }));
+}
+
+// Next weight for a fixed-reps, target-RPE block from its own last session: up a step when every rep was
+// there at the target effort, else the same. When this week asks for different reps or RPE than last time, or
+// you fell well short, last time's weight is converted to what this week asks for.
+function fromLastRpe(p, b, hist, reps, step, isDeload) {
+  const avg = (list) => list.reduce((a, x) => a + x, 0) / list.length;
+  for (const h of [...hist].reverse()) {
+    const work = h.sets.filter((s) => C.isWork(s) && s.reps > 0 && s.kg > 0 && !s.extra);
+    if (!work.length) continue;
+    const asked = work[0].treps || reps;
+    const o = C.sessionOutcome({ sets: blockAt(b, h.wk).sets, reps: asked, rule: 'none' }, h.sets);
+    const top = work.filter((s) => s.kg >= o.kg - 1e-6);
+    const rpe = avg(top.map((s) => s.rpeTarget || b.rpe || 8));
+    const now = C.pctFor(reps, avg(Array.from({ length: Math.max(1, b.sets || 1) }, (_, i) => rpeForSet(b, i) || 8)));
+    const lifted = o.kg / (phaseFor(p, h.wk)?.intensity || 1); // finish() applies this week's
+    const same = lifted * now / C.pctFor(asked, rpe);
+    const did = lifted * now / C.pctFor(o.reps, rpe);
+    const at = (kg) => (Math.abs(kg - lifted) < 0.02 * lifted ? lifted : C.roundToStep(kg, step));
+    const out = (kg, last) => ({ kg, last, base: at(same), prevTop: o.kg });
+    if (did < 0.9 * same) return out(at(did), 'match');
+    const kg = at(same);
+    if (kg !== lifted) return out(kg, 'match');
+    const hard = top.some((s) => s.rpe > 0) && avg(top.map((s) => s.rpe || s.rpeTarget || b.rpe || 8)) > rpe + 0.25;
+    if (h.sets.some((s) => s.adjusted) || isDeload) return out(kg, 'same');
+    if (!o.hit) return out(kg, 'miss');
+    return hard ? out(kg, 'hard') : out(kg + step, 'hit');
+  }
+  return null;
 }
 
 export function plannedBlocks(p, item, wk, date) {
