@@ -4,6 +4,8 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import { MUSCLE, musclesOf } from '../muscles.js';
 import { cat, esc, ex, today } from './core.js';
+import { isRunning, workoutRec } from './sheets-workout.js';
+import { ticks } from '../clock.js';
 
 // "Still sore" adds hours to one muscle's current recovery; training that muscle again clears it.
 // Stored as { [muscle]: { lastMs, extraH } }, where lastMs is the last set it was marked against.
@@ -12,9 +14,19 @@ const soreExtra = (key, lastMs) => {
   return m && m.lastMs === lastMs ? m.extraH || 0 : 0;
 };
 
-// Each muscle's time since its last working set (optionally counting only sets before a date).
+// A workout still going: its sets don't start anyone's recovery until it's finished. One left open counts as
+// over 3 h after its last set, so a forgotten Finish doesn't hold recovery back. Looks at yesterday too, for
+// one that runs past midnight.
+const STALE_MS = 3 * 3600e3;
+function openDays(now = Date.now()) {
+  return [today(), C.addDays(today(), -1)].filter((d) => isRunning(workoutRec(d), now) && now - Math.max(0, ...ticks(d)) < STALE_MS);
+}
+
+// Each muscle's time since its last working set (optionally counting only sets before a date), leaving out a
+// workout still going. Once that's finished, each muscle counts from its own last set, not from the finish.
 export function recoveryData(before = null, nowMs = Date.now()) {
-  const sets = before ? S.data.sets.filter((s) => s.date < before) : S.data.sets;
+  const open = openDays();
+  const sets = S.data.sets.filter((s) => (!before || s.date < before) && !open.includes(s.date));
   const r = C.recovery(sets, ex, nowMs, musclesOf, soreExtra);
   return [...r.entries()].filter(([k]) => MUSCLE[k] && k !== 'cardio')
     .map(([k, v]) => ({ c: { name: MUSCLE[k].label, color: MUSCLE[k].color, key: k }, ...v }))

@@ -413,13 +413,27 @@ async def recovering(b, errs):
         await pg.locator('.pickrow .soretag').first.click(); await T(200); await pg.click('.asheet [data-k=add]'); await T(300)
         tags = await pg.locator('.pickrow .soretag').all_inner_texts(); check('the exercise list updates in place', set(tags) == {'Chest · 45 h left'} and await pg.input_value('#pick-q') == 'c', tags)
     else: check('exercise list opened', False, await pg.inner_text('#main'))
-    # a set ticked today moves the map and its flag together
-    pg = await page(b, errs, {'exercises': exs, 'categories': cats, 'programs': [prog], 'sets': [done('b', 'bp', day(-1), 27.1)] + [{**done(f'n{i}', 'bp', D, 0), 'done': False, 'at': None, 't': i} for i in range(2)]}); T = pg.wait_for_timeout
-    await tab(pg, 'log')
-    before = await pg.inner_text('.wex .soretag')
+    # a workout going on starts no recovery; finished, each muscle counts from its own last set
+    todo = lambda id, x, t: {**done(id, x, D, 0), 'done': False, 'at': None, 't': t}
+    pg = await page(b, errs, {'exercises': exs, 'categories': cats, 'programs': [prog], 'sets': [done('b', 'bp', day(-1), 27.1), todo('n0', 'cu', 0), todo('n1', 'bp', 1), todo('n2', 'bp', 2)]}); T = pg.wait_for_timeout
+    flags = lambda: pg.locator('.wex .soretag').all_inner_texts()
+    await tab(pg, 'log'); start = await flags()
+    await pg.locator('[data-act=wcheck]').nth(0).click(); await T(400); await pg.locator('[data-act=wcheck]').nth(1).click(); await T(400)
+    mid = await flags(); check("the workout's own sets change no flag, and yesterday's stays", start == mid == ['21 h left'], (start, mid))
     if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'] + '/workout.png')
-    await pg.locator('[data-act=wcheck]').first.click(); await T(400); after = await pg.inner_text('.wex .soretag')
-    await tab(pg, 'home'); check('ticking a set changes both at once', before == '21 h left' and after == '48 h left' and (await left('chest')).lower() == '48h', (before, after, await left('chest')))
+    await tab(pg, 'home'); check('nor the map', (await left('chest')).lower() == '21h' and not await pg.locator('.rlist li.recovering [data-k=biceps]').count())
+    await tab(pg, 'log'); await pg.click('[data-act=day][data-d="1"]'); await T(200); check("nor tomorrow's page", await pg.locator('.soretag').count() == 0); await pg.click('[data-act=day][data-d="-1"]'); await T(200)
+    await pg.clock.fast_forward(90 * 60 * 1000); await pg.locator('[data-act=wcheck]').last.click(); await T(500)
+    await tab(pg, 'home'); fin = {k: (await left(k)).lower() for k in ('biceps', 'chest')}
+    check('finished: curls count from their set 90 min ago, bench from its last one', fin == {'biceps': '35h', 'chest': '48h'}, fin)
+    # one never finished stops waiting 3 h after its last set; until then it does wait
+    for ago, want in ((2.9, None), (3.1, '33h')):
+        pg = await page(b, errs, {'exercises': exs, 'categories': cats, 'programs': [prog], 'sets': [done('a', 'cu', D, ago), todo('n1', 'bp', 1)]}); T = pg.wait_for_timeout
+        await tab(pg, 'home'); row = pg.locator('.rlist li.recovering [data-k=biceps] b'); got = (await row.inner_text()).lower() if await row.count() else None
+        check(f'left open {ago} h', got == want, got)
+    # past midnight, last night's workout is still the one going
+    pg = await page(b, errs, {'exercises': exs, 'categories': cats, 'programs': [prog], 'sets': [{**done('a', 'cu', day(-1), 0), 'at': now - 10 * 3600e3 + 10 * 60e3 - 20 * 60e3}, {**todo('n1', 'bp', 1), 'date': day(-1)}]}, at=f'{D}T00:10:00')
+    await tab(pg, 'home'); check('a workout past midnight waits too', await pg.locator('.rlist li.recovering').count() == 0)
 
 async def label(b, errs):
     # a label's photo, read on the phone with no Claude key

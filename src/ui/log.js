@@ -472,7 +472,7 @@ A.soremenu = async (d) => {
 A.staleall = () => { ui.staleAll = !ui.staleAll; render(); };
 A.recinfo = () => modal(`<h3>Muscle recovery</h3>${RKEY}<p class="muted small">Grey: not trained in 4 weeks. Tap the title for the body map.</p><p class="muted small">${RINFO}</p><div class="btns"><button class="primary" data-m="ok">Close</button></div>`);
 const RKEY = `<div class="rkey"><span><i style="background:var(--bad)"></i>Just worked</span><span><i style="background:var(--warn)"></i>Almost</span><span><i style="background:color-mix(in srgb, var(--accent) 50%, var(--bg3))"></i>Rested</span><span><i style="background:var(--accent)"></i>Well rested</span></div>`;
-const RINFO = "Still sore when it says ready? Tap the muscle to add 24 h. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.";
+const RINFO = "Still sore when it says ready? Tap the muscle to add 24 h. A workout counts once it's finished, each muscle from its own last set. Ready after 36 h for arms, side and rear delts, calves and core; 48 h for chest, front delts and back; 72 h for quads, hamstrings, glutes and lower back (fully rested a day later). Muscles an exercise only helps with (a deadlift's lower back, marked ·) count as a lighter hit and recover a day sooner. Muscles not worked in 4 weeks are listed separately.";
 export function recoveryCard(opt = {}) {
   if (opt.compact) return recoveryAll();
   const all = recoveryData();
