@@ -3,7 +3,7 @@ import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
 import { ui } from './state.js';
-import { esc, shortDate, today, unit, setsOn } from './core.js';
+import { esc, icon, shortDate, today, unit, setsOn } from './core.js';
 import * as F from '../food.js';
 import * as N from '../foodprog.js';
 import { cfg, lastWeigh, weighDue } from '../remind.js';
@@ -43,12 +43,12 @@ export function viewHome() {
 // What's left to eat today and your weight, each a tap from where it's logged.
 function bodyTiles(tile) {
   const d = today(), t = F.targetOn(d), n = F.dayTotal(d), left = F.leftOn(d);
-  const eat = (label, l, had, u) => { const v = l == null ? had : Math.abs(l), over = l != null && l < -0.5; return tile(`data-act="npgoday" data-date="${d}"`, label, C.num(v, 0), `${u}${l == null ? 'eaten' : over ? 'over' : 'left'}`); };
+  const eat = (k, label, l, had, u) => { const ok = l != null && F.hit(k, had, t?.[k]), v = l == null ? had : Math.abs(l), over = l != null && l < -0.5; return tile(`data-act="npgoday" data-date="${d}"`, label, ok ? icon('check') : C.num(v, 0), ok ? 'on target' : `${u}${l == null ? 'eaten' : over ? 'over' : 'left'}`); };
   const last = lastWeigh(d), rec = last && S.data.records.find((r) => r.measureId === 'bodyweight' && r.date === last);
   const due = !rec || (cfg().weigh && weighDue(d));
   return `<div class="hstats">
-      ${eat('Calories', left?.kcal, n.kcal, '')}
-      ${eat('Protein', t?.p ? left?.p : null, n.p, 'g ')}
+      ${eat('kcal', 'Calories', left?.kcal, n.kcal, '')}
+      ${eat('p', 'Protein', t?.p ? left?.p : null, n.p, 'g ')}
       ${tile(`data-act="weighin"`, 'Weight', rec ? C.num(C.toUnit(rec.value, unit()), 1) : '–', due ? '<em>Weigh in</em>' : last === d ? `${unit()} today` : shortDate(last))}
     </div>`;
 }

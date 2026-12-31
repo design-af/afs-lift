@@ -51,6 +51,9 @@ class MacroWidget : AppWidgetProvider() {
             Cell("fi", "Fiber", R.id.mac_fi, R.id.mac_fi_label, R.id.mac_fi_bar),
         )
 
+        /** On target: within 5% either way, and past it always for protein and fiber. F.hit in src/food.js is the same. */
+        private fun hit(key: String, v: Int, t: Int) = t > 0 && (abs(v - t) * 20 <= t || (v > t && (key == "p" || key == "fi")))
+
         private fun taps(ctx: Context) = Widgets.parse(Widgets.prefs(ctx).getString(Widgets.TAPS, null))
         private fun shown(ctx: Context, day: JSONObject?, date: String): JSONObject? {
             val tapped = taps(ctx).optJSONObject(date)?.optBoolean("on") == true
@@ -82,19 +85,21 @@ class MacroWidget : AppWidgetProvider() {
             val spare = target.optDouble("spare", 0.0).roundToInt()
             val left = goal - kcal
             val buffered = left < 0 && -left <= spare
-            views.setTextViewText(R.id.mac_kcal, (if (goal <= 0) kcal else if (buffered) left + spare else abs(left)).toString())
-            views.setTextViewText(R.id.mac_kcal_label, if (goal <= 0) "kcal eaten" else if (buffered) "buffer left" else if (left >= 0) "kcal left" else "kcal over")
+            val onTarget = !buffered && hit("kcal", kcal, goal)
+            val past = goal > 0 && left < 0 && !buffered && !onTarget
+            views.setTextViewText(R.id.mac_kcal, if (onTarget) "✓" else (if (goal <= 0) kcal else if (buffered) left + spare else abs(left)).toString())
+            views.setTextViewText(R.id.mac_kcal_label, if (goal <= 0) "kcal eaten" else if (onTarget) "on target" else if (buffered) "buffer left" else if (left >= 0) "kcal left" else "kcal over")
             views.setContentDescription(R.id.mac_kcal, null)
-            views.setTextColor(R.id.mac_kcal, if (goal > 0 && left < 0 && !buffered) OVER else Color.WHITE)
-            bar(views, R.id.mac_kcal_bar, kcal, if (buffered) goal + spare else goal, if (left < 0 && !buffered) OVER else accent, plan.optInt("kcal"))
+            views.setTextColor(R.id.mac_kcal, if (past) OVER else Color.WHITE)
+            bar(views, R.id.mac_kcal_bar, kcal, if (buffered) goal + spare else goal, if (past) OVER else accent, plan.optInt("kcal"))
             for (c in CELLS) {
                 val v = eaten.optDouble(c.key, 0.0).roundToInt()
                 val t = targets.optDouble(c.key, 0.0).roundToInt()
-                val floor = c.key == "p" || c.key == "fi"
-                val over = t in 1 until v && !floor
-                views.setTextViewText(c.value, if (t <= 0) "$v g" else if (over) "+${v - t} g" else if (v >= t) "✓" else "${t - v} g")
+                val met = hit(c.key, v, t)
+                val over = t in 1 until v && !met
+                views.setTextViewText(c.value, if (t <= 0) "$v g" else if (over) "+${v - t} g" else if (met) "✓" else "${t - v} g")
                 views.setTextViewText(c.label, c.name)
-                views.setTextColor(c.value, if (over) OVER else if (t in 1..v) accent else Color.WHITE)
+                views.setTextColor(c.value, if (over) OVER else if (met) accent else Color.WHITE)
                 bar(views, c.bar, v, t, if (over) OVER else accent, plan.optInt(c.key))
             }
 
@@ -107,19 +112,19 @@ class MacroWidget : AppWidgetProvider() {
             if (closed != null) {
                 if (closed.optLong("from") > 0) time(context, views, closed, "✓ Done", accent) else top(views, "Done", "for today", 1, 1, accent)
                 val off = how(views, eaten, targets)
-                views.setTextViewText(R.id.mac_d_off_label, if (off == null) "" else if (off > 0) "Over target" else "Under target")
+                views.setTextViewText(R.id.mac_d_off_label, if (off == null) "" else if (hit("kcal", kcal, goal)) "On target" else if (off > 0) "Over target" else "Under target")
             } else if (fast != null) {
                 val s = running(fast)
                 // fasted long enough, or nothing to count from yet: the next food opens the window
                 if (s == null) top(views, "Ready", "to eat", if (fast.length() > 0) 1 else 0, 1, accent)
                 else time(context, views, s, if (s.optString("k") == "fast") "Fasting" else "Eating", accent)
                 how(views, eaten, targets)
-                views.setTextViewText(R.id.mac_d_off_label, if (goal <= 0) "" else if (buffered) "Buffer left" else if (left >= 0) "Left" else "Over target")
+                views.setTextViewText(R.id.mac_d_off_label, if (goal <= 0) "" else if (onTarget) "On target" else if (buffered) "Buffer left" else if (left >= 0) "Left" else "Over target")
                 if (buffered) views.setTextViewText(R.id.mac_d_off, small(left + spare, " kcal"))
                 for ((key, id) in BARS) {
                     val v = eaten.optDouble(key, 0.0).roundToInt()
                     val t = targets.optDouble(key, 0.0).roundToInt()
-                    val over = if (key == "kcal") left < 0 && !buffered && goal > 0 else t in 1 until v && key != "p" && key != "fi"
+                    val over = if (key == "kcal") past else t in 1 until v && !hit(key, v, t)
                     views.setTextColor(if (key == "kcal") R.id.mac_d_off else DAY.first { it.first == key }.second, if (over) OVER else Color.WHITE)
                     bar(views, id, v, if (key == "kcal" && buffered) goal + spare else t, if (over) OVER else accent, plan.optInt(key))
                 }
@@ -184,7 +189,7 @@ class MacroWidget : AppWidgetProvider() {
             }
             val goal = t.optDouble("kcal", 0.0).roundToInt()
             val off = n.optDouble("kcal", 0.0).roundToInt() - goal
-            views.setTextViewText(R.id.mac_d_off, if (goal > 0) small(abs(off), " kcal") else "")
+            views.setTextViewText(R.id.mac_d_off, if (goal <= 0) "" else if (hit("kcal", off + goal, goal)) "✓" else small(abs(off), " kcal"))
             return if (goal > 0) off else null
         }
         // spaces that don't break, so nothing wraps out of sight

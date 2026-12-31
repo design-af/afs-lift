@@ -126,12 +126,16 @@ export const cafLines = () => { const bed = S.settings.cafBed || 50; const day =
 // bedtime in minutes since midnight of the day it ends; one past midnight runs over 1440
 export const bedMin = () => { const m = /^(\d+):(\d+)/.exec(S.settings.bedtime || '23:00'), b = Number(m[1]) * 60 + Number(m[2]); return b < 720 ? b + 1440 : b; };
 export const planCaf = (date) => F.planOn(date).map((e) => ({ min: e.min, mg: F.nutrition(e).caf })).filter((x) => x.mg >= 1);
-// A day's caffeine judged: { mg, left, bed, day, night, room, clear }. `day` and `night` are 'ok', 'near' or 'over';
-// `room` is what you could still have at `now` and be okay at bedtime; `clear` is when you're down to okay.
+// It halves for ever and never reaches zero, so under this it counts as gone: about what a cup of decaf has (2 to 15 mg)
+export const CAF_GONE = 10;
+// A day's caffeine judged: { mg, left, bed, day, night, room, clear, now, gone }. `day` and `night` are 'ok', 'near' or 'over';
+// `room` is what you could still have at `now` and be okay at bedtime; `clear` is when you're down to okay;
+// `now` is what's in you at `now`, and `gone` when that's under CAF_GONE (null when it already is).
 export function cafCheck(date, { now = null, list = caffeineOn(date) } = {}) {
   const l = cafLines(), bed = bedMin(), mg = list.reduce((a, x) => a + x.mg, 0), left = caffeineLeft(date, bed, list);
   const room = now == null || now >= bed ? null : Math.max(0, Math.min(l.day - mg, (l.bed - left) / 0.5 ** ((bed - now) / 60 / HALF_LIFE_H)));
-  return { mg, left, bed, day: mg > l.day ? 'over' : mg >= l.dayNear ? 'near' : 'ok', night: left > l.bedMax ? 'over' : left > l.bed ? 'near' : 'ok', room, clear: left > l.bed ? bed + Math.log2(left / l.bed) * HALF_LIFE_H * 60 : null };
+  const from = Math.max(now ?? 0, ...list.map((x) => x.min)), last = now == null ? 0 : caffeineLeft(date, from, list);
+  return { now: now == null ? null : caffeineLeft(date, now, list), gone: last >= CAF_GONE ? from + Math.log2(last / CAF_GONE) * HALF_LIFE_H * 60 : null, mg, left, bed, day: mg > l.day ? 'over' : mg >= l.dayNear ? 'near' : 'ok', night: left > l.bedMax ? 'over' : left > l.bed ? 'near' : 'ok', room, clear: left > l.bed ? bed + Math.log2(left / l.bed) * HALF_LIFE_H * 60 : null };
 }
 // Typical amounts; your own can differ a lot, so what you logged before comes first.
 const DRINKS = [['Coffee', 'cup (8 oz)', 95], ['Cold brew', 'glass (16 oz)', 200], ['Espresso', 'shot', 63], ['Energy drink', 'can', 160], ['Black tea', 'cup', 47], ['Cola', 'can', 34]];

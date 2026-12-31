@@ -385,6 +385,12 @@ export function moved(t, n) {
   const x = poolOf(t, n);
   return x ? { ...t, c: Math.round(n.c) + Math.round(x.left.c), f: Math.round(n.f) + Math.round(x.left.f) } : t;
 }
+// A day (or an average) counts as on target within 5% of it either way. Protein and fiber are goals to reach, so past
+// them always counts. Whole numbers, as shown; MacroWidget.kt has the same rule.
+export function hit(k, v, t) {
+  const g = Math.round(t || 0), d = Math.round(v || 0) - g;
+  return g > 0 && (Math.abs(d) * 20 <= g || (d > 0 && (k === 'p' || k === 'fi')));
+}
 // What's left of a day's target once `also` is counted; null without a target.
 export function leftOn(date, also = []) {
   const t = targetOn(date);

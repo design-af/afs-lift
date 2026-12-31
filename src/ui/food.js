@@ -61,8 +61,9 @@ function need(k, label, v, t, { spare = 0, plan = 0, floor = false, ahead = fals
   if (!t) return `<div class="fm"><span>${label}</span><b>${r0(ahead ? plan : v)}</b><small>${ahead ? 'planned' : k === 'kcal' ? 'eaten' : 'g eaten'}</small></div>`;
   let left = Math.round(t) - Math.round(v) - (ahead ? Math.round(plan) : 0), sub = `${r0(ahead ? plan : v)}/${r0(t)}`, top = t;
   if (spare > 0 && left < 0 && -left <= spare) { left += spare; top = t + spare; sub = 'of buffer'; }
-  const over = left < 0 && !floor;
-  return `<div class="fm ${over ? 'over' : left <= 0 ? 'met' : ''}"><span>${label}</span><b>${over ? `+${r0(-left)}` : left <= 0 ? icon('check') : r0(left)}</b>${bar(v, top, plan)}<small>${sub}</small></div>`;
+  // within 5% is there (the numbers under it still say where you are); in the buffer, what's left of it shows
+  const met = top === t && F.hit(k, v + (ahead ? plan : 0), t), over = left < 0 && !floor && !met, done = met || left <= 0;
+  return `<div class="fm ${over ? 'over' : done ? 'met' : ''}"><span>${label}</span><b>${over ? `+${r0(-left)}` : done ? icon('check') : r0(left)}</b>${bar(v, top, plan)}<small>${sub}</small></div>`;
 }
 // what the day comes to once the plan is eaten: calories on one line, the macros spread out under it, 0 when met.
 // Carbs and fat share their calories, so past one's target is over only once those are used up

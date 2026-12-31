@@ -79,6 +79,17 @@ async def steps(b, w, h, errs):
     await pg.reload(); await pg.wait_for_selector('#nav button'); await settings('Home Screen widgets'); x = await pg.evaluate(bars)
     check('planned food shows as stripes after what is eaten', x[0] == ['40%', '25%'] and [i[0] for i in x] == [i[0] for i in plain] and float(x[2][0][:-1]) + float(x[2][1][:-1]) <= 100.01, x)
     check('and what is left stays what is left', await txt('.wmac') == was, await txt('.wmac')); await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-planned')
+    # within 5% of a target is on it, a little under too, on the widget, the Macros tab and Home alike
+    near = lambda k: {'id': 'pl', 'date': days[0], 'min': 1, 'i': 1, 'qty': 1, 'u': 'serving', 'food': {'ref': 'my:z', 'name': 'Rest', 'brand': '', 'base': 1, 'n': {'kcal': k, 'p': 20, 'c': 100, 'f': 30, 'fi': 19}, 'sv': [{'l': 'serving', 'g': 1}]}}
+    for k, ok in ((1120, True), (1290, True), (1050, False), (1400, False)):
+        await pg.evaluate(put, near(k)); await pg.reload(); await pg.wait_for_selector('#nav button'); await pg.click('[data-tab=home]'); await T(); home = await txt('.htile:has-text("Calories")'); hp = await txt('.htile:has-text("Protein")')
+        if k == 1120: await shot('w1-near-home')
+        await pg.click('[data-tab=food]'); await T(); cal = pg.locator('.fm').first; tab = await cal.get_attribute('class')
+        if k == 1120: await shot('w1-near-tab')
+        await settings('Home Screen widgets'); m = await txt('.wmac')
+        check(f'{800 + k} of 2000 is {"on" if ok else "off"} target everywhere', ('on target' in home) == ok and ('met' in tab) == ok and ('on target' in m) == ok and ('over' in tab) == (k == 1400), [home, tab, m])
+        check('protein and fiber a little under count too', 'on target' in hp and m.count('✓') >= 2 + ok, [hp, m])
+        if k == 1120: await pg.locator('.whome').scroll_into_view_if_needed(); await shot('w1-near')
     await pg.evaluate(put, {'id': 'pl'}); await pg.reload(); await pg.wait_for_selector('#nav button'); await settings('Home Screen widgets')
     over = await pg.evaluate("() => [...document.querySelectorAll('.whome, .wmac *, .whbar *')].filter((e) => e.getBoundingClientRect().right > innerWidth || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis' && e.clientWidth)).map((e) => e.className || e.tagName)")
     check(f'{w}x{h}: widgets fit', not over, over)

@@ -2022,6 +2022,13 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .cafl u { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--bg2); }
 .cafl p { grid-column: 1 / 3; position: relative; height: 15px; margin: 3px 0 0; font-size: 11.5px; color: var(--mute); }
 .cafl p span { position: absolute; transform: translateX(-50%); }
+.cafnow { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 0 12px; }
+.cafnow span { display: block; color: var(--mute); font-size: 13px; white-space: nowrap; }
+.cafnow b { display: block; font: 800 27px/1.15 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cafnow b small { font: 600 13px/1 var(--body); color: var(--mute); }
+.cafnow em { display: block; font-style: normal; font-size: 13px; color: var(--mute); }
+.cafnow .none b { color: var(--bad, #ff4d5e); }
+.cafkey { margin: 0 0 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .cafsay { margin: 0; font-size: 14px; }
 .fweek .over i b { background: var(--bad, #ff4d5e); }
 /* the macros card's second row: notes, then caffeine and the dailies under Fat and Fiber */
@@ -2088,6 +2095,7 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .l7head .lift::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
 .l7key i { display: inline-block; vertical-align: 3px; }
 .l7key .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.l7key .ok { width: 9px; height: 9px; margin-left: 10px; border-radius: 2px; background: var(--ok); vertical-align: -1px; }
 .l7key .line { width: 14px; height: 2px; margin-left: 10px; background: var(--fg); }
 .l7lift > div { display: grid; grid-template-columns: 1.1fr 1.1fr .8fr .8fr 1fr; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); white-space: nowrap; }
 .l7lift > div span small { display: block; font-size: 12px; color: var(--mute); }
@@ -2109,7 +2117,7 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .fweek button:has(u) > span, .fweek button:has(u) > i { transform: translateY(-2px); }
 .fweek u { position: absolute; left: 50%; bottom: 2px; width: 32px; height: 3px; margin-left: -16px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
 .fweek u s { display: block; height: 100%; background: #f5c211; }
-.fweek u.met s, .l7fast i b.met { background: var(--ok); }
+.fweek u.met s, .l7row > i b.met { background: var(--ok); }
 .fweek u.live s { background: var(--accent); }
 .l7fast i b.miss { background: #f5c211; }
 .fweek .on u { background: var(--line); }
@@ -2173,3 +2181,5 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .wrow.done .wcheck .ic { width: 13px; height: 13px; }
 .wrow.warm.done .wset { width: 20px; height: 20px; padding: 0; font-size: 11px; color: #1a1503; }
 .wrow.warm.done .wtgt b { color: #e8c547; }
+.htile .hval:has(.ic) { align-items: center; }
+.htile .hval .ic { display: block; width: 24px; height: 24px; margin-left: -4px; color: var(--accent); }

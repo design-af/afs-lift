@@ -40,7 +40,7 @@ function lead(w) {
 const ROWS = [['kcal', 'Calories'], ['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat'], ['fi', 'Fiber']];
 function row(w, k, label) {
   const max = Math.max(1, ...w.days.map((d) => Math.max(d.n[k] || 0, d.goal[k])));
-  const bars = w.days.map((d) => `<i class="${d.state === 'full' ? '' : 'part'}">${d.state !== 'none' ? `<b style="height:${Math.max(4, (d.n[k] / max) * 100)}%"></b>` : ''}${d.goal[k] ? `<em style="bottom:${(d.goal[k] / max) * 100}%"></em>` : ''}</i>`).join('');
+  const bars = w.days.map((d) => `<i class="${d.state === 'full' ? '' : 'part'}">${d.state !== 'none' ? `<b class="${d.hit[k] ? 'met' : ''}" style="height:${Math.max(4, (d.n[k] / max) * 100)}%"></b>` : ''}${d.goal[k] ? `<em style="bottom:${(d.goal[k] / max) * 100}%"></em>` : ''}</i>`).join('');
   const o = W.off(k, w.avg[k], w.target[k]), flag = o && !'cf'.includes(k); // carbs and fat trade with each other, so neither is a miss
   return `<div class="l7row"><span>${label}</span>${bars}<div><b>${w.full ? r0(w.avg[k]) : '–'}</b><small class="${flag ? 'off' : ''}">${o == null ? (k === 'kcal' ? 'a day' : 'g a day') : o === 0 && (k === 'p' || k === 'fi') ? 'met' : by(o)}</small></div></div>`;
 }
@@ -89,7 +89,7 @@ export function sheetLast7(st) {
     <p class="flead">${lead(w)}</p>${doubts(w)}
     <div class="card"><div class="l7row l7head"><span></span>${w.days.map((d) => `<button data-act="npgoday" data-date="${d.date}" aria-label="${esc(fmtDay(d.date, { weekday: 'long', month: 'long', day: 'numeric' }))}${d.lift ? ', lifted' : ''}${d.state === 'full' ? '' : ', not counted'}" class="${d.lift ? 'lift' : ''}">${fmtDay(d.date, { weekday: 'narrow' })}</button>`).join('')}<div><small>average</small></div></div>
       ${ROWS.map(([k, l]) => row(w, k, l)).join('')}${fastRow(w)}
-      <p class="muted small l7key"><i class="dot"></i> Lifted <i class="line"></i> Target${w.full < 7 ? ` · ${w.full} of 7 days counted` : ''}</p>
+      <p class="muted small l7key"><i class="dot"></i> Lifted <i class="line"></i> Target <i class="ok"></i> Within 5%${w.full < 7 ? `<br>${w.full} of 7 days counted` : ''}</p>
       ${b.full >= W.MIN_DAYS ? `<p class="muted small">7 days before: ${r0(b.avg.kcal)} kcal · ${r0(b.avg.p)} P · ${r0(b.avg.c)} C · ${r0(b.avg.f)} F</p>` : ''}</div>
     ${r.points.length > 6 ? `<h2>7-day average calories</h2>${lineChart(r.points, { fmt: r0, h: 150, dots: false, gap: 1, span: 500, extra: r.target.length > 1 ? [{ points: r.target, dash: true, color: 'var(--mute)' }] : [] })}${r.target.length > 1 ? '<p class="muted small npkey"><i></i> Average <i class="dash"></i> Target</p>' : ''}` : ''}
     ${lifting(st.end)}</div>`;

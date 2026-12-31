@@ -192,6 +192,17 @@ await t('caffeine: from drinks and supplements, halving every five hours', async
   assert.deepEqual(X.caffeineOn(d).map((x) => x.mg), [200, 150]);
   near(X.caffeineLeft(d, 780), 250); near(X.caffeineLeft(d, 1080), 125); near(X.caffeineLeft('2026-04-08', 480), 250 * 0.5 ** 3.8, 1);
 });
+await t('on target is within 5% either way, and past it for protein and fiber', () => {
+  for (const [k, v, g, x] of [['kcal', 1900, 2000, true], ['kcal', 1899, 2000, false], ['kcal', 2100, 2000, true], ['kcal', 2101, 2000, false], ['p', 152, 160, true], ['p', 151, 160, false], ['p', 240, 160, true], ['fi', 60, 28, true], ['c', 211, 200, false], ['f', 63, 60, true], ['f', 5, 0, false], ['p', 5, null, false]]) assert.equal(F.hit(k, v, g), x, `${k} ${v}/${g}`);
+});
+await t('caffeine: what is in you now, and when it is gone', () => {
+  const now = 600, one = (list) => X.cafCheck('2026-07-01', { list, now });
+  assert.deepEqual([one([]).now, one([]).gone], [0, null]);
+  let c = one([{ min: 300, mg: 160 }]); near(c.now, 80); near(c.gone, 600 + 900); // 80, 40, 20, 10: three half-lives, past midnight
+  c = one([{ min: 600, mg: 9 }]); near(c.now, 9); assert.equal(c.gone, null);
+  c = one([{ min: 900, mg: 40 }]); assert.equal(c.now, 0); near(c.gone, 1500); // still to come
+  assert.equal(X.cafCheck('2026-07-01', { list: [{ min: 300, mg: 160 }] }).now, null);
+});
 await t('caffeine: okay or too much, for the day and at bedtime', async () => {
   const d = '2026-05-05', at = (h, mg, day = d) => F.log([{ food: X.drink(`Cup ${mg}`, mg), qty: 1, u: 'serving' }], day, h * 60);
   let c = X.cafCheck(d, { now: 18 * 60 }); assert.deepEqual([c.mg, c.day, c.night, c.clear], [0, 'ok', 'ok', null]); near(c.room, 100); // 11 PM is one half-life away

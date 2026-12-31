@@ -35,13 +35,14 @@ function work(st, picks) {
 export function sheetFoodFill(st) {
   const picks = picksOn(st.date), { rem, plans, staple, mood } = work(st, picks);
   if (!rem) return `${sheetHead('Fill my day')}<div class="scroll"><p class="muted center fhint">Start a nutrition program or set targets first, so there's something to fill.</p><button class="wide" data-act="npnew">Start a program</button><button class="wide" data-act="foodtargets">Set targets myself</button></div>`;
-  const over = picks.length ? -(F.leftOn(st.date, [...F.planOn(st.date), ...plateNow(), ...picks])?.kcal ?? 0) : 0, full = rem.kcal != null ? rem.kcal < 50 : !(rem.p > 5), short = rem.p >= 5 ? `, ${r0(rem.p)} g protein short` : '';
-  const lead = over >= 50 ? `${r0(over)} kcal over${short}` : full ? `That's your ${rem.kcal != null ? 'calories' : 'protein'} for the day${over >= 1 ? `, ${r0(over)} over` : ''}${short}` : rem.kcal != null && rem.p != null && rem.p < 1 ? `${r0(rem.kcal)} kcal to go, protein done` : `${kp(rem)} to go`;
+  const over = picks.length ? -(F.leftOn(st.date, [...F.planOn(st.date), ...plateNow(), ...picks])?.kcal ?? 0) : 0, t = F.targetOn(st.date), near = (k) => rem[k] != null && F.hit(k, t[k] - rem[k], t[k]);
+  const full = rem.kcal != null ? rem.kcal < 50 || (near('kcal') && (rem.p == null || near('p'))) : !(rem.p > 5), short = rem.p >= 5 && !near('p') ? `, ${r0(rem.p)} g protein short` : '';
+  const past = over >= 50 && !F.hit('kcal', t.kcal + over, t.kcal), lead = past ? `${r0(over)} kcal over${short}` : full ? `That's your ${rem.kcal != null ? 'calories' : 'protein'} for the day${over >= 1 ? `, ${r0(over)} over` : ''}${short}` : rem.kcal != null && rem.p != null && near('p') ? `${r0(rem.kcal)} kcal to go, protein done` : `${kp(rem)} to go`;
   const row = (from) => (e, i) => { const n = F.nutrition(e), name = esc(F.nameOf(e.food)); return `<div class="ffood"><button class="fmain" data-act="nextadd" data-from="${from}" data-i="${i}"><span><b>${name}</b><small>${esc(F.amountText(e))}</small></span><span class="fnum"><b>${r0(n.kcal)}</b><small>${r0(n.p)} P</small></span></button><button class="fplus" data-act="nextadd" data-from="${from}" data-i="${i}" aria-label="Add ${name}">${icon('plus')}</button></div>`; };
   const none = !L.staples().length ? '<p class="muted small">Staples are foods you keep around. Add some and the ones that fit show up here.</p><button class="wide" data-act="stapleadd">Add a staple</button>' : staple.length ? '' : '<p class="muted small">None of your other staples fit what\'s left.</p>';
   const ways = plans.map((p, i) => `<div class="ffood fway"><button class="fmain" data-act="fillrest" data-i="${i}"><span><b>${p.items.map((e) => esc(F.nameOf(e.food))).join(', ')}</b></span><span class="fnum"><b>${r0(p.n.kcal)}</b><small>${r0(p.n.p)} P</small></span></button><button class="fplus" data-act="fillrest" data-i="${i}" aria-label="Add all ${p.items.length}">${icon('plus')}</button></div>`).join('');
   return `${sheetHead('Fill my day', '<button class="chip ghost" data-act="staples">Staples</button>')}<div class="scroll flogger">
-    <p class="flead ${over >= 50 ? 'fwarn' : ''}">${lead}</p>${picks.map(pickRow).join('')}
+    <p class="flead ${past ? 'fwarn' : ''}">${lead}</p>${picks.map(pickRow).join('')}
     <h2>${picks.length ? 'Something else I\'m in the mood for' : 'I\'m in the mood for'}</h2><button class="wide" data-act="pickadd">Search foods</button>${mood.map(row('mood')).join('')}
     ${full ? '' : `<h2>From my staples</h2>${staple.slice(0, st.more ? 99 : 4).map(row('staple')).join('')}${staple.length > 4 && !st.more ? '<button class="link fmore" data-act="nextmore">Show more</button>' : ''}${none}`}
     ${ways ? `<h2>${picks.length ? 'Or finish the day with' : 'Or fill it all with'}</h2>${ways}` : ''}</div>
@@ -189,14 +190,25 @@ function cafLine(label, v, state, okTo, badFrom, words = CAFSAY) {
     <i><s style="left:${x(okTo)};right:${(100 - (badFrom / max) * 100).toFixed(1)}%"></s><s class="bad" style="left:${x(badFrom)}"></s><u style="left:${x(v)}"></u></i>
     <p><span style="left:${x(okTo)}">${r0(okTo)}</span>${badFrom > okTo ? `<span style="left:${x(badFrom)}">${r0(badFrom)}</span>` : ''}</p></div>`;
 }
+// a time counted in minutes from today's midnight, with the day when it isn't today
+const goneAt = (m) => { const at = Math.ceil(m / 5) * 5, d = Math.floor(at / 1440); return `${clockName(at % 1440)}${d === 1 ? ' tomorrow' : d > 1 ? ` ${C.parseIso(C.addDays(today(), d)).toLocaleDateString(undefined, { weekday: 'long' })}` : ''}`; };
+// right now: what's in you, how much more is OK (with what's planned later counted), and when it's gone
+function cafNow(st, c, list) {
+  if (c.now == null) return '';
+  const now = F.nowMin(), pl = X.planCaf(st.date).map((x) => ({ ...x, min: Math.max(x.min, now) })), l = X.cafLines();
+  const room = X.cafCheck(st.date, { list: [...list, ...pl], now }).room, five = Math.floor((room || 0) / 5) * 5, mg = (v) => `${r0(v)}<small> mg</small>`;
+  const [time, day] = c.gone ? goneAt(c.gone).split(/ (?=[A-Z][a-z]|tomorrow)/) : ['Already'];
+  return `<div class="cafnow"><div><span>In you now</span><b>${mg(c.now)}</b></div><div class="${five ? '' : 'none'}"><span>OK to have now</span><b>${five ? `<small>up to </small>${mg(five)}` : 'No more'}</b></div><div><span>Gone by</span><b>${time.replace(/\s?([AP]M)$/, '<small> $1</small>')}</b>${day ? `<em>${day}</em>` : ''}</div></div>
+    <p class="muted small cafkey">The amount OK now keeps today to ${r0(l.day)} mg and leaves ${r0(l.bed)} mg or less at ${clockName(c.bed % 1440)}${pl.length ? ', with what you\'ve planned counted' : ''}. Gone means under ${X.CAF_GONE} mg, about a cup of decaf.</p>`;
+}
 function cafSay(st, c, list) {
-  const bed = clockName(c.bed % 1440), l = X.cafLines(), out = [], five = (v) => Math.floor(v / 5) * 5;
+  const bed = clockName(c.bed % 1440), l = X.cafLines(), out = [];
   const toDay = l.day - c.mg, near = st.date === today() && c.day === 'near' && toDay >= 5, both = near && c.room >= toDay;
   if (near) out.push(`${r0(toDay)} mg more takes you to ${r0(l.day)}${both ? `, and you'd still be okay at ${bed}` : ''}. Past that is too much.`);
-  if (c.room != null && !both) out.push(c.room >= 5 ? `You could have ${five(c.room)} mg now and still be okay at ${bed}.` : c.day === 'over' || l.day - c.mg < 5 ? 'You\'re at your limit for the day.' : `Any more now and you won't be okay at ${bed}.`);
+  if (c.room != null && c.room < 5) out.push(c.day === 'over' || l.day - c.mg < 5 ? 'You\'re at your limit for the day.' : `Any more now and you won't be okay at ${bed}.`);
   if (c.clear) out.push(`You're down to ${r0(l.bed)} mg around ${clockName(Math.round(c.clear / 5) * 5 % 1440)}.`);
   const now = F.nowMin(), pl = st.date === today() ? X.planCaf(st.date).map((x) => ({ ...x, min: Math.max(x.min, now) })) : [];
-  if (pl.length) { const p = X.cafCheck(st.date, { list: [...list, ...pl] }), mg = pl.reduce((a, x) => a + x.mg, 0); out.push(`With the ${r0(mg)} mg you've planned: ${r0(p.mg)} mg today, ${CAFDAY[p.day]}, and ${r0(p.left)} mg at bedtime, ${CAFSAY[p.night]}.`); }
+  if (pl.length) { const p = X.cafCheck(st.date, { list: [...list, ...pl], now }), mg = pl.reduce((a, x) => a + x.mg, 0); out.push(`With the ${r0(mg)} mg you've planned: ${r0(p.mg)} mg today, ${CAFDAY[p.day]}, and ${r0(p.left)} mg at bedtime, ${CAFSAY[p.night]}.${p.gone ? ` Gone by ${goneAt(p.gone)}.` : ''}`); }
   return out.map((t) => `<p class="cafsay">${t}</p>`).join('');
 }
 export function sheetCaffeine(st) {
@@ -209,7 +221,7 @@ export function sheetCaffeine(st) {
   const num = (id, act, label, v, ph) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" data-chg="${act}" inputmode="numeric" value="${v || ''}" placeholder="${ph}"></div>`;
   const time = (id, act, label, v) => `<div><label class="lab" for="${id}">${label}</label><input id="${id}" type="time" data-chg="${act}" value="${v}"></div>`;
   return `${sheetHead('Caffeine')}<div class="scroll form">
-    <div class="card cafcard">${cafLine(esc(dateLabel(st.date)), c.mg, c.day, l.dayNear, l.day, CAFDAY)}${cafLine(`Still in you at ${clockName(c.bed % 1440)}`, c.left, c.night, l.bed, l.bedMax)}${cafSay(st, c, list)}</div>
+    <div class="card cafcard">${cafNow(st, c, list)}${cafLine(esc(dateLabel(st.date)), c.mg, c.day, l.dayNear, l.day, CAFDAY)}${cafLine(`Still in you at ${clockName(c.bed % 1440)}`, c.left, c.night, l.bed, l.bedMax)}${cafSay(st, c, list)}</div>
     <h2>Log one</h2>${st.date === today() && st.drinks.some(past) ? `<p class="muted small">Red ones would take you over ${r0(l.day)} mg today.</p>` : ''}<div class="fdrinks">${st.drinks.map((f, i) => { const a = F.usualAmount(f), n = F.nutrition({ food: f, ...a }); return `<button class="${st.date === today() && past(f) ? 'past' : ''}" data-act="cafadd" data-i="${i}"><span>${esc(F.nameOf(f))}</span><b>${r0(n.caf)}<small> mg</small></b><small>${esc(F.amountText({ food: f, ...a }))}</small></button>`; }).join('')}</div>
     <div class="fcaf"><input id="cf-name" placeholder="Something else" aria-label="Name"><input id="cf-mg" inputmode="numeric" placeholder="mg" aria-label="Caffeine in mg"><button data-act="cafown">Log</button></div>
     ${list.length ? `<h2>${st.date > today() ? 'Planned' : 'Logged'}</h2>${list.map((x) => `<${x.id ? `button data-act="foodedit1" data-id="${x.id}"` : 'div'} class="fcrow"><span>${clockName(x.min)}</span><b>${esc(x.name)}</b><em class="${by != null && x.min > by ? 'late' : ''}">${r0(x.mg)} mg${by != null && x.min > by ? ', late' : ''}</em></${x.id ? 'button' : 'div'}>`).join('')}` : ''}

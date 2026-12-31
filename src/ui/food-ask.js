@@ -80,8 +80,8 @@ const BASIS = { menu: 'calories from the menu, macros estimated', estimate: 'est
 function answer(st) {
   const rem = roomIn(st), { options, note } = st.res;
   const card = (o, i) => {
-    const gap = (k) => (rem?.[k] == null ? null : rem[k] - o.n[k]), dk = gap('kcal'), dp = gap('p');
-    const say = dk == null ? '' : dk < -0.5 ? `<span class="fwarn">${r0(-dk)} kcal over</span>` : `Leaves ${r0(dk)} kcal${dp > 0.5 ? ` and ${r0(dp)} g protein to go` : ''}`;
+    const t = F.targetOn(st.date), gap = (k) => (rem?.[k] == null ? null : rem[k] - o.n[k]), dk = gap('kcal'), dp = gap('p');
+    const say = dk == null ? '' : dk < -0.5 ? `<span class="${F.hit('kcal', t.kcal - dk, t.kcal) ? '' : 'fwarn'}">${r0(-dk)} kcal over</span>` : `Leaves ${r0(dk)} kcal${dp > 0.5 ? ` and ${r0(dp)} g protein to go` : ''}`;
     const on = st.put === i && plateNow().some((x) => x.ask === st.id);
     return `<div class="card ffill fask"><h3>${esc(o.title)}</h3><header><b>${r0(o.n.kcal)} kcal</b><span>${r0(o.n.p)} P · ${r0(o.n.c)} C · ${r0(o.n.f)} F</span></header>
       ${o.how ? `<p class="fahow">${esc(o.how)}</p>` : ''}

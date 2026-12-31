@@ -118,7 +118,7 @@ export function weekOf(p, wk) {
 export const MAX_STEP = 200;
 const offBy = (w) => {
   const d = w.target ? Math.round((w.kcal - w.target) / 10) * 10 : 0;
-  return Math.abs(d) < 100 ? 'On plan. Nothing to change.' : `You averaged ${Math.abs(d)} kcal ${d > 0 ? 'over' : 'under'} the target. The target itself still fits what you burn, so it stays.`;
+  return !d || F.hit('kcal', w.kcal, w.target) ? 'On plan. Nothing to change.' : `You averaged ${Math.abs(d)} kcal ${d > 0 ? 'over' : 'under'} the target. The target itself still fits what you burn, so it stays.`;
 };
 // what the check-in for the week just finished says, and the targets it proposes
 export function checkin(p, wk) {

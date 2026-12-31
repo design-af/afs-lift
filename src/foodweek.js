@@ -26,6 +26,8 @@ export function liftDays(from, to) {
 }
 const dayOf = (date) => ({ date, state: F.dayState(date), n: F.dayTotal(date), t: F.targetOn(date) });
 const goal = (t, k) => (k === 'fi' ? (t?.kcal ? F.fiberGoal(t.kcal) : 0) : t?.[k] || 0);
+// which targets a full day met, with carbs and fat where their shared pool put them, like the Macros tab
+const hits = (d) => { const t = d.t && F.moved(d.t, d.n); return Object.fromEntries(KEYS.map((k) => [k, d.state === 'full' && F.hit(k, d.n[k], goal(t, k))])); };
 // averages over the full days, each target averaged over the same days
 function averages(days) {
   const full = days.filter((d) => d.state === 'full'), avg = {}, target = {};
@@ -41,7 +43,7 @@ export function fasts(from, end, now = Date.now()) {
 const back = (end, n) => Array.from({ length: n }, (_, i) => dayOf(C.addDays(end, i - n + 1)));
 export function last7(end) {
   const days = back(end, 7), lifted = liftDays(days[0].date, end);
-  return { end, from: days[0].date, days: days.map((d) => ({ ...d, lift: lifted.has(d.date), goal: Object.fromEntries(KEYS.map((k) => [k, goal(d.t, k)])) })), ...averages(days) };
+  return { end, from: days[0].date, days: days.map((d) => ({ ...d, lift: lifted.has(d.date), goal: Object.fromEntries(KEYS.map((k) => [k, goal(d.t, k)])), hit: hits(d) })), ...averages(days) };
 }
 // a calendar week for the weekly report: its full days so far, and the average weigh-in against the week before.
 // null when there's neither food nor a weigh-in in it
@@ -63,11 +65,10 @@ export function rolling(end, n = 28) {
   }
   return { before, points, target };
 }
-// how far an average is from its target: 0 when it's as good as there. Protein and fiber can't be over.
+// how far an average is from its target: 0 when it's on it (F.hit). Protein and fiber can't be over.
 export function off(k, v, t) {
   if (v == null || !t) return null;
-  const d = Math.round(v) - Math.round(t);
-  return Math.abs(d) < (k === 'kcal' ? 100 : t * 0.05) || (d > 0 && (k === 'p' || k === 'fi')) ? 0 : d;
+  return F.hit(k, v, t) ? 0 : Math.round(v) - Math.round(t);
 }
 
 // ---- do lifting days need more food?
@@ -104,7 +105,7 @@ export function liftFood(end) {
   const ahead = weight?.plan != null ? weight.perWeek - weight.plan : null, tol = weight ? weight.kg * 0.0025 : 0; // kg a week; inside a quarter percent of body weight is on plan
   if (ahead != null && ahead < -tol) {
     const more = Math.min(500, Math.max(50, Math.round((-ahead * L.KCAL_PER_KG) / (lifted.size / (SPAN / 7)) / 50) * 50));
-    return { ...out, say: short >= 100 ? 'reach' : 'more', short, more, week: Math.round((-ahead * L.KCAL_PER_KG) / 100) * 100 };
+    return { ...out, say: short > 0 && !F.hit('kcal', lift.avg.kcal, lift.target.kcal) ? 'reach' : 'more', short, more, week: Math.round((-ahead * L.KCAL_PER_KG) / 100) * 100 };
   }
   if (slip) return { ...out, say: 'shift' };
   if (ahead == null && !trend) return { ...out, say: 'unknown' };

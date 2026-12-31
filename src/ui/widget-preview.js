@@ -4,6 +4,7 @@ import * as C from '../calc.js';
 import { A, ui } from './state.js';
 import { esc, renderLayer, today } from './core.js';
 import * as X from '../supps.js';
+import * as F from '../food.js';
 import { closedNow, fastSpans, macroDay, openFromWidget, widgetData } from './widget.js';
 import { mayLog } from './fasting.js';
 import APP_ICON from './app-icon.png';
@@ -39,21 +40,21 @@ function fastTop(fast, now = Date.now()) {
 // What's eaten, with the target small beside it, and how far off the calories are. With live, the day so far:
 // { plan, spare }, a bar under each (calories share theirs) and orange when over
 function went({ n, t }, live) {
-  const off = n.kcal - t.kcal, buf = live && off > 0 && off <= live.spare, past = (k) => live && t[k] > 0 && n[k] > t[k] && (k === 'kcal' ? !buf : k !== 'p' && k !== 'fi');
-  const cell = (v, rest, l, over, b = '') => `<span class="${over ? 'over' : ''}"><b>${n0(v)}<i>${rest}</i></b><small>${l}</small>${b}</span>`;
+  const off = n.kcal - t.kcal, buf = live && off > 0 && off <= live.spare, past = (k) => live && t[k] > 0 && n[k] > t[k] && !F.hit(k, n[k], t[k]) && !(k === 'kcal' && buf);
+  const cell = (v, rest, l, over, b = '') => `<span class="${over ? 'over' : ''}"><b>${v === '✓' ? v : n0(v)}<i>${rest}</i></b><small>${l}</small>${b}</span>`;
   const line = (k) => (live ? bar(n[k], k === 'kcal' && buf ? t.kcal + live.spare : t[k], past(k), live.plan?.[k]) : '');
   const of = (k, l) => cell(n[k], (t[k] ? ` / ${n0(t[k])}` : '') + (k !== 'kcal' ? ' g' : t.kcal ? '' : ' kcal'), l, k !== 'kcal' && past(k), k === 'kcal' ? '' : line(k));
-  const left = !t.kcal ? '<span></span>' : cell(buf ? live.spare - off : Math.abs(off), ' kcal', off > 0 ? (buf ? 'Buffer left' : 'Over target') : live ? 'Left' : 'Under target', past('kcal'));
+  const left = !t.kcal ? '<span></span>' : !buf && F.hit('kcal', n.kcal, t.kcal) ? cell('✓', '', 'On target') : cell(buf ? live.spare - off : Math.abs(off), ' kcal', off > 0 ? (buf ? 'Buffer left' : 'Over target') : live ? 'Left' : 'Under target', past('kcal'));
   return `<span class="wday"><span class="wcal">${of('kcal', 'Calories')}${left}${line('kcal')}</span>${of('p', 'Protein')}${of('c', 'Carbs')}${of('f', 'Fat')}${of('fi', 'Fiber')}</span>`;
 }
 export function macroWidget(day = macroDay(today()), fast = fastSpans(), closed = closedNow()) {
-  const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, over = t.kcal > 0 && left < 0 && !buf;
+  const n = day.now.n, t = { ...day.t, ...day.now.t }, left = (t.kcal || 0) - n.kcal, buf = left < 0 && -left <= t.spare, hit = !buf && F.hit('kcal', n.kcal, t.kcal), over = t.kcal > 0 && left < 0 && !buf && !hit;
   const cell = ([k, l]) => {
-    const v = n[k], g = Math.round(t[k] || 0), ov = g > 0 && v > g && k !== 'p' && k !== 'fi';
-    return `<span class="${ov ? 'over' : g > 0 && v >= g ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : v >= g ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov, day.plan?.[k])}</span>`;
+    const v = n[k], g = Math.round(t[k] || 0), met = F.hit(k, v, g), ov = g > 0 && v > g && !met;
+    return `<span class="${ov ? 'over' : met ? 'met' : ''}"><b>${!g ? `${v} g` : ov ? `+${v - g} g` : met ? '✓' : `${g - v} g`}</b><small>${l}</small>${bar(v, g, ov, day.plan?.[k])}</span>`;
   };
   const due = day.s.due, k = day.now.k, all = due > 0 && k >= due;
-  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food">${closed ? (closed.from ? top(closed, '✓ Done') : say('Done', 'for today', 1)) + went({ n, t }) : fast ? fastTop(fast) + went({ n, t }, { plan: day.plan, spare: t.spare }) : `${box(`<span class="wk ${over ? 'over' : ''}"><b>${n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over, day.plan?.kcal)}`)}
+  return `<div class="wmac ${closed ? 'closed' : ''}" aria-label="Calories and macros widget"><button class="wmain" data-act="wgo" data-go="food">${closed ? (closed.from ? top(closed, '✓ Done') : say('Done', 'for today', 1)) + went({ n, t }) : fast ? fastTop(fast) + went({ n, t }, { plan: day.plan, spare: t.spare }) : `${box(`<span class="wk ${over ? 'over' : ''}"><b>${hit ? '✓' : n0(!t.kcal ? n.kcal : buf ? left + t.spare : Math.abs(left))}</b><small>${!t.kcal ? 'kcal eaten' : hit ? 'on target' : buf ? 'buffer left' : left >= 0 ? 'kcal left' : 'kcal over'}</small></span>${bar(n.kcal, buf ? t.kcal + t.spare : t.kcal, over, day.plan?.kcal)}`)}
     <span class="wgrid">${[['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat'], ['fi', 'Fiber']].map(cell).join('')}</span>`}</button>
     <div class="wbtns"><button class="log" data-act="wgo" data-go="log" aria-label="Log food">${ic('plus')}</button><button data-act="wgo" data-go="camera" aria-label="Log from a picture">${ic('camera')}</button><button class="${all ? 'took' : ''}" data-act="wsupps" aria-label="${all ? 'Supplements taken' : 'Take today\'s supplements'}" aria-pressed="${all}">${ic(all ? 'check' : 'pill')}${k > 0 && !all ? `<small>${k}/${due}</small>` : ''}</button></div></div>`;
 }
