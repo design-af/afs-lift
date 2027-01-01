@@ -1241,8 +1241,8 @@ details.moresteps[open] > summary { display: none; }
 .newday.fit .plan { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px; }
 .plan .phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .plan .phead h3 { font-size: 28px; margin: 2px 0 0; }
-.plan .pstats { display: flex; gap: 12px; flex: none; }
-.plan .pstats span { color: var(--muted); font-size: .82rem; }
+.plan .pstats { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.plan .pstats span { color: var(--muted); font-size: .82rem; white-space: nowrap; }
 .plan .pstats b { color: var(--fg); font-size: 1.1rem; margin-right: 2px; }
 .plan .pcats { display: flex; gap: 5px; overflow: hidden; flex-wrap: nowrap; mask-image: linear-gradient(90deg, #000 85%, transparent); }
 .plan .pcats span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg3); font-size: .74rem; white-space: nowrap; }

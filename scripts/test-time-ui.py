@@ -140,6 +140,22 @@ async def screens(a):
             await a.go('.daybar [data-act=day][data-d="-1"]'); await a.shot(f'left-{v}-{w}x{h}')
             o = await pg.evaluate(bad); check(f'the unfinished day fits {w} wide ({v})', max(o) <= 0, o)
 
+async def usual(a):
+    def past(d, dy, mins, n=2): return [st(f'{k}{d}{i}', d, i, True, ms(d, '09:05'), dy) for k in 'ab' for i in range(n)], {'id': 'w|' + d, 'start': ms(d, '09:00'), 'end': ms(d, '09:00') + mins * 60000}
+    def mix(*l): return {'sets': [s for x in l for s in x[0]], 'notes': [x[1] for x in l]}
+    async def says(**k):
+        pg = await a.open(**k); return re.sub(r'\s+', ' ', await pg.inner_text('.plan .pstats'))
+    up, up2, low = past('2026-12-20', 0, 30), past('2026-12-27', 0, 20), past('2027-01-03', 1, 34)
+    # week 1 day 2 is up next: only the other day has been done, then this one too
+    for l in (up, up2, low): l[0][:] = [{**s, 'run': 'r0'} for s in l[0]]
+    t = await says(sets=[], notes=[]); check('no workouts yet: only the plan', re.fullmatch(r'~\d+ min sets \+ rest 6 sets', t), t)
+    t = await says(**mix(low)); check('this day never done: your average workout', t.startswith('34 min avg workout ~'), t)
+    t = await says(**mix(up, low)); check('done once: last time', t.startswith('30 min last time ~'), t)
+    for w, h in ((412, 780), (360, 740), (412, 915)):
+        t = await says(size=(w, h), **mix(up, up2, low)); await a.shot(f'usual-{w}x{h}')
+        o = await a.pg.evaluate("() => [document.querySelector('.plan .pstats').offsetHeight, document.documentElement.scrollWidth - innerWidth]")
+        check(f'this day\'s own average, on one line ({w}x{h})', t.startswith('25 min on average ~') and o[0] < 30 and o[1] <= 0, [t, o])
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
@@ -148,7 +164,7 @@ async def run():
             try: await fn(App(b, errs))
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (cards, choosing, everything, repair, sheet, screens)])
+        await asyncio.gather(*[one(f) for f in (cards, choosing, everything, repair, sheet, screens, usual)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

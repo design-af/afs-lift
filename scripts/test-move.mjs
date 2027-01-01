@@ -6,6 +6,7 @@ import * as C from '../src/calc.js';
 import * as P from '../src/programs.js';
 import * as T from '../src/programTag.js';
 import * as K from '../src/clock.js';
+import { tookMins, usualTime } from '../src/usual.js';
 
 await S.openStore();
 const t = C.isoDate(new Date()), at = (n) => C.addDays(t, n), y = at(-1), H = 3600e3;
@@ -81,4 +82,26 @@ assert.deepEqual(K.fit({ id: w, start: day0 + 5, pausedMs: 5 }, t), { id: w, sta
 // a workout past midnight keeps its late sets
 await S.put('sets', set('b7', y, now, true, day0 + H));
 assert.ok(K.ticks(y).includes(day0 + H));
+// how long a program day takes you
+const day = async (n, dy, mins, { sets = 4, lastAt = mins - 2, ...x } = {}) => {
+  const d = at(-n), s0 = K.dayStart(d) + 10 * H;
+  await S.putMany('sets', Array.from({ length: sets }, (_, i) => ({ id: `u${n}-${i}`, date: d, exerciseId: 'a', kg: 60, reps: 8, done: true, at: s0 + ((lastAt * (i + 1)) / sets) * 6e4, prog: 'p1', run: 'r0', wk: 1, dy, ...x })));
+  if (mins) await S.put('notes', { id: 'w|' + d, start: s0, end: s0 + mins * 6e4 });
+  return d;
+};
+const P1 = S.get('programs', 'p1');
+await S.delMany('sets', S.data.sets.map((s) => s.id)); await S.delMany('notes', S.data.notes.map((n) => n.id));
+assert.equal(usualTime(P1, 0, t), null);
+await day(20, 1, 90);
+assert.deepEqual(usualTime(P1, 0, t), { mins: 90, n: 1, day: false }, 'this day never done: any workout');
+await day(15, 0, 60); await day(10, 0, 70);
+assert.deepEqual(usualTime(P1, 0, t), { mins: 65, n: 2, day: true });
+await day(8, 0, 20, { sets: 1 });
+assert.equal(usualTime(P1, 0, t).n, 2, 'one cut short is left out');
+const left = await day(6, 0, 280, { lastAt: 50 });
+assert.equal(Math.round(tookMins(left)), 80, 'a clock left running stops 30 min after the last set');
+await day(5, 0, 0, { at: undefined });
+assert.equal(usualTime(P1, 0, t).n, 3, 'no time known: left out');
+assert.equal(usualTime(P1, 0, at(-9)).mins, 65, 'only workouts before the day shown');
+
 console.log('move and clock checks passed');

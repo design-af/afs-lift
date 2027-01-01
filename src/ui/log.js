@@ -11,6 +11,7 @@ import { MUSCLE, MUSCLES, musclesOf } from '../muscles.js';
 import { hoursLeft, markSore, recoveryData, soreTag } from './sore.js';
 import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { clockOf, ticks } from '../clock.js';
+import { usualTime } from '../usual.js';
 import * as T from '../programTag.js';
 import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
 import { A, top, ui } from './state.js';
@@ -690,6 +691,8 @@ function planCard(p, st) {
     return `<button class="pcell" data-act="exinfo" data-id="${exId}" style="--cat:${c.color}"><b>${esc(e?.name || '?')}</b>${soreTag(e, ui.date)}${targetLines(p, it0, n.wk).map((l) => `<span>${esc(l)}</span>`).join('')}</button>`;
   }).join('');
   const mins = Math.max(5, Math.round(secs / 300) * 5);
+  // yours: how long this day takes you; the plan's: only its sets and the rest between them
+  const took = usualTime(p, n.dy, ui.date);
   const waiting = P.carried(ui.date);
   const startLbl = ui.date === today() ? 'Start workout' : ui.date === C.addDays(today(), 1) ? 'Start tomorrow' : 'Start on this day';
   const btns = pend && !pendDone
@@ -700,8 +703,8 @@ function planCard(p, st) {
   return `<section class="card upnext plan">
     <div class="phead">
       <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small pprog"><span>${esc(p.name).toUpperCase()}</span><span>· WK ${n.wk}${p.weeks ? `/${p.weeks}` : ''}${deload ? ' · DELOAD' : ''}</span></span><h3>${esc(day.name)}</h3></div>
-      <div class="pstats"><span><b>~${mins}</b> min</span><span><b>${nSets}</b> sets</span></div>
     </div>
+    <div class="pstats">${took ? `<span><b>${took.mins}</b> min ${took.day ? (took.n > 1 ? 'on average' : 'last time') : 'avg workout'}</span>` : ''}<span><b>~${mins}</b> min sets + rest</span><span><b>${nSets}</b> sets</span></div>
     <div class="pcats">${[...cats].filter(([nm]) => !/^uncategori[sz]ed$/i.test(nm)).map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
     ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => esc(ex(c.exId)?.name || 'Exercise')).join(', ')} · first or last once you start</p>` : ''}
     <div class="pgrid">${cells}</div>
