@@ -336,6 +336,24 @@ async def entered(b, errs):
     await pg.click('.wcheck[data-id=n1]'); await T(400); await pg.reload(); await pg.wait_for_selector('#nav button'); await T(300); await tab(pg, 'log'); await typed('n2', '200', '8'); p = await st()
     check('a rest running since before a restart follows as well', '200 lb × 8' in p['rest']['text'] and '200 lb × 8' in p['notes']['4201']['body'], p)
 
+async def swiped(b, errs):
+    # Android doesn't tell the app that the workout notification was swiped away: opening the app puts it back
+    prog = {**PROGRAM, 'name': 'Push & Pull'}
+    pg = await page(b, errs, {}, phone=True); T = pg.wait_for_timeout
+    async def seed(rec, **x):
+        now = await pg.evaluate('() => Date.now()'); sets = SETS(D, 1, 0, False); sets[0].update(done=True, at=now - 300000)
+        await pg.evaluate(SEED, {'data': {**BASE, 'programs': [prog], 'sets': sets, 'notes': [{'id': f'w|{D}', 'start': now - 600000, **rec}]}, 'settings': {**SETTINGS, **x}}); await pg.reload(); await pg.wait_for_selector('#nav button'); await T(400)
+    live = lambda: pg.evaluate('() => phone.live')
+    async def reopen(): await pg.evaluate("() => { phone.live = null; phone.on.appStateChange({ isActive: false }); phone.on.appStateChange({ isActive: true }); }"); await T(300); return await live()
+    await seed({}); p = await live(); check('starting the app on Home mid-workout shows the notification', await pg.locator('[data-tab=home].on').count() == 1 and p and p['title'] == 'Push & Pull' and '1 of 3 sets' in p['text'], p)
+    q = await reopen(); check('swiped away, it is back on opening the app', q == p, q)
+    await pg.click('#nav [data-tab=food]'); await T(200); q = await reopen(); check('whatever page is open', q == p, q)
+    await pg.clock.fast_forward(14 * 3600 * 1000 + 600000 - 3600 * 1000 * 4); await T(200); q = await reopen(); check('past midnight too', q == p, q)
+    await pg.clock.fast_forward(5 * 3600 * 1000); q = await reopen(); check('not for a workout left open all day', q is None, q)
+    for name, rec, x in (('finished', {'end': 1}, {}), ('paused', {'pausedAt': 1}, {}), ('with the timers turned off', {}, {'liveTimers': False})):
+        pg = await page(b, errs, {}, phone=True); T = pg.wait_for_timeout; now = await pg.evaluate('() => Date.now()')
+        await seed({k: now - 60000 for k in rec}, **x); p = await live(); q = await reopen(); check(f'and not when {name}', not p and not q, (p, q))
+
 def fitnotes():
     f = tempfile.NamedTemporaryFile(suffix='.fitnotes', delete=False); f.close(); db = sqlite3.connect(f.name)
     db.executescript("""create table Category(_id integer, name text, colour integer); create table exercise(_id integer, name text, category_id integer);
@@ -579,7 +597,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, circles, tapped, entered, keeping, recovering, label, pages, homing)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, circles, tapped, entered, swiped, keeping, recovering, label, pages, homing)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -12,7 +12,7 @@ import { applyStartPage, listenToWidgets, openFromWidget, scheduleWidgetUpdate, 
 import { sheetPdfImport } from './ui/sheets-pdf.js';
 import { isRunning, sheetWorkoutTime, workoutRec } from './ui/sheets-workout.js';
 import { nowMin, tidyFoods } from './food.js';
-import './ui/log.js';
+import { restoreLive } from './ui/log.js';
 import './ui/views.js';
 import './ui/actions.js';
 import './ui/cal-plan.js';
@@ -167,6 +167,7 @@ App.addListener('appStateChange', ({ isActive }) => {
   if (!isActive) return scheduleWidgetUpdate();
   backupIfDue();
   newDay();
+  restoreLive();
   drainTaps();
 }).catch(() => {});
 
@@ -208,6 +209,7 @@ setInterval(() => { if (!document.hidden) newDay(); }, 20000);
   applyStartPage();
   render();
   Timer.onTimer(renderTimer);
+  restoreLive();
   setTimeout(() => backupIfDue(), 4000); // after the first screen is up
   if (!isNative) window.__afsQuick = { quickLog, quickAction, openFromWidget, applyTaps, widgetData }; // browser tests press the notification button through this
   listenToWidgets();

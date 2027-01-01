@@ -13,7 +13,7 @@ import { workoutRec, elapsedMs, isRunning } from './sheets-workout.js';
 import { clockOf, ticks } from '../clock.js';
 import { usualTime } from '../usual.js';
 import * as T from '../programTag.js';
-import { keepAwake, liveWorkout, liveWorkoutClear } from '../native.js';
+import { keepAwake, liveWorkout, liveWorkoutAgain, liveWorkoutClear } from '../native.js';
 import { A, top, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, renderLayer, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
@@ -120,7 +120,7 @@ export function viewLog() {
   const moved = P.movedOut(ui.date);
   const movedLine = moved.length ? `<p class="movedout muted small">${moved.map((m) => `${esc(ex(m.exId)?.name || 'Exercise')} → ${m.done ? 'done' : 'moved to'} ${m.to === ui.date ? 'here' : `<button class="linkbtn" data-act="gotodate" data-date="${m.to}">${esc(shortDate(m.to))}</button>`}`).join(' · ')}</p>` : '';
   const elapsed = workoutElapsed(ui.date);
-  syncLiveWorkout(ui.date, title, fin);
+  syncLiveWorkout(ui.date, fin);
   const what = prog ? `${title} · Wk ${tagged.wk} · ${esc(prog.days[tagged.dy]?.name || `Day ${tagged.dy + 1}`)}` : 'Workout';
   return `<header class="top daybar wbar">
       <button class="icon wday" data-act="day" data-d="-1" aria-label="Previous day">${icon('back')}</button>
@@ -217,14 +217,20 @@ export function retargetEmpty(all) {
 }
 
 // Workout time in the notification bar: shown once today's first set is logged, gone when you tap Finish.
-let liveTitle = '';
 // the workout notification again with fresh numbers (after you type into a set)
-export function resyncLive(date) { if (date === today() && liveTitle) syncLiveWorkout(date, liveTitle, clockOf(date)); }
-export function syncLiveWorkout(date, title, fin) {
+export function resyncLive(date) { if (setsOn(date).length) syncLiveWorkout(date, clockOf(date)); }
+// On opening the app mid-workout: the notification is back if you swiped it away (Android doesn't say so).
+export function restoreLive() {
+  if (![today(), C.addDays(today(), -1)].some((d) => isRunning(workoutRec(d)))) return;
+  resyncLive(today());
+  liveWorkoutAgain(); // also a workout still going from before midnight
+}
+export function syncLiveWorkout(date, fin) {
   if (date !== today()) return;
-  liveTitle = title;
   refreshNext(date); // the rest notification follows any change to the day (a warm-up added, a set moved)
   const all = setsOn(date);
+  const tag = P.dayTag(all);
+  const title = (tag && S.get('programs', tag.prog)?.name) || 'Workout';
   const ats = ticks(date, all);
   const r = workoutRec(date);
   keepAwake(S.settings.keepAwake !== false && !fin?.end && !r.pausedAt && (isRunning(r) || ats.length > 0));
@@ -235,7 +241,7 @@ export function syncLiveWorkout(date, title, fin) {
   const work = all.filter((s) => s.kind !== 'warm');
   const qa = quickAction(date);
   const nx = qa && S.get('sets', qa.id);
-  liveWorkout(start, String(title).replace(/<[^>]+>/g, ''), `${work.filter(C.isDone).length} of ${work.length} sets${nx ? ` · Next: ${setBrief(nx)}` : ''}`, qa);
+  liveWorkout(start, title, `${work.filter(C.isDone).length} of ${work.length} sets${nx ? ` · Next: ${setBrief(nx)}` : ''}`, qa);
 }
 export function workoutElapsed(date) {
   const r = workoutRec(date);

@@ -120,7 +120,7 @@ export function onRemindTap(fn) {
 
 // ---------- live timers in the notification bar (WorkoutTimersPlugin.kt) ----------
 const Timers = registerPlugin('WorkoutTimers');
-let lastWorkout = '';
+let lastWorkout = '', shown = null;
 // action: { id, label } puts a "Log 200×6" button on the notification for that set
 const act = (a) => (a ? { actionId: a.id, actionLabel: a.label } : {});
 export async function liveWorkout(start, title, text, action = null) {
@@ -129,8 +129,11 @@ export async function liveWorkout(start, title, text, action = null) {
   if (key === lastWorkout) return;
   if (!(await prepNotifications())) return;
   lastWorkout = key;
-  Timers.showWorkout({ start, title, text, ...act(action) }).catch(() => { lastWorkout = ''; });
+  shown = { start, title, text, ...act(action) };
+  Timers.showWorkout(shown).catch(() => { lastWorkout = ''; });
 }
+// the same one once more, silently: nothing changes if it's still there
+export function liveWorkoutAgain() { if (isNative && lastWorkout) Timers.showWorkout(shown).catch(() => {}); }
 export function liveWorkoutClear() { if (isNative && lastWorkout) { lastWorkout = ''; Timers.clearWorkout().catch(() => {}); } }
 export async function liveRest(end, text, action = null) {
   if (!isNative || !(await prepNotifications())) return;
