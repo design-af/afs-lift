@@ -8,6 +8,7 @@ import * as F from '../food.js';
 import * as N from '../foodprog.js';
 import { cfg, lastWeigh, weighDue } from '../remind.js';
 import { recoveryCard } from './log.js';
+import { anomalyRow } from './anomalies.js';
 import { clubData } from './sheets-insights.js';
 
 export function viewHome() {
@@ -35,7 +36,7 @@ export function viewHome() {
   return `<header class="top homehead"><div><span class="muted small">${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span><h1>${hello}</h1></div></header>
     <div class="scroll home">
       ${live ? hcard('livecard', 'WORKOUT IN PROGRESS', `${done} of ${todaySets.length} sets`, '', `<button class="primary" data-act="today">Continue</button>`, 'data-act="today"') : nextCard()}
-      ${checkinCard()}${stats}${bodyTiles(tile)}
+      ${checkinCard()}${stats}${bodyTiles(tile)}${anomalyRow()}
       ${recoveryCard({ compact: true })}
     </div>`;
 }

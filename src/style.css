@@ -2186,3 +2186,26 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 
 /* a warm-up's smaller circle has its middle where a checked one has it */
 .wrow.warm:not(.done) .wcheck { margin-right: 3px; }
+
+/* ---------- anomalies: lifts whose sets no longer match their 1RM ---------- */
+.anrow { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--bg2); color: inherit; text-align: left; }
+.anrow > span { text-transform: uppercase; font-size: 10.5px; letter-spacing: .03em; }
+.anrow b { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anrow .ic, .anhead .ic { flex: none; width: 18px; height: 18px; color: var(--mute); }
+.anwhy { margin: 6px 0 12px; padding-left: 18px; }
+.anwhy b { color: var(--fg); }
+.ancard { border-left: 4px solid var(--cat, var(--accent)); padding: 12px 14px; }
+.anhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0 0 6px; background: none; border: 0; color: inherit; font-size: 16px; text-align: left; }
+.annum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.annum s { color: var(--mute); font: 700 22px/1 var(--display); }
+.annum b { font: 800 30px/1 var(--display); }
+.annum span { margin-left: auto; }
+.anq { margin: 10px 0 0; font-weight: 600; }
+.anopts { display: flex; gap: 6px; margin-top: 10px; }
+.anopts button { flex: 1 1 auto; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 12px; background: var(--bg3); color: var(--fg); font-size: 14px; font-weight: 600; }
+.anopts.long { flex-direction: column; }
+.anopts.long button { padding: 9px 12px; font-size: 15px; text-align: left; }
+.anopts small { display: block; margin-top: 2px; color: var(--mute); font-size: 13px; font-weight: 400; }
+.anline { display: flex; align-items: center; gap: 10px; width: 100%; margin: 8px 0; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--bg3); color: var(--fg); font-size: 14px; text-align: left; }
+.anline span { flex: 1; min-width: 0; }
+.anline em { flex: none; font-style: normal; font-weight: 600; color: var(--accent); }

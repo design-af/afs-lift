@@ -314,7 +314,7 @@ A.hfclear = () => { const st = top(); st.hf = { min: '', reps: '', rmode: 'ge', 
 
 export function recordsTab(e) {
   const W = (kg) => We(kg, e), unit = () => uOf(e);
-  const sets = setsFor(e.id).filter(C.isDone);
+  const sets = setsFor(e.id).filter((s) => C.isDone(s) && s.date >= (e.logSince || ''));
   if (!sets.length) return '<p class="muted pad">No records yet.</p>';
   if (e.type === 'weight_reps') {
     const rm = C.repMaxes(sets, 15).filter((r) => r.set);
@@ -324,7 +324,7 @@ export function recordsTab(e) {
     return `<div class="daystats"><div><b>${W(C.e1rm(bestE.kg, bestE.reps))}</b><span>best est. 1RM (${unit()})</span></div><div><b>${C.num(C.toUnit(vol.y, unit()), 0)}</b><span>best day volume</span></div></div>
       <table class="rmtable"><thead><tr><th>Reps</th><th>Best (${unit()})</th><th>Set</th><th>Date</th></tr></thead><tbody>
       ${rm.map((r) => `<tr data-act="gotodate" data-date="${r.set.date}"><td>${r.reps}RM</td><td><b>${W(r.set.kg)}</b></td><td class="muted">${W(r.set.kg)}×${r.set.reps}</td><td class="muted">${shortDate(r.set.date)}</td></tr>`).join('')}
-      </tbody></table><p class="muted small pad">Heaviest weight lifted for at least that many reps.</p>`;
+      </tbody></table><p class="muted small pad">Heaviest weight lifted for at least that many reps.${e.logSince ? ` Counting from ${esc(shortDate(e.logSince))}, when you changed how you log this.` : ''}</p>`;
   }
   const maxBy = (f) => sets.reduce((a, s) => (f(s) > f(a) ? s : a));
   const rows = [];

@@ -19,6 +19,7 @@ import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, rend
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
 import { PLATE_KINDS, loPlates, loadingFor, onList, onRack, plateLoads, rackList, rackOf, stackOf, unitOf } from '../loading.js';
+import { dropLine } from './anomalies.js';
 import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
 // ---------------------------------------------------------------- Log / workout
@@ -396,7 +397,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
     const anim = focus.active ? gvFigure(e, { cls: 'fmedia' }) : '';
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
-    const planLine = (plan.length || maxTag ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}${maxTag}</p>` : '') + setupLine;
+    const planLine = (plan.length || maxTag ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}${maxTag}</p>` : '') + setupLine + dropLine(exId, ui.date);
     const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue"><span>${esc(cue)}</span><b class="fmore">More</b></p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
@@ -416,7 +417,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     </header>
     ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
-    ${setupLine}
+    ${setupLine}${dropLine(exId, ui.date)}
     <div class="plwrap" data-plex="${exId}">${open.length ? plStepsHtml(e, list) : ''}</div>
     ${cue ? `<p class="wcue">${esc(cue)}</p>` : ''}
     ${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}

@@ -36,6 +36,7 @@ import { sheetClub, sheetAllEx, sheetPhotoCompare, sheetReport, sheetStrength } 
 import { sheetBackfill, sheetCopy, sheetMovePlan, sheetProgDay, sheetCopyFrom, sheetProgTag } from './ui/sheets-copytag.js';
 import { sheetNames } from './ui/sheets-names.js';
 import { sheetMaxChart } from './ui/sheets-max.js';
+import { sheetAnomalies } from './ui/anomalies.js';
 import { sheetGvPick } from './ui/gv-ui.js';
 import { sheetT3View } from './ui/t3-ui.js';
 import { sheetFbSurvey, sheetFbReport } from './ui/sheets-feedback.js';
@@ -95,6 +96,7 @@ Object.assign(SHEETS, {
   bodymap: sheetBodyMap,
   reorder: sheetReorder,
   maxchart: sheetMaxChart,
+  anomalies: sheetAnomalies,
   exnames: sheetNames,
   copy: sheetCopy,
   moveplan: sheetMovePlan,

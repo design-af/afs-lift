@@ -250,11 +250,12 @@ export function setOrder(a, b) {
 
 // A weighted set is a PR when no earlier set matched or beat it on both weight and reps.
 // Rep-only sets: a PR when reps beat every earlier rep-only set.
-export function markPRs(sets) {
+// With a `from` day (logged another way since), only sets from then on count, and that day is what the next ones have to beat.
+export function markPRs(sets, from = '') {
   const prs = new Set();
   const frontier = []; // [kg, reps] pairs not dominated by any other
   let bestReps = 0;
-  const sorted = sets.filter(isWork).sort(setOrder);
+  const sorted = sets.filter((s) => isWork(s) && s.date >= from).sort(setOrder);
   for (const s of sorted) {
     if (s.kg > 0 && s.reps > 0) {
       const dominated = frontier.some(([k, r]) => k >= s.kg - 1e-6 && r >= s.reps);
@@ -273,6 +274,7 @@ export function markPRs(sets) {
       }
     }
   }
+  if (from) for (const s of sorted) if (s.date === from) prs.delete(s.id);
   return prs;
 }
 

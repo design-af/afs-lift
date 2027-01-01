@@ -5,7 +5,7 @@
   "description": "AFS Lift - personal workout log",
   "type": "module",
   "scripts": {
-    "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs && node scripts/test-food.mjs && node scripts/test-label.mjs && node scripts/test-plan.mjs && node scripts/test-fasting.mjs && node scripts/test-move.mjs && node scripts/test-week.mjs && node scripts/test-remind.mjs && node scripts/test-backoff.mjs",
+    "test": "node scripts/test-core.mjs && node scripts/test-feedback.mjs && node scripts/test-food.mjs && node scripts/test-label.mjs && node scripts/test-plan.mjs && node scripts/test-fasting.mjs && node scripts/test-move.mjs && node scripts/test-week.mjs && node scripts/test-remind.mjs && node scripts/test-backoff.mjs && node scripts/test-anomalies.mjs",
     "test:ui": "python3 scripts/test-ui.py",
     "test:food": "python3 scripts/test-food-ui.py",
     "test:ask": "python3 scripts/test-ask-ui.py",
@@ -16,6 +16,7 @@
     "test:links": "python3 scripts/test-links-ui.py",
     "test:time": "python3 scripts/test-time-ui.py",
     "test:strength": "python3 scripts/test-strength-ui.py",
+    "test:anomalies": "python3 scripts/test-anomalies-ui.py",
     "test:3d": "python3 scripts/test-3d-ui.py",
     "test:calendar": "python3 scripts/test-calendar-ui.py",
     "build": "vite build",

@@ -79,7 +79,7 @@ export const SPAN = 28;
 export function liftTrend(end) {
   const mid = C.addDays(end, -14), from = C.addDays(end, -27), best = new Map();
   for (const s of S.data.sets) {
-    if (s.date < from || s.date > end || !C.isWork(s) || s.skipped || !(s.kg > 0) || !(s.reps > 0) || s.reps > 12) continue;
+    if (s.date < from || s.date > end || !C.isWork(s) || s.skipped || !(s.kg > 0) || !(s.reps > 0) || s.reps > 12 || s.date < (S.get('exercises', s.exerciseId)?.logSince || '')) continue;
     const r = best.get(s.exerciseId) || [0, 0], i = s.date > mid ? 1 : 0;
     r[i] = Math.max(r[i], C.e1rmAt(s.kg, s.reps, s.rpe)); best.set(s.exerciseId, r);
   }

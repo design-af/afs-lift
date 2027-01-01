@@ -277,7 +277,7 @@ export function clubData() {
   for (const k of C.CLUB_LIFTS) {
     const e = scoreExercise(k);
     if (!e || e.type !== 'weight_reps') { out[k] = { e: null, cur: 0 }; continue; }
-    const sets = S.data.sets.filter((s) => s.exerciseId === e.id && C.isWork(s) && s.kg > 0 && s.reps > 0);
+    const sets = S.data.sets.filter((s) => s.exerciseId === e.id && C.isWork(s) && s.kg > 0 && s.reps > 0 && s.date >= (e.logSince || ''));
     const weekly = C.weeklyBestE1rm(sets);
     const info = P.maxInfo(e.id);
     const lastDate = sets.reduce((a, s) => (s.date > a ? s.date : a), '');

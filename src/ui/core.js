@@ -78,7 +78,7 @@ export function blockOf(s) {
 export let prCache = { v: -1, map: new Map() };
 export function prsFor(exId) {
   if (prCache.v !== S.changed()) prCache = { v: S.changed(), map: new Map() };
-  if (!prCache.map.has(exId)) prCache.map.set(exId, C.markPRs(setsFor(exId)));
+  if (!prCache.map.has(exId)) prCache.map.set(exId, C.markPRs(setsFor(exId), S.get('exercises', exId)?.logSince));
   return prCache.map.get(exId);
 }
 export const setsFor = (exId) => S.data.sets.filter((s) => s.exerciseId === exId);
