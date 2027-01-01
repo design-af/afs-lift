@@ -602,6 +602,17 @@ export function warmupTemplate(count) {
   return (S.settings.warmups && S.settings.warmups[n]?.length ? S.settings.warmups[n] : C.DEFAULT_WARMUPS[n]);
 }
 
+// An exercise's sets, sorted out once per change: Home and the Score page ask for every exercise's max.
+let exSets = {};
+export function setsOfEx(exId) {
+  if (exSets.v !== S.changed()) {
+    const by = new Map();
+    for (const s of S.data.sets) by.has(s.exerciseId) ? by.get(s.exerciseId).push(s) : by.set(s.exerciseId, [s]);
+    exSets = { v: S.changed(), by };
+  }
+  return exSets.by.get(exId) || [];
+}
+
 // ---------- your maxes ----------
 // ONE max per lift, used everywhere: programs, 1RM tags, My maxes, clubs and the strength score.
 // It is the higher of (a) a max you entered and (b) the best estimated 1RM from a logged working set of
@@ -617,8 +628,8 @@ export function maxOf(exId, beforeDate, opts = {}) {
   // each day's top working set (not warm-ups, not its first set); estimates from more than 15 reps are
   // only used when there's nothing else
   const days = new Map();
-  for (const s of S.data.sets) {
-    if (s.exerciseId !== exId || !C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until || (from && s.date < from)) continue;
+  for (const s of setsOfEx(exId)) {
+    if (!C.isWork(s) || !(s.kg > 0) || !(s.reps > 0) || s.date > until || (from && s.date < from)) continue;
     if (!days.has(s.date)) days.set(s.date, []);
     days.get(s.date).push(s);
   }

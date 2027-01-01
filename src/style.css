@@ -2218,3 +2218,6 @@ button.fbig { align-items: stretch; padding: 0; background: none; border-radius:
 .anline { display: flex; align-items: center; gap: 10px; width: 100%; margin: 8px 0; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--bg3); color: var(--fg); font-size: 14px; text-align: left; }
 .anline span { flex: 1; min-width: 0; }
 .anline em { flex: none; font-style: normal; font-weight: 600; color: var(--accent); }
+.anslip { margin: 8px 0 2px; font-weight: 600; }
+.ancard .anslip + p { margin: 0; }
+.anopts button.primary { text-transform: none; font-family: inherit; letter-spacing: 0; background: var(--accent); color: var(--accent-fg); }

@@ -149,7 +149,8 @@ export function liftBest(key, bw) {
     // weighted lifts use the one max rule, same as programs and clubs
     const m = P.maxOf(e.id);
     if (!m.value) return { e, e1: 0 };
-    return { e, e1: m.value, set: m.set || { kg: m.value, reps: 1, date: m.manualDate }, score: C.liftScore(m.value / rowAdj(key, e), bw, key, S.settings.sex, S.settings.age), ratio: m.value / bw };
+    const { per, off } = e.logAs || { per: 1, off: 0 }, real = (m.value + off) / per; // logged another way than the standard
+    return { e, e1: m.value, per: per * rowAdj(key, e), off, set: m.set || { kg: m.value, reps: 1, date: m.manualDate }, score: C.liftScore(real / rowAdj(key, e), bw, key, S.settings.sex, S.settings.age), ratio: real / bw };
   }
   const since = C.addDays(today(), -365);
   let best = null;
@@ -164,10 +165,10 @@ export function liftBest(key, bw) {
   return { e, e1: best.e1, set: best.set, score: C.liftScore(best.e1 / rowAdj(key, e), bw, key, S.settings.sex, S.settings.age), ratio: best.e1 / bw };
 }
 // One lift's levels by weight: the bar fills to your 1RM, and each line carries the 1RM that level starts at.
-// per: what the weights you log are worth against the standard (2 when you log both dumbbells together).
-function levelBar(lift, r, bw, per = 1) {
+// per: what the weights you log are worth against the standard (2 when you log both dumbbells together); off: weight you leave out.
+function levelBar(lift, r, bw, per = 1, off = 0) {
   const u = uOf(r.e), show = (kg) => C.num(C.toUnit(kg, u), u === 'lb' ? 0 : 1);
-  const at = C.levelMaxes(bw, lift, S.settings.sex, S.settings.age).map((l) => ({ ...l, kg: l.kg * per }));
+  const at = C.levelMaxes(bw, lift, S.settings.sex, S.settings.age).map((l) => ({ ...l, kg: Math.max(0, l.kg * per - off) }));
   const end = Math.max(at.at(-1).kg * 1.22, r.e1 * 1.04);
   const pos = (kg) => C.round((kg / end) * 100, 2);
   const me = pos(r.e1);
@@ -191,7 +192,7 @@ export function sheetStrength(st) {
     body = `<div class="scorebig"><b>${overall || '—'}</b><span>${overall ? C.scoreLevel(overall) : 'Log the main lifts to get a score'}</span><div class="scorebar"><i style="width:${overall}%"></i>${C.LEVELS.slice(1).map(([t]) => `<em style="left:${t}%"></em>`).join('')}</div>
       <div class="scorelabels">${C.LEVELS.map(([from, name], i) => `<span style="width:${(C.LEVELS[i + 1]?.[0] ?? 100) - from}%">${name}</span>`).join('')}</div></div>
       ${keys.map((k) => { const r = res[k]; return `<div class="card liftrow" ${r?.e ? `data-act="openex" data-id="${r.e.id}"` : ''}><div><b>${C.SCORE_LIFTS[k].label}</b><span class="muted small">${r?.e ? esc(r.e.name) + (r.e.type === 'reps' ? ', with your body weight' : '') + (r.ratio ? ` · ${C.num(r.ratio, 2)}× body weight` : '') : 'no matching exercise'}</span></div>
-        <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 12 months' : ''}</span></div>${r?.e ? levelBar(k, r, bw, rowAdj(k, r.e)) : ''}</div>`; }).join('')}`;
+        <div class="lscore"><b>${r?.score || '—'}</b><span class="muted small">${r?.score ? C.scoreLevel(r.score) : r?.e ? 'no sets in 12 months' : ''}</span></div>${r?.e ? levelBar(k, r, bw, r.per || rowAdj(k, r.e), r.off) : ''}</div>`; }).join('')}`;
   } else {
     const weakest = scored.length > 1 ? scored.reduce((a, k) => (res[k].score < res[a].score ? k : a)) : null;
     body = `<div class="card mcard">${keys.map((k) => { const sc = res[k]?.score || 0; const d = sc - overall; if (!sc) return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><span class="muted small">not logged</span><b>—</b><span></span></div>`; return `<div class="mrow bal"><span class="mname">${C.SCORE_LIFTS[k].label}</span><div class="mbar center0"><i style="left:${d < 0 ? 50 + d / 2 : 50}%;width:${Math.abs(d) / 2}%;background:${d < 0 ? 'var(--bad)' : 'var(--ok)'}"></i><em style="left:50%"></em></div><b>${sc || '—'}</b><span class="mdiff ${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${sc ? (d > 0 ? '+' : '') + d : ''}</span></div>`; }).join('')}
@@ -209,15 +210,17 @@ export function sheetStrength(st) {
 
 // ---- every exercise you've done, each with its own score where there's a standard to score it against
 // Any exercise's score: the Score page's own lifts read the same there and here.
+// how you said a lift is logged, where that isn't how its standard counts (see levels.js)
+export const LOG_AS = { sides: 'Both sides added together', plates: 'One side\'s plates', side: 'One side, without the bar', bar: 'Without the bar' };
 export function anyScore(e, bw, mains = {}) {
   if (e.type !== 'weight_reps' && e.type !== 'reps') return { e, e1: 0, max: 0 };
   const max = e.type === 'weight_reps' ? P.maxOf(e.id).value || 0 : 0;
-  if (mains[e.id]) { const { key, r } = mains[e.id]; return { ...r, max, lift: key, per: rowAdj(key, e), note: e.type === 'reps' ? 'With your body weight' : '' }; }
+  if (mains[e.id]) { const { key, r } = mains[e.id]; return { ...r, max, lift: key, per: r.per || rowAdj(key, e), note: e.type === 'reps' ? 'With your body weight' : LOG_AS[e.logAs?.key] || '' }; }
   const std = standardFor(e.name);
   if (!std) return { e, e1: 0, max };
   if (!bw) return { e, e1: 0, max, std };
   const { sex, age } = S.settings;
-  let e1 = max, per = 1, note = '';
+  let e1 = max, per = 1, off = 0, note = '';
   if (std.how === 'bw') {
     // your body weight plus what you add. Some logs hold the total already: nobody adds most of their own weight.
     const since = C.addDays(today(), -365), added = isBwPlus(e);
@@ -234,21 +237,26 @@ export function anyScore(e, bw, mains = {}) {
     const both = log === 'total' || (!log && e1 > elite * 1.15);
     per = both ? 2 : 1;
     note = both ? 'Both dumbbells together' : 'Per dumbbell';
+  } else if (e.logAs) {
+    ({ per, off } = e.logAs); note = LOG_AS[e.logAs.key];
   } else {
     const lo = loadingFor(e.id);
     if (lo.kind === 'stack2' && lo.log !== 'total') { per = 0.5; note = 'Per stack'; }
   }
-  return { e, e1, max, std, per, note, lift: std, score: C.liftScore(e1 / per, bw, std, sex, age) };
+  return { e, e1, max, std, per, off, note, lift: std, score: C.liftScore((e1 + off) / per, bw, std, sex, age) };
 }
-const ALL_SORTS = [['times', 'Times done'], ['recent', 'Recent'], ['score', 'Score'], ['max', '1RM'], ['name', 'A–Z']];
-export function sheetAllEx(st) {
-  st.sort ||= 'times';
-  const bw = bodyweightKg();
+// every exercise done, with its score, how many days it was done (n) and the last one
+export function allScores(bw = bodyweightKg()) {
   const mains = {};
   if (bw) for (const key of Object.keys(C.SCORE_LIFTS)) { const r = liftBest(key, bw); if (r?.e) mains[r.e.id] ||= { key, r }; }
   const days = new Map();
   for (const s of S.data.sets) if (C.isWork(s) && ex(s.exerciseId)) days.has(s.exerciseId) ? days.get(s.exerciseId).add(s.date) : days.set(s.exerciseId, new Set([s.date]));
-  const rows = [...days].map(([id, d]) => ({ ...anyScore(ex(id), bw, mains), n: d.size, last: [...d].reduce((a, b) => (b > a ? b : a)) }));
+  return [...days].map(([id, d]) => ({ ...anyScore(ex(id), bw, mains), n: d.size, last: [...d].reduce((a, b) => (b > a ? b : a)) }));
+}
+const ALL_SORTS = [['times', 'Times done'], ['recent', 'Recent'], ['score', 'Score'], ['max', '1RM'], ['name', 'A–Z']];
+export function sheetAllEx(st) {
+  st.sort ||= 'times';
+  const bw = bodyweightKg(), rows = allScores(bw);
   const by = { times: (a, b) => b.n - a.n, recent: (a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0), score: (a, b) => (b.score || 0) - (a.score || 0), max: (a, b) => b.max - a.max, name: () => 0 }[st.sort];
   rows.sort((a, b) => by(a, b) || a.e.name.localeCompare(b.e.name));
   const row = (r) => {
@@ -258,7 +266,7 @@ export function sheetAllEx(st) {
     const why = r.lift || r.std ? (bw ? (r.score ? '' : 'No sets in 12 months') : '') : 'No strength standard for this one';
     const more = [!r.score && r.max ? `1RM ${C.num(C.toUnit(r.max, uOf(r.e)), uOf(r.e) === 'lb' ? 0 : 1)} ${uOf(r.e)}` : '', why, as, r.score ? r.note : ''].filter(Boolean).join(' · ');
     return `<button class="card liftrow donerow" data-act="openex" data-id="${r.e.id}" data-name="${esc(name)}"><div><b>${esc(r.e.name)}</b><span class="muted small">${r.n} time${r.n === 1 ? '' : 's'} · ${shortDate(r.last)}</span>${more ? `<span class="muted small">${more}</span>` : ''}</div>
-      ${r.score ? `<div class="lscore"><b>${r.score}</b><span class="muted small">${C.scoreLevel(r.score)}</span></div>${levelBar(r.lift, r, bw, r.per)}` : ''}</button>`;
+      ${r.score ? `<div class="lscore"><b>${r.score}</b><span class="muted small">${C.scoreLevel(r.score)}</span></div>${levelBar(r.lift, r, bw, r.per, r.off)}` : ''}</button>`;
   };
   return `${sheetHead('All exercises')}
     <div class="scroll">

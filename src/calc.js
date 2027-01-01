@@ -819,6 +819,8 @@ export function ageFactor(age) {
 }
 // lift: one of SCORE_LIFTS by key, or anything with its own ref (see standards.js).
 const refOf = (lift, sex, age) => (SCORE_LIFTS[lift] || lift).ref[sex === 'f' ? 'f' : 'm'] * ageFactor(age);
+// A max against a lift's own reference weight for your size: 1 is the reference.
+export const liftRatio = (e1rmKg, bodyKg, lift, sex = 'm', age = 0) => (e1rmKg > 0 && bodyKg > 0 ? e1rmKg / bodyKg / refOf(lift, sex, age) : 0);
 export function liftScore(e1rmKg, bodyKg, lift, sex = 'm', age = 0) {
   if (!(e1rmKg > 0) || !(bodyKg > 0)) return 0;
   const ref = refOf(lift, sex, age);

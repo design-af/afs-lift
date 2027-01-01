@@ -77,16 +77,14 @@ const fresh = () => { const today = C.isoDate(new Date()); if (cache.v !== S.cha
 // One lift alone: a workout redraws after every set, so it doesn't go through them all.
 export function dropFor(exId) {
   const c = fresh(), e = S.get('exercises', exId);
-  if (!c.one.has(exId)) c.one.set(exId, e?.type === 'weight_reps' ? dropOf(e, S.data.sets.filter((s) => s.exerciseId === exId), c.today) : null);
+  if (!c.one.has(exId)) c.one.set(exId, e?.type === 'weight_reps' ? dropOf(e, P.setsOfEx(exId), c.today) : null);
   return c.one.get(exId);
 }
 // Every lift to ask about, the biggest drop first.
 export function drops() {
   const c = fresh();
   if (c.list) return c.list;
-  const by = new Map();
-  for (const s of S.data.sets) by.has(s.exerciseId) ? by.get(s.exerciseId).push(s) : by.set(s.exerciseId, [s]);
-  for (const e of S.data.exercises) if (!c.one.has(e.id)) c.one.set(e.id, e.type === 'weight_reps' && by.has(e.id) ? dropOf(e, by.get(e.id), c.today) : null);
+  for (const e of S.data.exercises) if (!c.one.has(e.id)) c.one.set(e.id, e.type === 'weight_reps' ? dropOf(e, P.setsOfEx(e.id), c.today) : null);
   c.list = [...c.one.values()].filter(Boolean).sort((a, b) => a.to / a.from - b.to / b.from);
   return c.list;
 }

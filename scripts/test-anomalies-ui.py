@@ -5,7 +5,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-PORT = 4211
+PORT = 4212
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 SHOTS = os.environ.get('SHOTS')
 results = []
@@ -28,12 +28,28 @@ SEED = '''async () => {
   await new Promise((r) => { tx.oncomplete = r; });
 }'''
 
+# 90 kg, eight lifts at the same level, and two logged another way than the standard counts them
+LEVELS = '''async () => {
+  const db = await new Promise((r) => { const q = indexedDB.open('afs-lift'); q.onsuccess = () => r(q.result); });
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const tx = db.transaction(['exercises', 'sets', 'records', 'measures'], 'readwrite'), put = (c, o) => tx.objectStore(c).put(o);
+  put('measures', { id: 'bodyweight', name: 'Body weight', unit: 'weight', order: 0 });
+  put('records', { id: 'bw', measureId: 'bodyweight', date: iso(1), value: 77.11 });
+  for (const id of ['a', 'b', 'c', 'ok']) tx.objectStore('exercises').delete(id); // done with these
+  [['Barbell Curl', 99], ['Cable Curl', 108], ['Cable Crunch', 144], ['T-Bar Row', 192], ['Belt Squat', 430], ['Hip Thrust', 309], ['Good Morning', 190], ['Hack Squat', 335],
+   ['Dumbbell Shoulder Press', 134], ['Hip Abduction Machine', 400]].forEach(([name, lb], i) => {
+    put('exercises', { id: 'l' + i, name, type: 'weight_reps', categoryId: 'zz' });
+    for (const ago of [20, 13, 6]) put('sets', { id: `l${i}-${ago}`, exerciseId: 'l' + i, date: iso(ago), kg: lb * 0.45359237, reps: 1, done: true, t: 1 });
+  });
+  await new Promise((r) => { tx.oncomplete = r; });
+}'''
+
 async def run():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=['--no-sandbox'])
         for w, h in ((412, 780), (360, 740), (412, 915)):
             ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2 if SHOTS else 1)
-            pg = await ctx.new_page(); errs = []
+            pg = await ctx.new_page(); errs = []; pg.set_default_timeout(12000)
             pg.on('pageerror', lambda e: errs.append(str(e)))
             T = lambda ms=300: pg.wait_for_timeout(ms)
             async def shot(n):
@@ -81,6 +97,36 @@ async def run():
             await pg.click('#layer [data-act=back]'); await T()
             for _ in range(3): await pg.locator('#layer [data-how=off]').first.click(); await T()
             check('off days on them all: the page closes and Home is clear', await pg.locator('#layer .ancard').count() == 0 and await pg.locator('.anrow').count() == 0)
+
+            # far off your usual level, with the likely logging slip
+            await pg.evaluate(LEVELS); await pg.reload(); await pg.wait_for_selector('#nav button'); await T()
+            await pg.click('#nav [data-tab=home]'); await T()
+            check('Home says two may be logged wrong', '2 lifts may be logged wrong' in await pg.inner_text('.anrow') and await fits('.anrow b'), await pg.inner_text('.anrow'))
+            await pg.click('.anrow'); await T()
+            db, ab = pg.locator('#layer .ancard:has-text("Dumbbell Shoulder Press")'), pg.locator('#layer .ancard:has-text("Hip Abduction Machine")')
+            check('only those two', await pg.locator('#layer .ancard').count() == 2, await pg.inner_text('#layer'))
+            check('two dumbbells logged together is suggested', 'both dumbbells together' in await db.inner_text() and 'about 67 lb' in await db.inner_text(), await db.inner_text())
+            check('both sides added up is suggested', 'adding both sides' in await ab.inner_text(), await ab.inner_text())
+            check('nothing runs off there', await fits('#layer .anopts button') and await fits('#layer .ancard'))
+            await shot('levels')
+            await db.locator('[data-act=anslip]').click(); await T()
+            check('a yes takes it off', await pg.locator('#layer .ancard').count() == 1)
+            await pg.click('#toast .tact'); await T()
+            check('Undo brings it back', await pg.locator('#layer .ancard').count() == 2)
+            await db.locator('[data-act=anslip]').click(); await T()
+            await ab.locator('.anhead').click(); await T()
+            check('its 1RM tab asks too', await pg.locator('#layer .mxnow').count() == 1 and await pg.locator('#layer [data-act=anslip]').count() == 1)
+            await pg.click('#layer [data-act=anslip]'); await T()
+            tab = await pg.inner_text('#layer')
+            check('then says how it is compared, and the 1RM stays', 'both sides added together' in tab and '400' in await pg.inner_text('#layer .mxnow b'), tab)
+            await pg.click('#layer [data-act=anslipoff]'); await T()
+            check('which can be taken back', await pg.locator('#layer [data-act=anslip]').count() == 1)
+            await pg.click('#layer [data-act=anlevelok]'); await T()
+            check("it's right: not asked again", await pg.locator('#layer .ancard').count() == 0)
+            await pg.click('#layer [data-act=back]'); await T()
+            check('the page has nothing left', 'Nothing looks off' in await pg.inner_text('#layer'))
+            await pg.click('#layer [data-act=back]'); await T()
+            check('Home is clear again', await pg.locator('.anrow').count() == 0)
             check('no page errors', not errs, '; '.join(errs))
             await ctx.close()
         await b.close()

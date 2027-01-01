@@ -7,7 +7,7 @@ import * as P from '../programs.js';
 import { A, top, ui } from './state.js';
 import { W, We, uOf, confirmBox, esc, ex, push, render, renderLayer, setsFor, sheetHead, shortDate, toast, today, unit } from './core.js';
 import { maxSource } from './sheets-program.js';
-import { dropCard } from './anomalies.js';
+import { dropCard, levelNote } from './anomalies.js';
 
 // The workout day with this exercise's unlogged program sets: the one open, else today.
 const pendingDate = (exId) => [ui.date, today()].find((dt) => S.data.sets.some((s) => s.date === dt && s.exerciseId === exId && s.prog && s.run && s.item && !C.isDone(s))) || '';
@@ -95,7 +95,7 @@ export function maxBody(st) {
       <div><b>${W(sp.y)} ${u}</b> <span class="muted">(${W(sp.set.kg)} ${u} × ${sp.set.reps}${sp.set.rpe ? ` @${sp.set.rpe}` : ''})</span><br><span class="muted small">${esc(fmtDay(sp.date))}${from && sp.date < from ? ' · not counted' : ''}</span></div>
       <button class="icon" data-act="mxstep" data-d="1" ${i >= all.length - 1 ? 'disabled' : ''} aria-label="Next day">›</button></div>` : '';
   const manualWins = preview && m.manual && m.manual >= preview.logged;
-  return `${dropCard(e.id)}
+  return `${dropCard(e.id)}${levelNote(e.id)}
       <div class="mxnow"><span class="muted small">1RM used for weights</span><b>${m.value ? `${W(m.value)} ${u}` : '—'}</b><span class="muted small">${esc(maxSource(m))}${from ? ` · counting from ${esc(shortDate(from))}` : ''}</span></div>
       ${ranges}
       <div class="card chartcard">${chart(pts, st.sel, from, unit)}${readout}</div>
