@@ -985,14 +985,22 @@ A.wplates = () => {
 };
 // What you can load changed: save it, and the sets not logged yet follow, with the one you opened this from.
 const saveFit = async (st) => {
+  const from = ui.date < today() ? ui.date : today(), plan = st.exId ? P.planAims(st.exId, from) : null;
   await saveLoading(st.exId, st.lo);
-  if (!st.exId || !(await P.refitSets(st.exId, ui.date < today() ? ui.date : today()))) return;
+  if (!st.exId || !(await P.refitSets(st.exId, from, plan))) return;
   const s = st.setId && S.get('sets', st.setId);
   if (s && !C.isDone(s) && st.target === st.start) st.target = st.start = String(C.num(C.toUnit(s.kg, seU(st)), 2));
   resyncLive(today());
 };
-A.plset = async (d) => { const st = top(); st.lo[d.f] = d.f === 'log' || d.f === 'rack' ? d.v : Number(d.v); await (d.f === 'log' ? saveLoading(st.exId, st.lo) : saveFit(st)); renderLayer(); };
+A.plset = async (d) => { const st = top(); st.lo = { ...st.lo, [d.f]: d.f === 'log' || d.f === 'rack' ? d.v : Number(d.v) }; await (d.f === 'log' ? saveLoading(st.exId, st.lo) : saveFit(st)); renderLayer(); };
 A.setab = (d) => { const st = top(); st.tab = d.t; if (d.t === 'reps') { st.cw = st.target; st.cr = st.reps; } renderLayer(); };
+// an add-on weight on a pin stack, on or off for this exercise
+A.stadd = async (d) => {
+  const st = top(), u = seU(st), v = Number(d.v), cur = (st.lo.adds || {})[u] || [];
+  st.lo = { ...st.lo, adds: { ...(st.lo.adds || {}), [u]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] } };
+  await saveFit(st);
+  renderLayer();
+};
 A.lokinds = () => { top().kinds = true; renderLayer(); };
 A.lokind = async (d) => {
   const st = top();

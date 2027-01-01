@@ -114,11 +114,30 @@ export function onList(t, list) {
 export const sideOf = (lo) => (lo.kind === 'onesided' || lo.kind === 'bwplus' ? 1 : lo.kind === 'barbell' ? 2 : lo.sides || 2);
 export const loPlates = (lo) => ({ ...lo, sides: sideOf(lo), ...(lo.kind === 'bwplus' ? { base: 0, ratio: 1 } : {}) });
 
-// nearest weight on a min..max by step rack: { v, ok, lo, hi }
-export function onRack(t, k) {
-  const v = Math.min(k.max, Math.max(k.min, Math.round((t - k.min) / k.step) * k.step + k.min));
-  const lo = Math.max(k.min, Math.floor((t - k.min) / k.step + 1e-9) * k.step + k.min), hi = Math.min(k.max, lo + k.step);
-  return { v: C.num(v, 2), ok: Math.abs(v - t) < 1e-6, lo: C.num(lo, 2), hi: C.num(hi, 2) };
+// Small weights added to a pin stack, built into the machine or loose ones set on top: the sizes there are, and the
+// ones you turned on for an exercise (lo.adds). One of each, so 2.5 and 5 make 7.5 too.
+export const ADDONS = { lb: [2.5, 5], kg: [1.25, 2.5] };
+export const addsOf = (lo, u) => ((lo.adds || {})[u] || []).map(Number).filter((a) => a > 0);
+// Every weight a stack makes, lightest first: { w, pin, add: sizes added }. Two ways to the same weight: the one with fewer add-ons.
+export function stackList(lo, u, adds = addsOf(lo, u)) {
+  const k = stackOf(lo, u), out = new Map();
+  const combos = adds.reduce((l, a) => [...l, ...l.map((c) => [...c, a])], [[]]).sort((a, b) => a.length - b.length);
+  const pins = [];
+  if (k.step > 0) for (let w = k.min; w <= k.max + 1e-9 && pins.length < 400; w += k.step) pins.push(w);
+  if (pins.length && pins.at(-1) < k.max - 1e-6) pins.push(k.max);
+  for (const add of combos) for (const pin of pins) {
+    const w = Math.round((pin + add.reduce((a, b) => a + b, 0)) * 1000) / 1000;
+    if (!out.has(w)) out.set(w, { w, pin, add: [...add].sort((a, b) => b - a) });
+  }
+  return [...out.values()].sort((a, b) => a.w - b.w);
+}
+// the nearest of them to t: { v, ok, lo, hi, pin, add }
+export function onStack(t, lo, u) {
+  const list = stackList(lo, u);
+  if (!list.length) return { v: C.num(t, 2), ok: true, lo: C.num(t, 2), hi: C.num(t, 2), pin: t, add: [] };
+  const a = list.findLast((x) => x.w <= t + 1e-6) || list[0], b = list.find((x) => x.w >= t - 1e-6) || list.at(-1);
+  const x = Math.abs(t - a.w) < Math.abs(b.w - t) - 1e-9 ? a : b;
+  return { v: C.num(x.w, 2), ok: Math.abs(x.w - t) < 1e-6, lo: C.num(a.w, 2), hi: C.num(b.w, 2), pin: x.pin, add: x.add };
 }
 
 // The weight in the exercise's unit you'd actually load for a target, or null when this loading can't say.
@@ -148,9 +167,8 @@ export function loadableIn(lo, u, t, dir = 0, light = false) {
     return pick([r.under?.logged, r.over?.logged, up.ok ? t + 1e-3 : up.over?.logged].filter((v) => v != null));
   }
   if (STACK_KINDS.has(lo.kind)) {
-    const k = stackOf(lo, u);
-    const list = [];
-    for (let w = k.min, i = 0; w <= k.max + 1e-9 && i < 400; w += k.step, i++) list.push(C.num(w, 2) * stackMul(lo));
+    // warm-ups stay on the pin: no add-ons to fiddle with
+    const list = stackList(lo, u, light ? [] : undefined).map((x) => C.num(x.w, 2) * stackMul(lo));
     return pick(list);
   }
   if (DB_KINDS.has(lo.kind)) {

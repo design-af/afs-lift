@@ -145,6 +145,20 @@ async def steps(b, w, h):
         await pg.click('#layer.open [data-act=back]'); await T(400)
         t = text(await line('Cable Rear One').inner_text()); check(f'{w}x{h} the line says the pin for each set, and 52.5 moved to a plate', t == 'Pin 60 → 100 → 110', t)
         if SHOTS: await line('Cable Rear One').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/armline_{w}x{h}.png')
+        # add-on weights: 52.5 on the arm is the pin at 100 and a 5
+        await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        arm = pg.locator('.wex:has-text("Cable Rear One")')
+        await arm.locator('.wset').nth(2).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        await pg.click('#layer [data-act=stadd][data-v="5"]'); await T(300); t = text(await pg.inner_text('#pl-out')); v = await pg.input_value('#pl-t')
+        check(f'{w}x{h} 5 lb add-on on: the set goes back to 52.5, the pin at 100 + 5', v == '52.5' and 'Pin at 100 lb + 5 · 52.5 on your arm' in t, f'{v} {t}')
+        if SHOTS: await pg.locator('.stadds').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/adds_{w}x{h}.png')
+        await pg.click('#layer [data-act=stadd][data-v="2.5"]'); await T(300); seen = []
+        for d in ('1', '1', '1', '-1'): await pg.click(f'[data-act=plstep][data-v="{d}"]'); await T(120); seen.append(await pg.input_value('#pl-t'))
+        check(f'{w}x{h} with both, + and − use 2.5, 5 and 7.5', seen == ['53.75', '55', '56.25', '55'], str(seen))
+        await pg.click('#layer [data-act=stadd][data-v="2.5"]'); await T(300); await pg.fill('#pl-t', '52.5'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
+        await pg.click('#layer.open [data-act=back]'); await T(400)
+        t = text(await line('Cable Rear One').inner_text()); check(f'{w}x{h} the line names the add-on', t == 'Pin 60 → 100 → 100 + 5', t)
+        if SHOTS: await line('Cable Rear One').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/addline_{w}x{h}.png')
         # 100s and 35s start off, also on an exercise set up before, and stay on once tapped
         chips = lambda: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#layer .plinv')].map((e) => [e.querySelector('.plchip').textContent, [e.classList.contains('off') ? 'off' : 'on', e.querySelector('.plcnt').value]]))")
         async def plates(name, i=0):

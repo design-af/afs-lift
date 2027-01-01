@@ -2,7 +2,7 @@
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
-import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, plateLoads, rackList, rackOf, rackSpec, stackMul, stackOf, unitOf, bodyKg } from '../loading.js';
+import { ADDONS, DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, addsOf, onList, onStack, stackList, plateInv, plateLoads, rackList, rackOf, rackSpec, stackMul, stackOf, unitOf, bodyKg } from '../loading.js';
 export { KINDS, RARE, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
@@ -73,7 +73,12 @@ export function stepWeight(st, cur, dir) {
     const v = dir === 0 ? loadableIn(lo, u, cur) : C.nextLoad(cur, { base: C.toUnit(L.base || 0, u), sides: L.sides, ratio: L.ratio, plates: S.settings.plates[u] || [], limits: invLimits(L, u) }, dir);
     if (v != null) return v;
   }
-  const step = plateStep(st); // stacks, assistance, and past the plates you have
+  if (STACK_KINDS.has(lo.kind) && dir) {
+    const u = seU(st), mul = stackMul(lo), list = stackList(lo, u), per = cur / mul;
+    const nx = dir > 0 ? list.find((x) => x.w > per + 1e-6) : list.findLast((x) => x.w < per - 1e-6);
+    if (nx) return nx.w * mul;
+  }
+  const step = plateStep(st); // assistance, and past the stack or the plates you have, and past the plates you have
   const next = Math.round(cur / step) * step + dir * step;
   return lo.kind === 'bwplus' ? next : Math.max(0, next); // bodyweight +: below zero is assistance
 }
@@ -114,11 +119,14 @@ function plOut(st, e) {
     const k = stackOf(lo, u);
     const both = lo.kind === 'stack2' && lo.log === 'total'; // independent stacks: the logged weight is split between them
     const arm = lo.kind === 'stack1', mul = stackMul(lo), per = t / mul;
-    const r = onRack(per, k);
+    const r = onStack(per, lo, u);
     const f = (v) => C.num(v * mul, 2);
-    const msg = arm ? (r.ok ? `Pin at <b>${r.v} ${u}</b> · ${C.num(r.v / 2, 2)} on your arm` : `The pin would be ${C.num(per, 2)} ${u}, between plates: ${r.lo} or ${r.hi}`) : both ? (r.ok ? `Set <b>each pin</b> to ${r.v} ${u} · ${f(r.v)} together` : `${C.num(per, 2)} ${u} each falls between plates: ${r.lo} or ${r.hi}`) : lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
-    const pos = Math.round((r.v - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
-    return `${stackViz(r.v, k, `<div class="stkl"><b>${both || arm ? C.num(per, 2) : r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''}${(both || arm) && !r.ok ? '' : ` · plate ${pos} of ${of}`}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+    const at = `${C.num(r.pin, 2)} ${u}${r.add.map((a) => ` + ${C.num(a, 2)}`).join('')}`, sum = r.add.length ? ` · ${r.v} in all` : '';
+    const msg = arm ? (r.ok ? `Pin at <b>${at}</b> · ${C.num(per / 2, 2)} on your arm` : `The pin would be ${C.num(per, 2)} ${u}, between plates: ${r.lo} or ${r.hi}`)
+      : both ? (r.ok ? `Set <b>each pin</b> to ${at} · ${f(per)} together` : `${C.num(per, 2)} ${u} each falls between plates: ${r.lo} or ${r.hi}`)
+      : lo.kind === 'stack2' ? `Set <b>both pins</b> to ${at}${sum}` : `Pin at ${at}${sum}${lo.kind === 'stack2p' ? ' · shared by both handles' : ''}`;
+    const pos = Math.round((r.pin - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
+    return `${stackViz(r.pin, k, `<div class="stkl"><b>${both || arm ? C.num(per, 2) : r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''}${(both || arm) && !r.ok ? '' : ` · plate ${pos} of ${of}`}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const per = lo.kind === 'db2' && lo.log === 'total' ? t / 2 : t;
@@ -172,7 +180,8 @@ function setupFor(st) {
     const k = stackOf(lo, u);
     return `<section class="card seplates"><h4>${lo.kind === 'stack2' ? 'Each stack' : 'The stack'} <span class="muted small">for this machine</span></h4>
       <div class="plsetrows">${num('stack.min', k.min, 'Top plate')}${num('stack.step', k.step, 'Each plate')}${num('stack.max', k.max, 'Whole stack')}
-</div></section>`;
+      <div class="plrow"><span>Add-on weights</span><div class="stadds">${ADDONS[u].map((a, i) => { const on = addsOf(lo, u).includes(a); return `<span class="plinv ${on ? '' : 'off'}"><button class="plchip" data-act="stadd" data-v="${a}" style="--pc:${PALETTE[i + 3]}" aria-pressed="${on}" aria-label="${a} ${u} add-on ${on ? 'on' : 'off'}">${a}</button></span>`; }).join('')}</div></div>
+      <p class="muted small">Tap the ones this machine has, built in or loose${lo.kind === 'stack2' ? ', one for each stack' : ''}. Warm-ups only use the pin.</p></div></section>`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const rack = rackOf(lo);

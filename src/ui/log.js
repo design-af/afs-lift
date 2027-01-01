@@ -18,7 +18,7 @@ import { A, top, ui } from './state.js';
 import { W, We, uOf, blockOf, cat, dUnit, dateLabel, esc, ex, icon, prsFor, render, renderLayer, setsFor, setsOn, shortDate, today, unit, isBwPlus, modal } from './core.js';
 import { itemTargetLine } from './sheets-program.js';
 import { calDayCard } from './views.js';
-import { PLATE_KINDS, loPlates, loadingFor, onList, onRack, plateLoads, rackList, rackOf, stackMul, stackOf, unitOf } from '../loading.js';
+import { PLATE_KINDS, loPlates, loadingFor, addsOf, onList, onStack, STACK_KINDS, plateLoads, rackList, rackOf, stackMul, unitOf } from '../loading.js';
 import { dropLine } from './anomalies.js';
 import { programWarmupCount, refreshNext, setBrief } from './actions-workout.js';
 
@@ -565,6 +565,10 @@ export function refreshPlates(exId, date, typed = null) {
 function plateSteps(e, list, keep = true) {
   const lo = e && loadingFor(e.id);
   if (lo && (lo.kind === 'stack1' ? lo.log !== 'total' : lo.log === 'total' && (lo.kind === 'stack2' || lo.kind === 'db2'))) return splitSteps(e, lo, list);
+  if (lo && STACK_KINDS.has(lo.kind) && addsOf(lo, unitOf(e)).length) { // the pin and what's added, when a set needs adding
+    const out = splitSteps(e, lo, list);
+    return [...out.values()].some((x) => x.add) ? out : null;
+  }
   if (!lo || !(PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus')) return null;
   const u = unitOf(e), L = loPlates(lo);
   const where = lo.kind === 'bwplus' ? 'on the belt' : L.sides === 1 ? 'on the loaded side' : 'each side';
@@ -586,17 +590,19 @@ function plateSteps(e, list, keep = true) {
 // other way for one arm on a shared stack: you log the arm, and this says the pin.
 // split is the label for the line; off names the nearest weights when half falls between two.
 function splitSteps(e, lo, list) {
-  const u = unitOf(e), arm = lo.kind === 'stack1', stacks = arm || lo.kind === 'stack2';
+  const u = unitOf(e), stacks = STACK_KINDS.has(lo.kind), two = lo.kind === 'stack2';
   const out = new Map();
-  out.split = arm ? 'Pin' : stacks ? 'Each stack' : 'Each hand';
+  out.split = two ? 'Each stack' : stacks ? 'Pin' : 'Each hand';
   let prev = null;
   for (const s of [...list].sort(C.setOrder)) {
     const kg = s.kg || s.tkg;
     if (!(kg > 0)) continue;
-    const short = C.num(C.toUnit(kg, u) / (arm ? stackMul(lo) : 2), 2);
-    const r = stacks ? onRack(Number(short), stackOf(lo, u)) : onList(Number(short), rackList(rackOf(lo), u));
-    const off = r.ok ? '' : r.lo === r.hi || Number(short) < Number(r.lo) || Number(short) > Number(r.hi) ? `nearest ${r.v}` : `${r.lo} or ${r.hi}`;
-    out.set(s.id, { text: `${short} ${u} ${arm ? 'on the pin' : stacks ? 'on each stack' : 'in each hand'}`, short, off, diff: short === prev ? 'no change' : off });
+    const per = C.num(C.toUnit(kg, u) / (stacks ? stackMul(lo) : 2), 2);
+    const r = stacks ? onStack(Number(per), lo, u) : onList(Number(per), rackList(rackOf(lo), u));
+    const off = r.ok ? '' : r.lo === r.hi || Number(per) < Number(r.lo) || Number(per) > Number(r.hi) ? `nearest ${r.v}` : `${r.lo} or ${r.hi}`;
+    const add = r.ok && r.add?.length ? r.add.map((a) => ` + ${C.num(a, 2)}`).join('') : '';
+    const short = add ? C.num(r.pin, 2) + add : per;
+    out.set(s.id, { text: `${short} ${u} ${two ? 'on each stack' : stacks ? 'on the pin' : 'in each hand'}`, short, off, add, diff: short === prev ? 'no change' : off });
     prev = short;
   }
   return out;

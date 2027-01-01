@@ -48,4 +48,29 @@ assert.equal(show(5), '270x10 210x12', 'fewer reps: heavier, from this block');
 assert.equal(show(6), '260x10 180x20', 'a deload week never steps up');
 await log(6, 1, 100, 20);
 assert.equal(show(7), '270x10 190x20', "a deload week's weight isn't carried on");
+
+// a pin stack with add-on weights
+const L = await import('../src/loading.js');
+const stack = { kind: 'stack', stack: { lb: { min: 10, step: 10, max: 100 } }, adds: { lb: [5, 2.5] } };
+assert.deepEqual(L.onStack(97.5, stack, 'lb'), { v: '97.5', ok: true, lo: '97.5', hi: '97.5', pin: 90, add: [5, 2.5] });
+assert.equal(L.stackList(stack, 'lb').at(-1).w, 107.5, 'past the last plate');
+assert.equal(L.loadableIn(stack, 'lb', 44), 45);
+assert.equal(L.loadableIn(stack, 'lb', 44, 0, true), 40, 'warm-ups stay on the pin');
+assert.equal(L.loadableIn({ ...stack, kind: 'stack1' }, 'lb', 52.5), 52.5, 'a 5 is 2.5 for one arm');
+assert.deepEqual(L.onStack(55, { ...stack, stack: { lb: { min: 5, step: 5, max: 100 } } }, 'lb').add, [], 'the pin alone when it can');
+
+// turning a 5 on: a planned set the stack had rounded up goes to what the program asked for; a logged one stays
+const set = (w) => S.put('exercises', { ...S.get('exercises', 'mp'), increment: C.fromUnit(5, 'lb'), loading: { ...stack, stack: { lb: { min: 10, step: 10, max: 300 } }, adds: { lb: w } } });
+await set([]);
+const day = '2026-12-31', pl = aim(7)[0];
+assert.ok(pl.rawKg > 0, `rounded: ${lb(pl.rawKg)} to ${lb(pl.kg)}`);
+const todo = { date: day, exerciseId: 'mp', kg: pl.kg, tkg: pl.kg, reps: 10, prog: program.id, run: p().run.id, wk: 7, dy: 0, item: item().id, block: item().blocks[0].id };
+await S.putMany('sets', [{ ...todo, id: 'open', done: false }, { ...todo, id: 'typed', done: false, edited: true, kg: C.fromUnit(111, 'lb') }]);
+const was = P.planAims('mp', day);
+await set([5, 2.5]);
+await P.refitSets('mp', day, was);
+const near = L.snapLoad('mp', pl.rawKg);
+assert.equal(lb(S.get('sets', 'open').kg), lb(near));
+assert.notEqual(lb(near), lb(pl.kg));
+assert.equal(lb(S.get('sets', 'typed').kg), 111);
 console.log('back-off tests passed');

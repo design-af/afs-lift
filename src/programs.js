@@ -376,18 +376,31 @@ export async function replanExercise(date, exId) {
 }
 // After you change an exercise's plates, stack or loading: its sets not logged yet, from a day on, move to the nearest
 // weight it can make now. Logged sets and weights you typed stay. aim remembers the weight a set was moved from (kg)
-// and to (at), so turning the plates back on brings it back.
-export async function refitSets(exId, from) {
+// and to (at), so turning the plates back on brings it back. plan: what the program asked for before it was rounded to
+// the old loading (planAims, read before the change), so a set rounded from 105 to 110 can go to 105 once you can load it.
+const pendingBlock = (s) => {
+  const p = s.prog && s.item && s.kind !== 'warm' && S.get('programs', s.prog), item = p && p.run?.id === s.run && findItem(p, s.item);
+  return item ? plannedBlocks(p, item, s.wk, s.date).find((x) => x.block.id === (s.block || s.item)) : null;
+};
+export function planAims(exId, from) {
+  const out = new Map();
+  for (const s of S.data.sets) {
+    if (s.exerciseId !== exId || s.date < from || C.isDone(s)) continue;
+    const pl = pendingBlock(s);
+    if (pl?.rawKg > 0 && Math.abs(pl.kg - s.kg) < 1e-6) out.set(s.id, pl.rawKg);
+  }
+  return out;
+}
+export async function refitSets(exId, from, plan = null) {
   const out = [];
   for (const s of S.data.sets) {
     if (s.exerciseId !== exId || s.date < from || C.isDone(s) || s.skipped || !(s.kg > 0)) continue;
     const own = Math.abs(s.kg - (s.tkg ?? (s.edited ? 0 : s.kg))) > 1e-6 || s.typed === s.kg;
     if (own) continue;
-    const aim = s.aim?.at === s.kg ? s.aim.kg : s.kg;
+    const aim = s.aim?.at === s.kg ? s.aim.kg : plan?.get(s.id) ?? s.kg;
     let kg = L.snapLoad(exId, aim, 0, s.kind === 'warm');
-    if (kg < aim - 1e-6 && s.prog && s.item && s.kind !== 'warm') { // a progression never rounds back to last time's weight
-      const p = S.get('programs', s.prog), item = p && p.run?.id === s.run && findItem(p, s.item);
-      const pl = item && plannedBlocks(p, item, s.wk, s.date).find((x) => x.block.id === (s.block || s.item));
+    if (kg < aim - 1e-6) { // a progression never rounds back to last time's weight
+      const pl = pendingBlock(s);
       if (pl?.last === 'hit' && pl.prevTop > 0 && aim > pl.prevTop + 1e-6 && kg <= pl.prevTop + 1e-6) kg = L.snapLoad(exId, pl.prevTop, 1);
     }
     if (Math.abs(kg - s.kg) > 1e-6) out.push({ ...s, kg, ...(s.tkg > 0 ? { tkg: kg } : {}), aim: Math.abs(kg - aim) > 1e-6 ? { kg: aim, at: kg } : undefined });
