@@ -684,19 +684,23 @@ function planCard(p, st) {
   const items = P.itemsFor(p, n.dy, n.wk);
   const pend = n.pending && n.pending.date !== ui.date ? n.pending : null;
   const pendDone = pend && pend.sets.some(C.isDone);
-  let nSets = 0, secs = 0;
+  // already skipped in it, by exercise: those sets come off the time
+  const skips = (id) => (pend ? pend.sets.filter((s) => s.item === id && s.skipped && !C.isDone(s) && s.kind !== 'warm').length : 0);
+  let nSets = 0, secs = 0, nPlan = 0;
   const cats = new Map();
   const cells = items.map((it0) => {
     const it = P.itemAt(it0, n.wk);
     const exId = (p.run.swaps || {})[it.id] || it.exerciseId;
     const e = ex(exId);
-    const sets = P.plannedBlocks(p, it0, n.wk).reduce((a, pl) => a + (pl.block.sets || 1), 0);
-    const warm = it.warmup ? it.warmupSets || 0 : 0;
+    const plan = P.plannedBlocks(p, it0, n.wk).reduce((a, pl) => a + (pl.block.sets || 1), 0);
+    const sets = Math.max(0, plan - skips(it.id)), out = plan > 0 && !sets;
+    nPlan += plan;
+    const warm = !out && it.warmup ? it.warmupSets || 0 : 0;
     nSets += sets;
     secs += sets * (40 + (it.rest || e?.rest || S.settings.rest || 90)) + warm * 75;
     const c = cat(e);
     cats.set(c.name, c.color);
-    return `<button class="pcell" data-act="exinfo" data-id="${exId}" style="--cat:${c.color}"><b>${esc(e?.name || '?')}</b>${soreTag(e, ui.date)}${targetLines(p, it0, n.wk).map((l) => `<span>${esc(l)}</span>`).join('')}</button>`;
+    return `<button class="pcell" data-act="exinfo" data-id="${exId}" style="--cat:${c.color}"><b>${esc(e?.name || '?')}</b>${out ? '<span>Skipped</span>' : soreTag(e, ui.date) + targetLines(p, it0, n.wk).map((l) => `<span>${esc(l)}</span>`).join('')}</button>`;
   }).join('');
   const mins = Math.max(5, Math.round(secs / 300) * 5);
   // yours: how long this day takes you; the plan's: only its sets and the rest between them
@@ -712,7 +716,7 @@ function planCard(p, st) {
     <div class="phead">
       <div class="unhead" data-act="openprog" data-id="${p.id}"><span class="muted small pprog"><span>${esc(p.name).toUpperCase()}</span><span>· WK ${n.wk}${p.weeks ? `/${p.weeks}` : ''}${deload ? ' · DELOAD' : ''}</span></span><h3>${esc(day.name)}</h3></div>
     </div>
-    <div class="pstats">${took ? `<span><b>${took.mins}</b> min ${took.day ? (took.n > 1 ? 'on average' : 'last time') : 'avg workout'}</span>` : ''}<span><b>~${mins}</b> min sets + rest</span><span><b>${nSets}</b> sets</span></div>
+    <div class="pstats">${took && nSets ? `<span><b>${Math.max(1, Math.round((took.mins * nSets) / nPlan))}</b> min ${nSets < nPlan ? 'at your pace' : took.day ? (took.n > 1 ? 'on average' : 'last time') : 'avg workout'}</span>` : ''}<span><b>~${mins}</b> min sets + rest</span><span><b>${nSets}</b> sets</span></div>
     <div class="pcats">${[...cats].filter(([nm]) => !/^uncategori[sz]ed$/i.test(nm)).map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join('')}</div>
     ${waiting.length ? `<p class="pcarry small"><em>Also waiting</em> ${waiting.map((c) => esc(ex(c.exId)?.name || 'Exercise')).join(', ')} · first or last once you start</p>` : ''}
     <div class="pgrid">${cells}</div>

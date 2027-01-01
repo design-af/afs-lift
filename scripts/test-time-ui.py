@@ -141,7 +141,7 @@ async def screens(a):
             o = await pg.evaluate(bad); check(f'the unfinished day fits {w} wide ({v})', max(o) <= 0, o)
 
 async def usual(a):
-    def past(d, dy, mins, n=2): return [st(f'{k}{d}{i}', d, i, True, ms(d, '09:05'), dy) for k in 'ab' for i in range(n)], {'id': 'w|' + d, 'start': ms(d, '09:00'), 'end': ms(d, '09:00') + mins * 60000}
+    def past(d, dy, mins, n=2): return [st(f'{k}{d}{i}', d, i, True, ms(d, '09:05'), dy) for k in 'abc' for i in range(n)], {'id': 'w|' + d, 'start': ms(d, '09:00'), 'end': ms(d, '09:00') + mins * 60000}
     def mix(*l): return {'sets': [s for x in l for s in x[0]], 'notes': [x[1] for x in l]}
     async def says(**k):
         pg = await a.open(**k); return re.sub(r'\s+', ' ', await pg.inner_text('.plan .pstats'))
@@ -155,6 +155,13 @@ async def usual(a):
         t = await says(size=(w, h), **mix(up, up2, low)); await a.shot(f'usual-{w}x{h}')
         o = await a.pg.evaluate("() => [document.querySelector('.plan .pstats').offsetHeight, document.documentElement.scrollWidth - innerWidth]")
         check(f'this day\'s own average, on one line ({w}x{h})', t.startswith('25 min on average ~') and o[0] < 30 and o[1] <= 0, [t, o])
+
+    # one exercise skipped in an earlier workout, then one in the workout set up for yesterday
+    less = ([s for s in up2[0] if s['exerciseId'] != 'c'], up2[1]); t = await says(**mix(up, less)); check('a skipped exercise is added back at that pace', t.startswith('30 min on average ~'), t)
+    wait = [{**s, 'done': False, 'at': None, **({'skipped': True, 'carry': True} if s['exerciseId'] == 'c' else {})} for s in past(Y, 0, 30)[0]]
+    m = mix(up, low); t = await says(sets=m['sets'] + wait, notes=m['notes']); await a.shot('usual-skipped')
+    check('skipped in the workout ahead: a shorter time and fewer sets', t.startswith('20 min at your pace ~10 min') and t.endswith(' 4 sets'), t)
+    check('and its exercise says so', 'Skipped' in await a.pg.inner_text('.plan .pcell:has-text("Hammer Curl")'))
 
 async def run():
     async with async_playwright() as p:
