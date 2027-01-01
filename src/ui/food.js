@@ -394,10 +394,11 @@ function results(st) {
   st.found = []; st.fits = null;
   const q = st.q.trim(), room = st.into || st.staple || st.supp ? null : roomFor(st), left = st.fit ? room : null;
   // it sits beside the time; here only when that row isn't there: picking for Fill my day, or with the keyboard up
-  const chip = () => (room ? `<div class="chips ffit ${st.picks ? '' : 'kbfit'}">${fitChip(st)}<span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span></div>` : '');
+  // (the camera is for the keyboard alone, which hides the tabs)
+  const chip = () => `<div class="chips ffit ${room && st.picks ? '' : 'kbfit'}">${room ? `${fitChip(st)}<span class="muted small">${r0(Math.max(0, room.kcal))} kcal${room.p != null ? ` · ${r0(Math.max(0, room.p))} P` : ''}</span>` : ''}<button class="icon kbfit" data-act="foodtab" data-t="scan" aria-label="Log with the camera">${icon('camera')}</button></div>`;
   const swapped = new Set(S.data.foods.map((f) => f.from).filter(Boolean));
   const keep = (l) => (left ? F.fitting(l, left, st.min) : l);
-  if (!q && st.supp) return '<p class="muted center fhint">Search by name or brand, or scan the barcode. Tap + to add one serving, or a name to change the amount.</p><button class="wide" data-act="suppown">Enter one myself</button>';
+  if (!q && st.supp) return chip() + '<p class="muted center fhint">Search by name or brand, or scan the barcode. Tap + to add one serving, or a name to change the amount.</p><button class="wide" data-act="suppown">Enter one myself</button>';
   if (!q) {
     const us = F.usuals(st.min), have = new Set(us.map(F.keyOf));
     const fav = S.data.foods.filter((f) => f.fav && !have.has(f.id)).map(F.asFood);
