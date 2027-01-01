@@ -48,7 +48,7 @@ PHONE = """(() => {
     WidgetData: { update: async ({ json }) => { p.widget = JSON.parse(json); }, taps: async () => ({ taps: p.taps }), clearTaps: async ({ taps }) => { if (taps === p.taps) p.taps = '{}'; }, takeGo: async () => { const go = p.go; p.go = ''; return { go }; } },
     App: { minimizeApp: none, getInfo: async () => ({ build: '1', version: '1' }) },
     LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: none, cancel: async ({ notifications }) => { for (const n of notifications) delete p.notes[n.id]; }, schedule: async ({ notifications }) => { for (const n of notifications) p.notes[n.id] = { ...n, at: +n.schedule.at }; } },
-    WorkoutTimers: { showWorkout: none, clearWorkout: none, showRest: none, clearRest: none, takePending: async () => ({ ids: [] }), keepScreenOn: none },
+    WorkoutTimers: { showWorkout: async (o) => { p.live = o; }, clearWorkout: none, showRest: async (o) => { p.rest = o; }, clearRest: async () => { p.rest = null; }, restOverText: async ({ id, text }) => { if (p.notes[id]) p.notes[id].body = text; }, takePending: async () => ({ ids: [] }), keepScreenOn: none },
     WorkoutHealth: { hasPermission: none, requestPermission: none, readStats: async () => window.watchSaw || {}, saveWorkout: none }, Barcode: { scan: none }, LabelText: { read: async ({ data }) => { p.pic = data.slice(0, 4); return { lines: p.lines || [] }; } }, Haptics: { impact: none, vibrate: none }, Share: { share: none }, Browser: { open: none },
     Filesystem: { readdir: async () => ({ files: [] }), writeFile: async () => ({ uri: '' }), readFile: async () => { throw new Error('none'); }, stat: async () => { throw new Error('none'); }, deleteFile: none, mkdir: none, getUri: async () => ({ uri: '' }) },
   };
@@ -315,6 +315,27 @@ async def tapped(b, errs):
     pg = await start(D, 20, f'{D}T10:00', over={'end': 1799250000000}); await reload(pg); await rest(pg); await pg.wait_for_timeout(200)
     check('an old "Rest is over" after finishing changes nothing', await pg.locator('[data-tab=home].on').count() == 1)
 
+async def entered(b, errs):
+    # the notifications say what's in the next set's row, as soon as it's typed, with the box still focused
+    lb = 0.45359237
+    row = [{'id': f'n{i}', 'date': D, 'exerciseId': 'bp', 'kg': 0, 'reps': 0, 'tkg': w * lb, 'treps': 4, 'rpeTarget': 10, 't': i, 'done': False} for i, w in enumerate((210, 220, 220))]
+    pg = await page(b, errs, {}, phone=True); T = pg.wait_for_timeout
+    await pg.evaluate(SEED, {'data': {**BASE, 'sets': row, 'notes': [{'id': f'w|{D}', 'start': await pg.evaluate('() => Date.now() - 600000')}]}, 'settings': SETTINGS}); await pg.reload(); await pg.wait_for_selector('#nav button')
+    await tab(pg, 'log'); await pg.click('.wcheck[data-id=n0]'); await T(400); st = lambda: pg.evaluate('() => phone'); p = await st()
+    check('the next set starts as the target', all('220 lb × 4' in x for x in (p['live']['text'], p['rest']['text'], p['notes']['4201']['body'])), p)
+    async def typed(id, kg, reps):
+        for f, v in (('kg', kg), ('reps', reps)): await pg.click(f'.win[data-wf={f}][data-id={id}]'); await T(150); await pg.keyboard.type(v)
+        await T(700)
+    await typed('n1', '210', '6'); p = await st()
+    check('typing another weight and reps shows on every notification', await pg.evaluate("() => document.activeElement.dataset.wf") == 'reps' and all('210 lb × 6' in x for x in (p['live']['text'], p['rest']['text'], p['notes']['4201']['body'])), p)
+    check('and on their Log buttons', p['live']['actionLabel'] == p['rest']['actionLabel'] == 'Log 210×6', p)
+    await pg.clock.fast_forward(20 * 60 * 1000); await T(400); await typed('n1', '205', '7'); p = await st()
+    check('a "Rest is over" still up follows too', p['rest'] is None and '205 lb × 7' in p['notes']['4201']['body'] and '205 lb × 7' in p['live']['text'], p)
+    await pg.reload(); await pg.wait_for_selector('#nav button'); await T(300); await tab(pg, 'log'); await T(300)
+    check('the typed numbers are kept if the app closes', await pg.input_value('.win[data-wf=kg][data-id=n1]') == '205' and await pg.input_value('.win[data-wf=reps][data-id=n1]') == '7')
+    await pg.click('.wcheck[data-id=n1]'); await T(400); await pg.reload(); await pg.wait_for_selector('#nav button'); await T(300); await tab(pg, 'log'); await typed('n2', '200', '8'); p = await st()
+    check('a rest running since before a restart follows as well', '200 lb × 8' in p['rest']['text'] and '200 lb × 8' in p['notes']['4201']['body'], p)
+
 def fitnotes():
     f = tempfile.NamedTemporaryFile(suffix='.fitnotes', delete=False); f.close(); db = sqlite3.connect(f.name)
     db.executescript("""create table Category(_id integer, name text, colour integer); create table exercise(_id integer, name text, category_id integer);
@@ -558,7 +579,7 @@ async def run():
             try: await fn(b, errs)
             except Exception as e: check(f'{fn.__name__}: ran to the end', False, f'{str(e)[:600]} {errs}')
             check(f'{fn.__name__}: no page errors', not errs, '; '.join(errs))
-        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, circles, tapped, keeping, recovering, label, pages, homing)])
+        await asyncio.gather(*[one(f) for f in (planning, watch, stale, midnight, phone, folding, circles, tapped, entered, keeping, recovering, label, pages, homing)])
         await b.close()
 
 subprocess.run(['npx', 'vite', 'build'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

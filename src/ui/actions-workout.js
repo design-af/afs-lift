@@ -178,11 +178,13 @@ export function labelRest(date, exId) {
   const next = nextSet(date, exId);
   Timer.setLabel(next ? `Next: ${setBrief(next)}` : 'Last set done', quickAction(date, exId));
 }
-// After you type into a set: the rest notification (and its Log button) show the new numbers.
+// After you type into a set: the rest notification (and its Log button) show the new numbers, and so does a
+// "Rest is over" that's still up.
 export function refreshNext(date) {
-  if (!lastRest || lastRest.date !== date || !Timer.state().running) return;
-  const next = nextSet(date, lastRest.exId);
-  Timer.relabel(next ? `Next: ${setBrief(next)}` : 'Last set done', quickAction(date, lastRest.exId));
+  if (date !== (lastRest?.date || today())) return; // no lastRest: the app was restarted during the workout
+  const exId = lastRest?.exId || null;
+  const next = nextSet(date, exId);
+  Timer.relabel(next ? `Next: ${setBrief(next)}` : 'Last set done', quickAction(date, exId));
 }
 // Log a set as planned (the notification button). Same as tapping its check: fills, re-aims back-offs,
 // starts the rest, re-labels the notifications.

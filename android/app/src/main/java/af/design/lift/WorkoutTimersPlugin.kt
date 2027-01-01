@@ -1,5 +1,6 @@
 package af.design.lift
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -140,6 +141,19 @@ class WorkoutTimersPlugin : Plugin() {
         if (left > 0) b.setTimeoutAfter(left + 1500)
         logAction(b, call)
         post(REST_ID, b, call)
+    }
+
+    /** New text on the "Rest is over" alert if it's still showing: { id, text }. Same alert, so no second buzz. */
+    @PluginMethod
+    fun restOverText(call: PluginCall) {
+        val id = call.getInt("id") ?: return call.reject("id is required")
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val shown = nm.activeNotifications.firstOrNull { it.id == id }?.notification
+        if (shown != null) {
+            val b = Notification.Builder.recoverBuilder(context, shown)
+            nm.notify(id, b.setContentText(call.getString("text") ?: "").setOnlyAlertOnce(true).build())
+        }
+        call.resolve()
     }
 
     /** Keep the screen on while a workout is running (the window flag only applies while the app is open). */

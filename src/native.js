@@ -76,6 +76,9 @@ export async function cancelRestEnd() {
   await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
 }
 
+// New words on a "Rest is over" that's still showing, without buzzing again; nothing when it's gone
+export function restOverText(text) { if (isNative) Timers.restOverText({ id: REST_ID, text }).catch(() => {}); }
+
 // "Rest is over" tapped, now or to start the app
 export function onRestOverTap(fn) {
   if (!isNative) return;

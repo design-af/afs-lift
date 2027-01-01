@@ -1,16 +1,20 @@
 // Rest timer. Runs in the page while the app is open and schedules a notification for when it isn't.
-import { buzz, scheduleRestEnd, cancelRestEnd, liveRest, liveRestClear } from './native.js';
+import { buzz, scheduleRestEnd, cancelRestEnd, restOverText, liveRest, liveRestClear } from './native.js';
 import { settings } from './store.js';
 const live = (fn) => { if (settings.liveTimers !== false) fn(); };
 let label = '';
 let action = null; // { id, label } → a "Log …" button on the rest notification
 export function setLabel(t, a = null) { label = t || ''; action = a; }
-// New text for a rest that's already running: updates its notification and the "Rest is over" alert.
+let alert = ''; // what the "Rest is over" alert says
+const scheduleAlert = () => { alert = label; scheduleRestEnd(end, label); };
+// New text for a rest that's already running: updates its notification and the "Rest is over" alert, which
+// keeps following the next set for as long as it's up.
 export function relabel(t, a = null) {
   const same = (t || '') === label && (a?.id || '') === (action?.id || '') && (a?.label || '') === (action?.label || '');
   setLabel(t, a);
-  if (!end || same) return;
-  scheduleRestEnd(end, label);
+  if (!end) { if (label !== alert) { alert = label; restOverText(label); } return; }
+  if (same) return;
+  scheduleAlert();
   live(() => liveRest(end, label, action));
 }
 
@@ -63,7 +67,7 @@ export function start(secs) {
   total = secs;
   end = Date.now() + secs * 1000;
   save();
-  scheduleRestEnd(end, label);
+  scheduleAlert();
   live(() => liveRest(end, label, action));
   loop();
   listener(state());
@@ -74,7 +78,7 @@ export function adjust(delta) {
   end = Math.max(Date.now() + 1000, end + delta * 1000);
   total = Math.max(total + delta, 1);
   save();
-  scheduleRestEnd(end, label);
+  scheduleAlert();
   live(() => liveRest(end, label, action));
   listener(state());
 }

@@ -33,12 +33,28 @@ document.addEventListener('click', (ev) => {
   if (fn) { ev.preventDefault(); ev.stopPropagation(); fn(el.dataset, el); }
 });
 
+// A number typed into a set counts as soon as you stop typing. Closing Android's keyboard or leaving the app keeps
+// the box focused, so its change event may never come, and the notifications would go on showing the target.
+let typing = null; // { el, t }
+async function saveTyped() {
+  if (!typing) return;
+  const { el, t } = typing;
+  clearTimeout(t); typing = null;
+  const s = el.isConnected && S.get('sets', el.dataset.id);
+  if (!s) return;
+  await S.put('sets', { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true });
+  refreshNext(s.date); resyncLive(s.date);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveTyped(); });
+
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.dataset.filter) { applyFilter(el); if (top()) top().q = el.value; return; }
   if (el.id === 'gv-q') { const st = top(); st.q = el.value; const l = document.getElementById('gv-list'); if (l) l.innerHTML = gvResults(el.value, null, null, st.kind); return; }
   if (el.classList.contains('win')) {
     el.classList.remove('pre');
+    clearTimeout(typing?.t);
+    typing = { el, t: setTimeout(saveTyped, 400) };
     // plate lines follow the weight as you type it
     if (el.dataset.wf === 'kg') { const s = S.get('sets', el.dataset.id); if (s) refreshPlates(s.exerciseId, s.date, { id: s.id, kg: C.fromUnit(parseFloat(el.value) || 0, uOf(ex(s.exerciseId))) }); }
     return;
@@ -153,6 +169,7 @@ document.addEventListener('change', async (ev) => {
   const el = ev.target;
   if (el.dataset.chg && A[el.dataset.chg]) return A[el.dataset.chg]({ ...el.dataset, value: el.value, checked: el.checked });
   if (el.classList.contains('win')) {
+    clearTimeout(typing?.t); typing = null;
     const s = S.get('sets', el.dataset.id);
     if (s) {
       const upd = { ...applyValues(s, rowValues(s.id), ex(s.exerciseId)), edited: true };
