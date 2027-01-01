@@ -242,6 +242,8 @@ export function anyScore(e, bw, mains = {}) {
   } else {
     const lo = loadingFor(e.id);
     if (lo.kind === 'stack2' && lo.log !== 'total') { per = 0.5; note = 'Per stack'; }
+    // one arm moving the pin at half weight works as hard as two arms on that pin; a one-arm standard counts the arm
+    if (lo.kind === 'stack1') { const pin = lo.log === 'total'; per = std.one ? (pin ? 2 : 1) : pin ? 1 : 0.5; note = pin ? 'One arm, by the pin' : 'One arm'; }
   }
   return { e, e1, max, std, per, off, note, lift: std, score: C.liftScore((e1 + off) / per, bw, std, sex, age) };
 }

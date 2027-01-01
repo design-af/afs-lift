@@ -30,6 +30,10 @@ assert.equal(ask(row('x', 0.5, { kind: 'db2', how: 'db', per: 2 })).how.key, 'on
 assert.equal(ask(row('x', 0.6, { kind: 'barbell', e1: 30 })).how.key, 'bar');
 assert.equal(ask(row('x', 0.4, { kind: 'barbell', e1: 100 })).how.key, 'side');
 assert.equal(ask(row('x', 0.5)).how, null, 'a pin stack: no slip halves it');
+// one arm on a shared stack: the other of arm and pin, and nothing when that's what it's set to
+assert.equal(ask(row('x', 2, { kind: 'stack1', log: 'each', per: 0.5 })).how.key, 'pin');
+assert.equal(ask(row('x', 0.5, { kind: 'stack1', log: 'total' })).how.key, 'arm');
+assert.equal(ask(row('x', 2, { kind: 'stack1', log: 'total' })).how, null);
 // the fix it offers brings the lift to where it says
 const s = slip({ ...row('x', 0.4, { kind: 'barbell' }), f: 0.4 });
 assert.ok(Math.abs(s.f - 0.4 * (100 + 10) / 0.5 / 100) < 1e-9);

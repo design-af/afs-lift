@@ -34,6 +34,10 @@ SEED = """async () => {
   // set up before 100s: one that changed another size (35 saved at 4), and one that said how many 35s
   add('tleg', 'Plate Leg Press', { kind: 'plates', base: 0, sides: 2, counts: { lb: { 45: 10, 35: 4 } }, off: { lb: [] } }, [[70, 8], [400, 8]]);
   add('told', 'Plate Calf', { kind: 'plates', base: 0, sides: 2, counts: { lb: { 35: 6 } }, off: { lb: [] } }, [[70, 8]]);
+  // Anthony's row: 10 empty, 155 is 45, 25, 2.5 a side; the last set is one they typed
+  add('tseat', 'Plate Seated', { kind: 'plates', base: 10 * lb, sides: 2 }, [[110, 8, 'warm'], [155, 5, 'warm'], [220, 4], [155, 4], [155, 6]]);
+  tx.objectStore('sets').put({ id: 'tseat4', exerciseId: 'tseat', date: day, order: 4, kg: 155 * lb, reps: 6, done: false, edited: true, tkg: 150 * lb });
+  add('tarm', 'Cable Rear One', { kind: 'stack' }, [[30, 12, 'warm'], [50, 10], [52.5, 10]]);
   // settings saved by an earlier build: no 100 on the list
   const kv = db.transaction('kv', 'readwrite'), g = kv.objectStore('kv').get('settings');
   g.onsuccess = () => { const { plates100, ...was } = g.result || {}; kv.objectStore('kv').put({ ...was, plates: { kg: [20, 10], lb: [45, 35, 25, 10, 5, 2.5] } }, 'settings'); };
@@ -109,6 +113,38 @@ async def steps(b, w, h):
         await pg.fill('#pl-t', '150'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
         await pg.click('#layer.open [data-act=back]'); await T(400)
         t = text(await line('Plate Hack').inner_text()); check(f'{w}x{h} and so is the line under the exercise', t.startswith('Each side 25·25 →'), t)
+        # sets not logged yet follow the plates you have, and come back with them
+        seat = pg.locator('.wex:has-text("Plate Seated")')
+        kgs = lambda: seat.locator('.win[data-wf=kg]').evaluate_all('(l) => l.map((e) => e.value)')
+        await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        await seat.locator('.wset').nth(1).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        await pg.click('#layer .plchip[data-v="2.5"]'); await T(300); v = await pg.input_value('#pl-t')
+        check(f'{w}x{h} 2.5s off: the open warm-up goes from 155 to 150', v == '150', v)
+        await pg.click('#layer.open [data-act=back]'); await T(400); k = await kgs(); t = text(await seat.inner_text())
+        check(f'{w}x{h} the row and its target follow, a typed weight stays', k == ['110', '150', '220', '160', '155'] and '150×5' in t and '155×5' not in t, f'{k} {t}')
+        if SHOTS: await seat.scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/seat_{w}x{h}.png')
+        await seat.locator('.wcheck').nth(1).click(); await T(300); await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        if await pg.locator('#layer.open').count(): await pg.keyboard.press('Escape'); await T()
+        await seat.locator('.wset').nth(0).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        await pg.click('#layer .plchip[data-v="2.5"]'); await T(300); await pg.click('#layer.open [data-act=back]'); await T(400); k = await kgs()
+        check(f'{w}x{h} 2.5s back on: 155 returns, the logged 150 stays', k == ['110', '150', '220', '155', '155'], str(k))
+        # one arm on a pec deck: the pin is double the arm
+        await pg.evaluate("() => document.querySelector('.toast')?.remove()")
+        await pg.locator('.wex:has-text("Cable Rear One") .wset').nth(1).click(); await T(300); await pg.click('[data-k=plates]'); await T(300)
+        await pg.click('#layer [data-act=lokinds]'); await T(200); await pg.click('#layer [data-act=lokind][data-v=stack1]'); await T(300)
+        t = text(await pg.inner_text('#pl-out')); check(f'{w}x{h} one arm: 50 on the arm is the pin at 100', 'Pin at 100 lb · 50 on your arm' in t and await pg.input_value('#pl-t') == '50', t)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/arm_{w}x{h}.png')
+        await pg.click('#layer [data-act=plstep][data-v="1"]'); await T(200); v = await pg.input_value('#pl-t'); t = text(await pg.inner_text('#pl-out'))
+        check(f'{w}x{h} one arm: + moves the pin one plate', v == '55' and 'Pin at 110' in t, f'{v} {t}')
+        await pg.fill('#pl-t', '52.5'); await pg.dispatch_event('#pl-t', 'input'); await T(200); t = text(await pg.inner_text('#pl-out'))
+        check(f'{w}x{h} one arm: between plates it offers both', '105 lb, between plates: 100 or 110' in t and '50 lb' in t and '55 lb' in t, t)
+        await pg.fill('#pl-t', '50'); await pg.dispatch_event('#pl-t', 'input'); await T(200)
+        await pg.click('#layer [data-act=plset][data-v=total]'); await T(200); t = text(await pg.inner_text('#pl-out'))
+        check(f'{w}x{h} logging the pin instead: 50 is the pin, 25 the arm', 'Pin at 50 lb · 25 on your arm' in t, t)
+        await pg.click('#layer [data-act=plset][data-v=each]'); await T(200)
+        await pg.click('#layer.open [data-act=back]'); await T(400)
+        t = text(await line('Cable Rear One').inner_text()); check(f'{w}x{h} the line says the pin for each set, and 52.5 moved to a plate', t == 'Pin 60 → 100 → 110', t)
+        if SHOTS: await line('Cable Rear One').scroll_into_view_if_needed(); await pg.screenshot(path=f'{SHOTS}/armline_{w}x{h}.png')
         # 100s and 35s start off, also on an exercise set up before, and stay on once tapped
         chips = lambda: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#layer .plinv')].map((e) => [e.querySelector('.plchip').textContent, [e.classList.contains('off') ? 'off' : 'on', e.querySelector('.plcnt').value]]))")
         async def plates(name, i=0):
@@ -133,8 +169,10 @@ async def steps(b, w, h):
         await box.press('Tab'); await T(400)
         await pg.evaluate("() => document.activeElement?.blur()")
         await pg.click('[data-act=wview]'); await T(500)
-        t = text(await pg.locator('.fex.active .fplates').inner_text())
-        check(f'{w}x{h} focus view says what to load', t in ('Load 50 lb on each stack', 'Load 50 lb in each hand'), t)
+        t = [text(x) for x in await pg.locator('.fplates').all_text_contents()]
+        check(f'{w}x{h} focus view says what to load', t == ['Load 60 lb on the pin'], t)
+        await pg.locator('.fex.active [data-act=funit][data-d="1"]').click(); await T(500); t = [text(x) for x in await pg.locator('.fplates').all_text_contents()]
+        check(f'{w}x{h} and for two hands', t == ['Load 50 lb in each hand'], t)
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/focus_{w}x{h}.png')
         await pg.evaluate(BACKOFF); await pg.reload(); await pg.wait_for_selector('#nav button')
         await pg.locator('#nav button', has_text='Workout').click(); await T()

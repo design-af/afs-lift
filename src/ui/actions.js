@@ -63,7 +63,7 @@ A.back = async () => {
       if (ok) {
         const kg = C.fromUnit(t, seU(st));
         const upd = { ...s };
-        if (wCh) { upd.kg = kg; if (!C.isDone(s) && s.tkg) upd.tkg = kg; }
+        if (wCh) { upd.kg = kg; if (!C.isDone(s)) { upd.typed = kg; if (s.tkg) upd.tkg = kg; } }
         if (rCh) { upd.reps = r; if (!C.isDone(s) && s.treps) upd.treps = r; }
         await S.put('sets', upd);
         refreshNext(s.date); resyncLive(s.date);
@@ -983,20 +983,29 @@ A.wplates = () => {
   if (!e || e.type !== 'weight_reps') return push({ type: 'plates' });
   openPlates(e.id, next.kg || next.tkg, next.id);
 };
-A.plset = async (d) => { const st = top(); st.lo[d.f] = d.f === 'log' || d.f === 'rack' ? d.v : Number(d.v); await saveLoading(st.exId, st.lo); renderLayer(); };
+// What you can load changed: save it, and the sets not logged yet follow, with the one you opened this from.
+const saveFit = async (st) => {
+  await saveLoading(st.exId, st.lo);
+  if (!st.exId || !(await P.refitSets(st.exId, ui.date < today() ? ui.date : today()))) return;
+  const s = st.setId && S.get('sets', st.setId);
+  if (s && !C.isDone(s) && st.target === st.start) st.target = st.start = String(C.num(C.toUnit(s.kg, seU(st)), 2));
+  resyncLive(today());
+};
+A.plset = async (d) => { const st = top(); st.lo[d.f] = d.f === 'log' || d.f === 'rack' ? d.v : Number(d.v); await (d.f === 'log' ? saveLoading(st.exId, st.lo) : saveFit(st)); renderLayer(); };
 A.setab = (d) => { const st = top(); st.tab = d.t; if (d.t === 'reps') { st.cw = st.target; st.cr = st.reps; } renderLayer(); };
 A.lokinds = () => { top().kinds = true; renderLayer(); };
 A.lokind = async (d) => {
   const st = top();
   const was = st.lo.kind;
   st.lo = { ...st.lo, kind: d.v };
+  if (was !== d.v && (was === 'stack1' || d.v === 'stack1')) st.lo.log = 'each'; // arm or pin means nothing to the others
   if (d.v === 'barbell' && was !== 'barbell' && !(st.lo.base > 0)) st.lo.base = S.settings.bar || 20;
   if (d.v !== 'barbell' && was === 'barbell') st.lo.base = 0;
   if (d.v === 'onesided') st.lo.sides = 1; else if (was === 'onesided') st.lo.sides = 2;
   if (d.v.startsWith('stack')) { const k = (st.lo.stack || {})[seU(st)]; st.lo.base = C.fromUnit(k?.min ?? (seU(st) === 'kg' ? 5 : 10), seU(st)); }
   if (d.v.startsWith('db') || d.v === 'none' || d.v === 'bwplus') st.lo.base = 0;
   st.kinds = false;
-  await saveLoading(st.exId, st.lo);
+  await saveFit(st);
   renderLayer();
 };
 // number fields of the loading setup: base, stack.min/step/max (this exercise), dbs.min/step/max (the gym)
@@ -1014,7 +1023,7 @@ A.loset = async (d) => {
     const k = { ...((S.settings.dbs || {})[u] || {}), [f]: v };
     await S.saveSettings({ dbs: { ...(S.settings.dbs || {}), [u]: k } });
   }
-  await saveLoading(st.exId, st.lo);
+  await saveFit(st);
   renderLayer();
 };
 // a rack's lightest weight and ranges (dumbbells per unit, kettlebells in kg)
@@ -1056,7 +1065,7 @@ const invSave = async (st, p, fn) => {
   const on = { ...(st.lo.on || {}), [u]: (RARE[u] || []).filter((x) => !off.has(x)) };
   const limits = { ...(st.lo.limits || {}) }; delete limits[u];
   st.lo = { ...st.lo, counts, off: offs, on, limits };
-  await saveLoading(st.exId, st.lo);
+  await saveFit(st);
   renderLayer();
 };
 A.pltoggle = (d) => invSave(top(), Number(d.v), (c, off) => { const p = Number(d.v); if (off.has(p)) off.delete(p); else off.add(p); });

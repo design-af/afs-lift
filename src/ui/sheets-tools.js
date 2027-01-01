@@ -2,7 +2,7 @@
 import * as S from '../store.js';
 import * as C from '../calc.js';
 import * as P from '../programs.js';
-import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, plateLoads, rackList, rackOf, rackSpec, stackOf, unitOf, bodyKg } from '../loading.js';
+import { DB_KINDS, KINDS, PLATE_KINDS, STACK_KINDS, invLimits, loPlates, loadableIn, loadingFor, onList, onRack, plateInv, plateLoads, rackList, rackOf, rackSpec, stackMul, stackOf, unitOf, bodyKg } from '../loading.js';
 export { KINDS, RARE, defaultLoading, kindFor, loadingFor, plateInv, invLimits, rackSpec, rackList } from '../loading.js';
 import { lineChart } from '../chart.js';
 import { PALETTE } from '../seed.js';
@@ -81,7 +81,7 @@ export function stepWeight(st, cur, dir) {
 export function plateStep(st) {
   const u = seU(st);
   const lo = st.lo || loadingFor(st.exId);
-  if (STACK_KINDS.has(lo.kind)) { const k = stackOf(lo, u); return lo.kind === 'stack2' && lo.log === 'total' ? k.step * 2 : k.step; }
+  if (STACK_KINDS.has(lo.kind)) { const k = stackOf(lo, u); return k.step * stackMul(lo); }
   if (DB_KINDS.has(lo.kind)) { const t = rackSpec(rackOf(lo), u).tiers[0]?.step || 5; return lo.kind === 'db2' && lo.log === 'total' ? t * 2 : t; }
   if (lo.kind === 'none') return u === 'kg' ? 1 : 2.5;
   const L = loPlates(lo);
@@ -113,12 +113,12 @@ function plOut(st, e) {
   if (STACK_KINDS.has(lo.kind)) {
     const k = stackOf(lo, u);
     const both = lo.kind === 'stack2' && lo.log === 'total'; // independent stacks: the logged weight is split between them
-    const per = both ? t / 2 : t;
+    const arm = lo.kind === 'stack1', mul = stackMul(lo), per = t / mul;
     const r = onRack(per, k);
-    const f = (v) => C.num(both ? v * 2 : v, 2);
-    const msg = both ? (r.ok ? `Set <b>each pin</b> to ${r.v} ${u} · ${f(r.v)} together` : `${C.num(per, 2)} ${u} each falls between plates: ${r.lo} or ${r.hi}`) : lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
+    const f = (v) => C.num(v * mul, 2);
+    const msg = arm ? (r.ok ? `Pin at <b>${r.v} ${u}</b> · ${C.num(r.v / 2, 2)} on your arm` : `The pin would be ${C.num(per, 2)} ${u}, between plates: ${r.lo} or ${r.hi}`) : both ? (r.ok ? `Set <b>each pin</b> to ${r.v} ${u} · ${f(r.v)} together` : `${C.num(per, 2)} ${u} each falls between plates: ${r.lo} or ${r.hi}`) : lo.kind === 'stack2' ? `Set <b>both pins</b> to ${r.v} ${u}` : lo.kind === 'stack2p' ? `Pin at ${r.v} ${u} · shared by both handles` : `Pin at ${r.v} ${u}`;
     const pos = Math.round((r.v - k.min) / k.step) + 1, of = Math.round((k.max - k.min) / k.step) + 1;
-    return `${stackViz(r.v, k, `<div class="stkl"><b>${both ? C.num(per, 2) : r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''}${both && !r.ok ? '' : ` · plate ${pos} of ${of}`}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
+    return `${stackViz(r.v, k, `<div class="stkl"><b>${both || arm ? C.num(per, 2) : r.v}</b><span>${u}${lo.kind === 'stack2' ? ' each' : ''}${(both || arm) && !r.ok ? '' : ` · plate ${pos} of ${of}`}</span></div>`, lo.kind === 'stack2' ? 2 : 1)}<p class="center plline">${msg}</p>${r.ok ? '' : altBtns(t, [f(r.lo), f(r.hi)], u)}`;
   }
   if (DB_KINDS.has(lo.kind)) {
     const per = lo.kind === 'db2' && lo.log === 'total' ? t / 2 : t;
@@ -244,7 +244,7 @@ export function sheetPlates(st) {
         <div class="sefield reps"><label class="lab" for="pl-r">Reps</label><div class="pltarget"><button class="icon" data-act="serep" data-v="-1" aria-label="Fewer reps">−</button><input id="pl-r" data-bind="pl" data-f="reps" inputmode="numeric" value="${esc(st.reps)}" placeholder="0"><button class="icon" data-act="serep" data-v="1" aria-label="More reps">+</button></div></div>
       </div>
       <div id="pl-out">${plOut(st, e)}</div>
-      ${st.lo.kind === 'stack2' ? `<div class="plrow stklog"><span>Weight is</span><div class="plseg">${[['each', 'On each stack'], ['total', 'Both added up']].map(([v, l]) => `<button class="${(st.lo.log || 'each') === v ? 'on' : ''}" data-act="plset" data-f="log" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
+      ${st.lo.kind === 'stack2' || st.lo.kind === 'stack1' ? `<div class="plrow stklog"><span>Weight is</span><div class="plseg">${(st.lo.kind === 'stack1' ? [['each', 'On your arm'], ['total', 'On the pin']] : [['each', 'On each stack'], ['total', 'Both added up']]).map(([v, l]) => `<button class="${(st.lo.log || 'each') === v ? 'on' : ''}" data-act="plset" data-f="log" data-v="${v}">${l}</button>`).join('')}</div></div>${st.lo.kind === 'stack1' ? '<p class="muted small center">Pick the one you write down. Sets you\'ve logged stay as they are.</p>' : ''}` : ''}
       <section class="card sekind"><h4>How it's loaded <span class="muted small">${e ? 'for this exercise' : 'default'}</span></h4>
         ${st.kinds ? `<div class="kinds">${KINDS.map(([k, l, d]) => `<button class="lkind ${k === st.lo.kind ? 'on' : ''}" data-act="lokind" data-v="${k}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>`
           : `<button class="kindnow" data-act="lokinds"><b>${kind[1]}</b><span class="muted small">${kind[2]}</span><em>Change</em></button>`}

@@ -111,5 +111,5 @@ export function standardFor(name) {
   const hit = list.find(([, , , has, not]) => has.test(n) && !(not && not.test(n)));
   if (!hit) return null;
   const [label, m, f, , , how = ''] = hit;
-  return { label, how, ref: how === 'bw' ? { m, f } : { m: m / BASE.m, f: f / BASE.f } };
+  return { label, how, ...(list === ONE_SIDE ? { one: true } : {}), ref: how === 'bw' ? { m, f } : { m: m / BASE.m, f: f / BASE.f } };
 }

@@ -16,6 +16,7 @@ export const KINDS = [
   ['onesided', 'One side', 'Landmine, T-bar'],
   ['stack', 'Pin stack', 'One stack, one handle'],
   ['stack2p', 'Stack, 2 handles', 'One stack, two pulleys'],
+  ['stack1', 'Stack, one arm', 'The pin is double what your arm lifts'],
   ['stack2', 'Two stacks', 'A stack and pulley each side'],
   ['db1', 'One weight, one arm', 'Single-arm dumbbell'],
   ['db1two', 'One weight, two hands', 'Goblet, kettlebell'],
@@ -24,7 +25,7 @@ export const KINDS = [
   ['none', 'Bodyweight / other', 'No calculator'],
 ];
 export const PLATE_KINDS = new Set(['barbell', 'plates', 'onesided']);
-export const STACK_KINDS = new Set(['stack', 'stack2p', 'stack2']);
+export const STACK_KINDS = new Set(['stack', 'stack2p', 'stack1', 'stack2']);
 export const DB_KINDS = new Set(['db1', 'db1two', 'db2']);
 export function kindFor(e) {
   const n = e?.name || '';
@@ -71,6 +72,9 @@ export function invLimits(lo, u) {
   for (const x of plateInv(lo, u)) out[x.p] = x.off ? 0 : Math.floor(x.count / (lo.sides || 2));
   return out;
 }
+// What you log for each pound on the pin. Two stacks logged added up: 2. One arm on a stack made for two, where the
+// pulley halves it (a pec deck): a half, or 1 when you log the pin.
+export const stackMul = (lo) => (lo.kind === 'stack2' && lo.log === 'total' ? 2 : lo.kind === 'stack1' && lo.log !== 'total' ? 0.5 : 1);
 // pin stack (per exercise) and dumbbells (the gym's), in the display unit
 export const stackOf = (lo, u) => { const d = u === 'kg' ? { step: 5, min: 5, max: 140 } : { step: 10, min: 10, max: 300 }; const x = (lo.stack || {})[u] || {}; return { ...d, ...x }; };
 
@@ -118,16 +122,16 @@ export function onRack(t, k) {
 }
 
 // The weight in the exercise's unit you'd actually load for a target, or null when this loading can't say.
-// dir 0: nearest (ties go up); dir 1: the lightest loadable weight above t. A target past what you own is
+// dir 0: nearest (ties go up, or down with light, for warm-ups); dir 1: the lightest loadable weight above t. A target past what you own is
 // left alone (null) rather than capped, so a heavy program never gets pulled down by the plate count.
-export function loadableIn(lo, u, t, dir = 0) {
+export function loadableIn(lo, u, t, dir = 0, light = false) {
   if (!(t > 0)) return null;
   const pick = (cands) => {
     const c = [...new Set(cands.filter((v) => v > 0))].sort((a, b) => a - b);
     if (!c.length) return null;
     if (dir > 0) return c.find((v) => v > t + 1e-6) ?? null;
     let best = c[0];
-    for (const v of c) if (Math.abs(v - t) < Math.abs(best - t) - 1e-6 || (Math.abs(Math.abs(v - t) - Math.abs(best - t)) < 1e-6 && v > best)) best = v;
+    for (const v of c) if (Math.abs(v - t) < Math.abs(best - t) - 1e-6 || (Math.abs(Math.abs(v - t) - Math.abs(best - t)) < 1e-6 && v > best && !light)) best = v;
     return best;
   };
   if (PLATE_KINDS.has(lo.kind) || lo.kind === 'bwplus') {
@@ -145,9 +149,8 @@ export function loadableIn(lo, u, t, dir = 0) {
   }
   if (STACK_KINDS.has(lo.kind)) {
     const k = stackOf(lo, u);
-    const two = lo.kind === 'stack2' && lo.log === 'total' ? 2 : 1;
     const list = [];
-    for (let w = k.min, i = 0; w <= k.max + 1e-9 && i < 400; w += k.step, i++) list.push(C.num(w, 2) * two);
+    for (let w = k.min, i = 0; w <= k.max + 1e-9 && i < 400; w += k.step, i++) list.push(C.num(w, 2) * stackMul(lo));
     return pick(list);
   }
   if (DB_KINDS.has(lo.kind)) {
@@ -157,11 +160,11 @@ export function loadableIn(lo, u, t, dir = 0) {
   return null;
 }
 // For program targets: only exercises whose loading you've set up, in kg.
-export function snapLoad(exId, kg, dir = 0) {
+export function snapLoad(exId, kg, dir = 0, light = false) {
   const e = S.get('exercises', exId);
   if (!(kg > 0) || !e?.loading?.kind) return kg;
   const u = unitOf(e);
-  const v = loadableIn(loadingFor(exId), u, C.toUnit(kg, u), dir);
+  const v = loadableIn(loadingFor(exId), u, C.toUnit(kg, u), dir, light);
   return v == null ? kg : C.fromUnit(v, u);
 }
 // the latest body weight logged, in kg (0 if none)

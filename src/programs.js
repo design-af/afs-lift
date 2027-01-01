@@ -374,6 +374,27 @@ export async function replanExercise(date, exId) {
   }
   return n;
 }
+// After you change an exercise's plates, stack or loading: its sets not logged yet, from a day on, move to the nearest
+// weight it can make now. Logged sets and weights you typed stay. aim remembers the weight a set was moved from (kg)
+// and to (at), so turning the plates back on brings it back.
+export async function refitSets(exId, from) {
+  const out = [];
+  for (const s of S.data.sets) {
+    if (s.exerciseId !== exId || s.date < from || C.isDone(s) || s.skipped || !(s.kg > 0)) continue;
+    const own = Math.abs(s.kg - (s.tkg ?? (s.edited ? 0 : s.kg))) > 1e-6 || s.typed === s.kg;
+    if (own) continue;
+    const aim = s.aim?.at === s.kg ? s.aim.kg : s.kg;
+    let kg = L.snapLoad(exId, aim, 0, s.kind === 'warm');
+    if (kg < aim - 1e-6 && s.prog && s.item && s.kind !== 'warm') { // a progression never rounds back to last time's weight
+      const p = S.get('programs', s.prog), item = p && p.run?.id === s.run && findItem(p, s.item);
+      const pl = item && plannedBlocks(p, item, s.wk, s.date).find((x) => x.block.id === (s.block || s.item));
+      if (pl?.last === 'hit' && pl.prevTop > 0 && aim > pl.prevTop + 1e-6 && kg <= pl.prevTop + 1e-6) kg = L.snapLoad(exId, pl.prevTop, 1);
+    }
+    if (Math.abs(kg - s.kg) > 1e-6) out.push({ ...s, kg, ...(s.tkg > 0 ? { tkg: kg } : {}), aim: Math.abs(kg - aim) > 1e-6 ? { kg: aim, at: kg } : undefined });
+  }
+  if (out.length) await S.putMany('sets', out);
+  return out.length;
+}
 // Every day with unlogged program sets of this exercise (normally just today), re-planned.
 export async function replanPending(exId) {
   const dates = [...new Set(S.data.sets.filter((x) => x.exerciseId === exId && x.prog && x.item && !C.isDone(x)).map((x) => x.date))];
@@ -419,11 +440,11 @@ export function doneTop(date, exerciseId, blockId) {
 // Planned weight for a block, rounded to what you can actually load for that exercise (plates you own,
 // its pin stack or your dumbbell rack) once you've set its loading up. When rounding would undo a
 // progression (back to last time's weight), it goes to the next loadable weight up instead.
-// Warm-up ramp to a working weight, each step rounded to what you can load (no two at the same weight).
+// Warm-up ramp to a working weight, each step rounded to what you can load, halfway goes lighter (no two at the same weight).
 export function warmRamp(exId, workKg, tpl, step) {
   const seen = new Set();
   return C.warmupFromTemplate(workKg, tpl, warmFloor(S.get('exercises', exId)), step)
-    .map((w) => ({ ...w, kg: L.snapLoad(exId, w.kg) }))
+    .map((w) => ({ ...w, kg: L.snapLoad(exId, w.kg, 0, true) }))
     .filter((w) => w.kg < workKg - 1e-6 || w.pct === 0 ? !seen.has(w.kg) && seen.add(w.kg) : false);
 }
 export function plannedBlock(p, item0, b0, wk, date, depth = 0) {

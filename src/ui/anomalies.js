@@ -33,7 +33,7 @@ function levels() {
     // dumbbells past any one-dumbbell standard already score as both together: ask, so the weights to pick up are right too
     const per = db ? (e.loading?.log === 'total' ? 2 : 1) : r.per, m = P.maxOf(e.id);
     const best = sessions(P.setsOfEx(e.id).filter((s) => s.date >= (e.maxSince || '') && s.date >= C.addDays(today(), -365))).map((d) => d.use).sort((a, b) => b - a);
-    return { id: e.id, e1: r.e1, per, off: r.off || 0, ratio: ratio(r.per, r.off), asked: ratio(per, r.off), days: r.n, last: r.last, ok: e.levelOk, how: db ? 'db' : '', kind: lo.kind, bar: lo.base || 0, one: /\b(single|one|1)[ -]?(arm|leg)\b|unilateral/i.test(e.name), second: best[1], typed: m.source === 'entered', as: r.std?.label || C.SCORE_LIFTS[r.lift].label, set: m.set };
+    return { id: e.id, e1: r.e1, per, off: r.off || 0, ratio: ratio(r.per, r.off), asked: ratio(per, r.off), days: r.n, last: r.last, ok: e.levelOk, how: db ? 'db' : '', kind: lo.kind, log: lo.log, bar: lo.base || 0, one: /\b(single|one|1)[ -]?(arm|leg)\b|unilateral/i.test(e.name), second: best[1], typed: m.source === 'entered', as: r.std?.label || C.SCORE_LIFTS[r.lift].label, set: m.set };
   });
   lv = { v: S.changed(), day: today(), list: outliers(rows, today()).filter((r) => !dropFor(r.id)) };
   return lv.list;
@@ -44,6 +44,8 @@ const SLIP = {
   one: ['You may be logging one dumbbell now. This lift is set to both together.', 'Yes, just one'],
   stacks: ['You may be logging both stacks added up, not one.', 'Yes, both added up'],
   stack: ['You may be logging one stack, not both added up.', 'Yes, one stack'],
+  pin: ['You may be logging the pin. This lift is set to log your arm, which is half of it.', 'Yes, the pin'],
+  arm: ['You may be logging your arm, half of the pin. This lift is set to log the pin.', 'Yes, my arm'],
   sides: ['You may be adding both sides together.', 'Yes, both sides'],
   plates: ['You may be logging one side\'s plates, not both.', 'Yes, one side'],
   side: ['You may be logging one side\'s plates, without the bar.', 'Yes, one side'],
@@ -80,7 +82,7 @@ A.anslip = (d) => {
   if (!h) return;
   if (h.key === 'set') return A.gotodate({ date: r.set.date });
   if (h.key === 'typed') return A.setmax({ id: d.id });
-  const log = { both: 'total', stacks: 'total', one: 'each', stack: 'each' }[h.key];
+  const log = { both: 'total', stacks: 'total', one: 'each', stack: 'each', pin: 'total', arm: 'each' }[h.key];
   return settle(d.id, log ? { loading: { ...loadingFor(d.id), log } } : { logAs: { key: h.key, per: h.per, off: h.off } }, 'compared the way you log it');
 };
 A.anlevelok = (d) => { const r = levels().find((x) => x.id === d.id); return r && settle(d.id, { levelOk: r.f }, 'left as it is'); };

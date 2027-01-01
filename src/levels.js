@@ -27,7 +27,7 @@ export function outliers(rows, today) {
     .map((r) => ({ ...r, how: slip(r) })).sort((a, b) => away(b.f) - away(a.f));
 }
 // What each lift could have wrong, by its equipment: [key, per, off]. Only the one that fits best, when it does.
-//   kind: how it's loaded (see loading.js); how: 'db' = the standard is for one dumbbell; one: done a side at a time;
+//   kind and log: how it's loaded and logged (see loading.js); how: 'db' = the standard is for one dumbbell; one: done a side at a time;
 //   bar: the empty bar, kg; second: the next best day's 1RM; typed: the 1RM is one you typed in; logged: from your sets
 export function slip(r) {
   const as = (per, off = 0) => r.f * ((r.e1 + off) / per) / ((r.e1 + r.off) / r.per), high = r.f > 1;
@@ -36,6 +36,7 @@ export function slip(r) {
   const list = [];
   if (r.how === 'db') list.push(high ? ['both', 2, 0] : ['one', 1, 0]);
   else if (r.kind === 'stack2') list.push(high ? ['stacks', 1, 0] : ['stack', 0.5, 0]);
+  else if (r.kind === 'stack1') { if (high !== (r.log === 'total')) list.push(high ? ['pin', r.per * 2, 0] : ['arm', r.per / 2, 0]); }
   else if (high) { if (!r.one && r.kind !== 'barbell') list.push(['sides', 2, 0]); }
   else if (r.kind === 'barbell') list.push(['bar', 1, r.bar], ['side', 0.5, r.bar / 2]);
   else if (r.kind === 'plates') list.push(['plates', 0.5, 0]);
