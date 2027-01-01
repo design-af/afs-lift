@@ -5,6 +5,7 @@ import * as S from './store.js';
 import * as C from './calc.js';
 import * as F from './feedback.js';
 import * as L from './loading.js';
+import { standardFor } from './standards.js';
 
 export const key = (wk, dy) => `${wk}|${dy}`;
 
@@ -67,9 +68,9 @@ export function trainingMax(p, item) {
   return e ? C.roundToStep(e * 0.9, stepKg(item)) : 0;
 }
 
-function startKgFor(p, item) {
-  if (item.startKg > 0) return item.startKg;
-  const before = S.data.sets.filter((s) => s.exerciseId === item.exerciseId && C.isWork(s) && s.kg > 0 && (!p.run || s.date <= p.run.start) && s.run !== p.run?.id);
+function startKgFor(p, item, exId = item.exerciseId) {
+  if (item.startKg > 0 && exId === item.exerciseId) return item.startKg;
+  const before = S.data.sets.filter((s) => s.exerciseId === exId && C.isWork(s) && s.kg > 0 && (!p.run || s.date <= p.run.start) && s.run !== p.run?.id);
   if (!before.length) return 0;
   const lastDate = before.reduce((a, s) => (s.date > a ? s.date : a), '');
   return Math.max(...before.filter((s) => s.date === lastDate).map((s) => s.kg));
@@ -231,30 +232,117 @@ export async function renameInDays(fromId, toId, dates) {
 }
 
 // ---------- swaps ----------
-// scope 'once': only this workout's sets. 'rest': also future workouts in this run (program itself unchanged).
-export async function swapExercise(date, fromExId, toExId, scope) {
-  const all = S.data.sets.filter((s) => s.date === date && s.exerciseId === fromExId);
-  const sets = all.filter((s) => !C.isDone(s));
-  // the program slot: from the unlogged sets, or (all logged) from the logged ones
-  const tagged = sets.find((s) => s.prog && s.run) || all.find((s) => s.prog && s.run && s.item);
-  await S.putMany('sets', sets.map((s) => ({ ...s, exerciseId: toExId, swappedFrom: fromExId })));
-  if (sets.length) await renameInDays(fromExId, toExId, [date]); // keeps its place in the day and its superset
-  if (tagged) {
-    const p = structuredClone(S.get('programs', tagged.prog));
-    const item = p && findItem(p, tagged.item);
-    if (item) {
-      const own = itemAt(item, tagged.wk).exerciseId;
-      if (scope === 'rest' && p.run?.id === tagged.run) {
-        p.run.swaps ||= {};
-        if (toExId === own) delete p.run.swaps[tagged.item]; else p.run.swaps[tagged.item] = toExId;
-      }
-      rememberSwap(item, toExId, own);
-      await S.put('programs', p);
-      // re-plan the moved sets for the new exercise: same sets, reps and RPE targets, its own weights
-      if (sets.length) await replanExercise(date, toExId);
-    }
+// The program slot an exercise fills on a day: from its unlogged sets, or (all logged) from the logged ones.
+export function slotOn(date, exId) {
+  const day = S.data.sets.filter((s) => s.date === date && s.exerciseId === exId && s.prog && s.run && s.item);
+  return day.find((s) => !C.isDone(s) && !s.skipped) || day.find((s) => !C.isDone(s)) || day[0] || null;
+}
+// Put another exercise in a program slot. scope 'once': only today. 'program': from this week on, at the new
+// exercise's own weights. 'keep': from this week on, carrying on from the old exercise's weights.
+function swapSlot(p, item, toExId, wk, scope) {
+  const own = itemAt(item, wk).exerciseId;
+  if (scope === 'once') return rememberSwap(item, toExId, own);
+  if (toExId === own) { if (p.run?.swaps?.[item.id]) delete p.run.swaps[item.id]; return; }
+  replaceInProgram(p, item.id, toExId, wk, scope === 'keep');
+}
+// What a swap would do, for the question before it: sets that stay, sets that move, and the new targets.
+export function swapPreview(date, fromExId, toExId, scope) {
+  const t = slotOn(date, fromExId);
+  const p = t && structuredClone(S.get('programs', t.prog) || null);
+  const item = p && findItem(p, t.item);
+  if (!item || p.run?.id !== t.run) return null;
+  swapSlot(p, item, toExId, t.wk, scope);
+  p.run.swaps = { ...(p.run.swaps || {}), [t.item]: toExId };
+  return { plans: plannedBlocks(p, item, t.wk, date), guess: guessFor(toExId, slotSources(item, t.wk)) };
+}
+// Swap an exercise on a day: the new one takes its place, its sets planned at the new one's weights. Working sets
+// already logged are yours to decide on: with `logged` 'move' they become the new exercise too (it was that one all
+// along), so nothing of the old one is left; else they stay what they were, and when none were left to do, the new
+// exercise gets the slot's sets to do in full (marked `redo`). Logged warm-ups alone never hold the old one back.
+// Only this exercise is planned again. Returns { moved, added, undo }.
+export async function swapExercise(date, fromExId, toExId, scope, logged = 'stay') {
+  const all = S.data.sets.filter((s) => s.date === date && s.exerciseId === fromExId).sort(C.setOrder);
+  const t = slotOn(date, fromExId);
+  const prog = t && S.get('programs', t.prog);
+  const item0 = prog && findItem(prog, t.item);
+  const live = item0 && prog.run?.id === t.run;
+  const undo = undoDay(date, prog, [fromExId, toExId]);
+  const done = all.filter(C.isDone), whole = logged === 'move' || !done.some((s) => s.kind !== 'warm');
+  const open = all.filter((s) => !C.isDone(s));
+  let sets = open.filter((s) => !s.skipped);
+  if (!sets.length) sets = open; // swapping a skipped exercise: you're doing it after all
+  if (whole) sets = open;
+  const added = !sets.length && !whole;
+  if (added) {
+    const again = all.filter((s) => s.kind !== 'warm' && !s.extra && (!t || s.item === t.item));
+    const t0 = Math.max(0, ...all.map((s) => s.t || 0)), stamp = Date.now();
+    sets = again.map((s, i) => ({ ...s, id: S.uid() + i, t: t0 + (i + 1) / 100, done: false, at: undefined, rpe: 0, note: '', dist: 0, secs: 0, redo: stamp }));
   }
-  return sets.length;
+  const mark = { swappedFrom: fromExId, swapOnce: scope === 'once' || undefined };
+  await S.putMany('sets', sets.map((s) => ({ ...s, exerciseId: toExId, skipped: undefined, carry: undefined, edited: undefined, ...mark })));
+  if (whole) {
+    await S.putMany('sets', done.map((s) => ({ ...s, exerciseId: toExId, ...mark })));
+    const note = S.get('notes', `${date}|${fromExId}`); // today's note goes along
+    if (note && !S.get('notes', `${date}|${toExId}`)) { await S.put('notes', { ...note, id: `${date}|${toExId}` }); await S.del('notes', note.id); }
+  }
+  if (sets.length || whole) await renameInDays(fromExId, toExId, [date]); // keeps its place in the day and its superset
+  if (live) {
+    const p = structuredClone(prog);
+    swapSlot(p, findItem(p, t.item), toExId, t.wk, scope);
+    await S.put('programs', p);
+    if (sets.length) await replanExercise(date, toExId);
+  } else await aimFree(date, fromExId, toExId, sets.map((s) => s.id));
+  return { moved: added ? 0 : [...sets, ...(whole ? done : [])].filter((s) => s.kind !== 'warm').length, added: added ? sets.length : 0, undo };
+}
+// Puts a day's sets, order and supersets (and the program) back as they are now.
+function undoDay(date, prog, exIds) {
+  const sets = S.data.sets.filter((s) => s.date === date).map((s) => ({ ...s }));
+  const notes = ['ord|' + date, 'ss|' + date, ...exIds.map((id) => `${date}|${id}`)].map((id) => [id, structuredClone(S.get('notes', id) || null)]);
+  const was = prog && structuredClone(prog);
+  return async () => {
+    await S.delMany('sets', S.data.sets.filter((s) => s.date === date).map((s) => s.id));
+    await S.putMany('sets', sets);
+    for (const [id, n] of notes) { if (n) await S.put('notes', n); else if (S.get('notes', id)) await S.del('notes', id); }
+    if (was) await S.put('programs', was);
+  };
+}
+// Sets outside a program after a swap: the new exercise's next weight from its own last time, else its max.
+async function aimFree(date, fromExId, toExId, ids) {
+  const e = S.get('exercises', toExId);
+  const mine = ids.map((id) => S.get('sets', id)).filter(Boolean).sort(C.setOrder);
+  const weighted = e?.type === 'weight_reps';
+  const step = e?.increment > 0 ? e.increment : C.defaultStepKg(S.settings.unit || 'lb');
+  const day = weighted && lastFreeDay(toExId, date);
+  const last = day ? S.data.sets.filter((s) => s.date === day && s.exerciseId === toExId && C.isWork(s)) : [];
+  const sg = last.length ? F.adjustFree(C.suggestFree(last, step), toExId, date) : null;
+  const max = weighted ? maxFor(toExId) || guessFor(toExId, [fromExId])?.kg || 0 : 0;
+  const out = mine.filter((s) => s.kind !== 'warm').map((s) => {
+    const reps = sg ? sg.reps : s.treps || s.reps || 0;
+    const kg = sg ? sg.kg : max && reps ? L.snapLoad(toExId, C.roundToStep(max * C.pctFor(reps, s.rpeTarget || 8), step)) : 0;
+    return { ...s, kg, reps, tkg: kg, treps: reps };
+  });
+  const top = Math.max(0, ...out.map((s) => s.kg));
+  const warm = mine.filter((s) => s.kind === 'warm');
+  await S.putMany('sets', [...out, ...rampFor(toExId, top, warm, step)]);
+}
+const rampFor = (exId, top, warm, step) => {
+  const ramp = warm.length && top > 0 ? warmRamp(exId, top, warmupTemplate(warm.length), step) : [];
+  return [...warm].sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 }));
+};
+// An exercise you've never done has no max to plan from. When it and a lift it stands in for both have a strength
+// standard (standards.js), your max on that lift is scaled by the two, less 10% to start on the light side.
+const slotSources = (item, wk) => [itemAt(item, wk).exerciseId, item.exerciseId, ...(item.mySubs || [])];
+export function guessFor(exId, sources) {
+  const e = S.get('exercises', exId);
+  if (e?.type !== 'weight_reps' || maxFor(exId)) return null;
+  const to = standardFor(e.name), k = S.settings.sex === 'f' ? 'f' : 'm';
+  if (!to || to.how === 'bw') return null;
+  for (const id of sources) {
+    if (id === exId) continue;
+    const x = S.get('exercises', id), std = x?.type === 'weight_reps' && standardFor(x.name), max = std && std.how !== 'bw' ? maxFor(id) : 0;
+    if (max) return { kg: max * (to.ref[k] / std.ref[k]) * 0.9, from: id };
+  }
+  return null;
 }
 
 // Re-plan an exercise's unlogged program sets on a day from its current 1RM and history (after a swap, a
@@ -275,12 +363,14 @@ export async function replanExercise(date, exId) {
     plan.run.swaps = { ...(plan.run.swaps || {}), [t.item]: exId };
     n += await refreshSession(plan, t.wk, t.dy, date, exId);
     const mine = S.data.sets.filter((x) => x.date === date && x.exerciseId === exId && x.item === t.item);
-    const warm = mine.filter((x) => x.kind === 'warm' && !C.isDone(x));
-    if (warm.length) {
-      const top = Math.max(0, ...mine.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0));
-      const ramp = top > 0 ? warmRamp(exId, top, warmupTemplate(warm.length), stepKg(itemAt(item, t.wk))) : [];
-      await S.putMany('sets', warm.sort(C.setOrder).map((x, i) => (ramp[i] ? { ...x, kg: ramp[i].kg, reps: ramp[i].reps, tkg: ramp[i].kg, treps: ramp[i].reps } : { ...x, kg: 0, tkg: 0 })));
+    // sets you added yourself stay, at their group's new target
+    const extra = mine.filter((x) => x.extra && !x.edited && !C.isDone(x) && x.kind !== 'warm');
+    if (extra.length) {
+      const plans = plannedBlocks(plan, findItem(plan, t.item), t.wk, date);
+      await S.putMany('sets', extra.map((x) => { const pl = plans.find((y) => y.block.id === (x.block || x.item)) || plans[0]; return pl ? { ...x, kg: pl.kg, reps: pl.reps, tkg: pl.kg, treps: pl.reps } : x; }));
     }
+    const warm = mine.filter((x) => x.kind === 'warm' && !C.isDone(x));
+    if (warm.length) await S.putMany('sets', rampFor(exId, Math.max(0, ...mine.filter((x) => x.kind !== 'warm' && !C.isDone(x)).map((x) => x.tkg || x.kg || 0)), warm, stepKg(itemAt(item, t.wk))));
   }
   return n;
 }
@@ -374,7 +464,7 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
     return { ...r, kg, reps, deload: !!isDeload, phase };
   };
   // recent sets first; if there are none (e.g. history imported from another app), any time you've done it
-  const e1 = maxFor(exId, b.mode === 'pct' ? 0 : reps0);
+  const e1 = maxFor(exId) || guessFor(exId, slotSources(item, wk))?.kg || 0;
   const fromMax = (reps, rpe) => (e1 ? C.roundToStep(e1 * C.pctFor(reps, rpe || 8), step) : 0);
 
   // this block's history: current run first, then earlier runs of the same program. Only sets logged in the
@@ -385,10 +475,23 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
   const groups = new Map();
   for (const s of mine) {
     const k = s.run + '|' + s.wk + '|' + s.dy;
+    // (the workout being planned isn't history yet)
+    if (date && s.date === date && s.run === p.run?.id && s.wk === wk) continue;
     if (!groups.has(k)) groups.set(k, { date: s.date, wk: s.wk, run: s.run, sets: [] });
     const g = groups.get(k);
     g.sets.push(s);
     if (s.date < g.date) g.date = s.date;
+  }
+  // A workout where you swapped partway: sets done as the other exercise weren't missed on this one. When the
+  // swap came after every set was done, the full set of them on the new exercise is what counts.
+  for (const s of S.data.sets) {
+    if (s.prog !== p.id || !inBlock(s, b) || allowed.has(s.exerciseId) || !C.isDone(s) || s.extra) continue;
+    const g = groups.get(s.run + '|' + s.wk + '|' + s.dy);
+    if (g && !g.sets.some((x) => x.redo)) g.sets.push({ ...s, skipped: true, done: false });
+  }
+  for (const g of groups.values()) {
+    const again = Math.max(0, ...g.sets.map((x) => x.redo || 0));
+    if (again) g.sets = g.sets.filter((x) => x.redo === again);
   }
   const hist = [...groups.values()].sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0)).map((g) => ({ deload: g.run === p.run?.id && deload.has(g.wk), date: g.date, wk: g.run === p.run?.id ? g.wk : 0, sets: g.sets }));
   const blk = { sets: b.sets, reps: b.reps, repMax: b.repMax, rule: b.mode === 'progress' || b.mode === 'pct' ? b.rule : 'none', inc: step, failLimit: b.failLimit, deloadPct: b.deloadPct };
@@ -407,14 +510,14 @@ function plannedBlockRaw(p, item0, b0, wk, date, depth = 0) {
     return finish(res(kg, reps0, e1 ? 'pct1rm' : 'none', { e1, last: 'start', fails: 0 }));
   }
   if (b.mode === 'pct') {
-    const tm = b.tmKg > 0 ? b.tmKg : e1 ? C.roundToStep(e1 * 0.9, step) : 0;
+    const tm = b.tmKg > 0 && exId === item.exerciseId ? b.tmKg : e1 ? C.roundToStep(e1 * 0.9, step) : 0;
     const r = C.progress(blk, hist, tm, step, { follow: false });
     return finish(res(C.roundToStep(r.kg * (b.pct || 75) / 100, step), r.reps, 'tm', { ...r, tm: r.kg, e1 }));
   }
-  let start = b.startKg > 0 ? b.startKg : 0;
+  let start = b.startKg > 0 && exId === item.exerciseId ? b.startKg : 0; // (a start weight is for the slot's own exercise)
   let source = start ? 'start' : 'history';
   if (!start && !hist.length) {
-    if (b.legacy && blocks.length === 1) start = startKgFor(p, item);
+    if (b.legacy && blocks.length === 1) start = startKgFor(p, item, exId);
     if (!start) start = fromMax(reps0, b.rpe || 8);
     source = start ? (b.legacy ? 'last' : 'e1rm') : 'none';
   }
@@ -593,10 +696,20 @@ export function replaceInProgram(p, itemId, toExId, wk, carry) {
   const from = itemAt(item, wk).exerciseId;
   rememberSwap(item, from, toExId);
   if (item.mySubs) item.mySubs = item.mySubs.filter((id) => id !== toExId);
+  // later weeks where the program puts something else in this slot keep that
+  const later = {};
+  for (let w = (wk || 1) + 1; w <= (p.weeks || 0); w++) { const id = itemAt(item, w).exerciseId; if (id !== from) later[w] = id; }
   item.exerciseId = toExId;
   if (item.byWeek) for (const k of Object.keys(item.byWeek)) if (Number(k) >= (wk || 1)) delete item.byWeek[k].exerciseId;
+  for (const [w, id] of Object.entries(later)) ((item.byWeek ||= {})[w] ||= {}).exerciseId = id;
+  item.cueNot = [...new Set([...(item.cueNot || []), toExId])].filter((id) => id !== from); // its how-to cue is about the old exercise
   if (carry) item.carry = [...new Set([...(item.carry || []), from])];
-  else { item.carry = []; item.historyFrom = C.isoDate(new Date()); }
+  else {
+    // the new exercise's own weights: nothing typed in for the old one
+    item.carry = []; item.startKg = 0;
+    for (const x of item.blocks || []) { x.startKg = 0; x.tmKg = 0; }
+    if (item.tmKg) item.tmKg = 0;
+  }
   if (p.run?.swaps?.[itemId]) delete p.run.swaps[itemId];
 }
 
@@ -605,7 +718,7 @@ export function replaceInProgram(p, itemId, toExId, wk, carry) {
 export async function refreshSession(p, wk, dy, date, onlyEx = null) {
   const existing = S.data.sets.filter((s) => s.run === p.run?.id && s.wk === wk && s.dy === dy && s.date === date);
   if (!existing.length) return 0;
-  const drop = existing.filter((s) => !C.isDone(s) && !s.skipped && s.kind !== 'warm' && (!onlyEx || s.exerciseId === onlyEx));
+  const drop = existing.filter((s) => !C.isDone(s) && !s.skipped && !s.extra && s.kind !== 'warm' && (!onlyEx || s.exerciseId === onlyEx));
   await S.delMany('sets', drop.map((s) => s.id));
   const out = [];
   const base = Date.now();
@@ -617,13 +730,23 @@ export async function refreshSession(p, wk, dy, date, onlyEx = null) {
     oldT.get(k).push(s.t || 0);
   }
   const itemT = (itemId) => { const ts = existing.filter((s) => s.item === itemId).map((s) => s.t || 0); return ts.length ? Math.max(...ts) : 0; };
+  const follow = [];
   itemsFor(p, dy, wk).forEach((item0, ii) => {
     const item = itemAt(item0, wk);
-    const exId = (p.run.swaps || {})[item.id] || item.exerciseId;
+    const here = existing.filter((s) => s.item === item.id);
+    const was = drop.find((s) => s.item === item.id);
+    // a swap made for today only isn't in the program: it holds while today's sets are planned again
+    const exId = (!onlyEx && was?.swapOnce && was.exerciseId) || (p.run.swaps || {})[item.id] || item.exerciseId;
     if (onlyEx && exId !== onlyEx) return;
     const tag = { prog: p.id, run: p.run.id, wk, dy, item: item.id };
+    for (const k of ['swappedFrom', 'swapOnce', 'redo', 'movedFrom']) if (was?.[k]) tag[k] = was[k];
+    // swapped after every set was done: only the new exercise's sets count as done
+    const again = Math.max(0, ...here.map((s) => s.redo || 0));
+    const pool = again ? here.filter((s) => s.redo === again) : here;
+    // warm-ups and added sets not done yet go with the exercise
+    if (!onlyEx && was) follow.push(...here.filter((s) => !C.isDone(s) && !s.skipped && (s.extra || s.kind === 'warm') && s.exerciseId !== exId).map((s) => ({ ...s, exerciseId: exId })));
     plannedBlocks(p, item0, wk, date).forEach((pl, bi) => {
-      const have = existing.filter((s) => s.item === item.id && (s.block || s.item) === pl.block.id && (C.isDone(s) || s.skipped) && !s.extra).length;
+      const have = pool.filter((s) => (s.block || s.item) === pl.block.id && s.kind !== 'warm' && (C.isDone(s) || s.skipped) && !s.extra).length;
       const slotT = oldT.get(item.id + '|' + pl.block.id) || [];
       for (let i = have; i < (pl.block.sets || 1); i++) {
         const t = slotT.length ? slotT.shift() : itemT(item.id) ? itemT(item.id) + 1 + bi * 10 + i : base + ii * 100 + bi * 10 + i;
@@ -632,6 +755,11 @@ export async function refreshSession(p, wk, dy, date, onlyEx = null) {
     });
   });
   await S.putMany('sets', out);
+  if (follow.length) {
+    await S.putMany('sets', follow);
+    for (const [from, to] of new Map(follow.map((s) => [existing.find((x) => x.id === s.id).exerciseId, s.exerciseId]))) await renameInDays(from, to, [date]);
+    for (const id of new Set(follow.map((s) => s.exerciseId))) await replanExercise(date, id);
+  }
   return out.length;
 }
 

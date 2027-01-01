@@ -87,7 +87,8 @@ export function sheetPicker(st) {
     if (st.purpose === 'swap' && !st.libReady) X.backfillLinks().then(() => { st.libReady = true; if (top() === st) { const el = $('#pick-list', layer); if (el) el.innerHTML = pickerList(st); } });
     else if (!st.cat && st.purpose !== 'swap') $('#pick-q', layer)?.focus({ preventScroll: true });
   };
-  return `${sheetHead(c ? esc(c.name) : 'Choose exercise')}
+  const was = st.purpose === 'swap' && ex(st.swapFor || ui.stack[ui.stack.length - 2]?.exId);
+  return `${sheetHead(c ? esc(c.name) : was ? `Swap ${esc(was.name)} for` : 'Choose exercise')}
     <div class="searchwrap"><input id="pick-q" type="search" placeholder="Search exercises" value="${esc(st.q || '')}" autocomplete="off"></div>
     <div class="scroll" id="pick-list">${pickerList(st)}</div>`;
 }

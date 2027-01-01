@@ -155,7 +155,7 @@ async def run():
         altsec = pg.locator(f'.wex:has-text("{alt_name}")').first
         alt_targets = sets_only(await altsec.inner_text())
         sq_work = [t for t in sq_targets if not t.startswith(('130', '190', '245'))]
-        check('swapped exercise keeps the programmed sets', sum(1 for t in alt_targets if t.endswith('×6')) == 3, f'{sq_targets} -> {alt_targets}')
+        check('swapped exercise keeps the programmed sets', [t.split('×')[-1] for t in alt_targets[-3:]] == ['6', '6', '6'] and len(alt_targets) == len(sq_targets) - 1, f'{sq_targets} -> {alt_targets}')
         check("swapped exercise doesn't reuse the old exercise's weights", not any(t in sq_targets for t in alt_targets), f'{alt_targets}')
         # giving the new exercise a 1RM (or merging history into it) fills today's targets in
         if any(t.startswith('?') for t in alt_targets):

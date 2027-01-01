@@ -17,7 +17,7 @@ import { importProgram, expandCompact } from '../programImport.js';
 import { installUpdate, checkForUpdate } from '../updater.js';
 import { A, top, ui } from './state.js';
 import { $, W, cat, confirmBox, dUnit, dateLabel, esc, ex, modal, toastAction, pop, promptBox, prsFor, push, render, renderLayer, setsFor, setsOn, shortDate, toast, today, unit, We, uOf } from './core.js';
-import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore, resyncLive } from './log.js';
+import { actionSheet, dayGroups, dayOrder, lastFreeDay, lastWorkoutBefore, resyncLive, setFold } from './log.js';
 import { fillLibPicker, pickerList } from './sheets-exercise.js';
 import { RARE, openPlates, plateInv, rackSpec, saveLoading, seU, stepWeight } from './sheets-tools.js';
 import { generateProgram, saveGenerated } from './sheets-generate.js';
@@ -105,6 +105,63 @@ export async function addToWorkout(exId) {
   render();
   setTimeout(() => document.getElementById('wx-' + exId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
+// Swap the exercise xs.exId on a day for another: say what stays, what moves and at which weights, ask whether
+// the program changes too, then land on the new exercise, with undo.
+async function swapTo(xs, toId) {
+  const redraw = () => (xs.pseudo ? render() : renderLayer());
+  const fromId = xs.exId, from = ex(fromId), to = ex(toId);
+  if (!to || fromId === toId) return redraw();
+  const day = setsOn(xs.date, fromId);
+  if (!day.length) { xs.exId = toId; return redraw(); }
+  const sets = (n) => `${n} set${n === 1 ? '' : 's'}`;
+  const t = P.slotOn(xs.date, fromId);
+  const prog = t && S.get('programs', t.prog);
+  const once = t && P.swapPreview(xs.date, fromId, toId, 'once');
+  let scope = 'once', logged = 'stay';
+  const work = day.filter((s) => s.kind !== 'warm');
+  const did = work.filter(C.isDone).length, left = work.filter((s) => !C.isDone(s) && !s.skipped).length || work.length - did;
+  const back = once && P.itemAt(P.findItem(prog, t.item), t.wk).exerciseId === toId && !prog.run.swaps?.[t.item];
+  // nothing to ask when the program already has this exercise here (swapping back)
+  if (back) scope = 'program';
+  if (did || (once && !back)) {
+    const a = `<b>${esc(from?.name || 'Deleted exercise')}</b>`, b = `<b>${esc(to.name)}</b>`;
+    const n = `${did} logged set${did === 1 ? '' : 's'}`;
+    const what = () => (!did ? `${b} takes its place, with ${left === 1 ? 'its 1 set' : `all ${sets(left)}`}.` : logged === 'move' ? `${b} replaces ${a}. Your ${n} move${did === 1 ? 's' : ''} over as you logged ${did === 1 ? 'it' : 'them'}${left ? `, with ${left} left to do` : ''}.` : left ? `Your ${n} stay${did === 1 ? 's' : ''} as ${a}. The ${left} left become${left === 1 ? 's' : ''} ${b}, right after it.` : `Your ${n} stay${did === 1 ? 's' : ''} as ${a}. ${b} comes right after it, with all its sets to do.`);
+    const aim = (pv) => { const pl = pv?.plans.find((x) => x.kg > 0); return to.type !== 'weight_reps' ? '' : pl ? `${We(pl.kg, to)} ${uOf(to)} × ${pl.reps}` : ''; };
+    const own = once && P.swapPreview(xs.date, fromId, toId, 'program'), keep = once && P.swapPreview(xs.date, fromId, toId, 'keep');
+    const src = own?.guess ? `estimated from your ${esc(ex(own.guess.from)?.name || '')}` : `from your own ${esc(to.name)} numbers`;
+    const line = () => (!once || (logged === 'move' && !left) ? '' : aim(own) ? `Starts at <b>${aim(own)}</b>, ${src}.` : to.type === 'weight_reps' ? 'No max for it yet, so you fill in the first weight.' : '');
+    const say = () => `${what()}${line() ? ` ${line()}` : ''}`;
+    const ask = modal(`<h3>Swap to ${esc(to.name)}</h3>${did ? `<label class="lab">Keep the ${n} as</label><div class="swaplog"><button class="on" data-lg="stay">${esc(from?.name || 'The old one')}</button><button data-lg="move">${esc(to.name)}</button></div>` : ''}<p class="swapsay">${say()}</p><div class="btns swapq">${!once || back ? '<button class="primary" data-m="once">Swap</button>' : `
+      <button class="primary" data-m="once">Just today<span class="small block">${esc(prog.name)} keeps ${esc(ex(P.itemAt(P.findItem(prog, t.item), t.wk).exerciseId)?.name || '')}</span></button>
+      <button class="primary" data-m="program">Today and in the program<span class="small block">${esc(to.name)} from now on</span></button>
+      ${aim(keep) && aim(keep) !== aim(own) ? `<button data-m="keep">In the program, same weights<span class="muted small block">Carries on from ${esc(from?.name || '')}: ${aim(keep)}</span></button>` : ''}`}
+      <button class="textbtn" data-m="no">Cancel</button></div>`);
+    const box = document.querySelector('.modal .swaplog');
+    if (box) box.onclick = (ev) => {
+      const b = ev.target.closest('[data-lg]');
+      if (!b) return;
+      logged = b.dataset.lg;
+      box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      box.parentElement.querySelector('.swapsay').innerHTML = say();
+    };
+    const c = await ask;
+    if (!c) return redraw();
+    if (!back) scope = c;
+  }
+  const r = await P.swapExercise(xs.date, fromId, toId, scope, logged);
+  xs.exId = toId; xs.sel = null;
+  if (xs.date === ui.date) {
+    const g = P.supersetOf(xs.date, toId);
+    ui.focus = { unit: g ? dayOrder(xs.date, dayGroups(xs.date)).find((x) => g.includes(x)) : toId, sel: setsOn(xs.date, toId).find((s) => !C.isDone(s) && !s.skipped)?.id };
+    setFold(xs.date, toId, false);
+    if (setsOn(xs.date, fromId).length) setFold(xs.date, fromId, true);
+  }
+  if (!xs.pseudo) render();
+  redraw();
+  if (xs.pseudo) document.getElementById('wx-' + toId)?.scrollIntoView({ block: 'nearest' });
+  toastAction(`${r.added ? `${to.name} added: ${sets(r.added)}` : `Swapped to ${to.name}: ${sets(r.moved)}`}${scope === 'once' || !once || back ? '' : ' · program changed'}`, 'Undo', async () => { await r.undo(); ui.focus = {}; xs.exId = fromId; setFold(xs.date, fromId, false); redraw(); }, 7000);
+}
 A.pick = (d) => {
   const st = top();
   if (st.purpose === 'pgaddsub') {
@@ -138,7 +195,7 @@ A.pick = (d) => {
     renderLayer();
   } else if (st.purpose === 'superset') {
     ui.stack.pop();
-    const xs = st.ssFor || st.swapFor ? { date: st.date, exId: st.ssFor || st.swapFor, pseudo: true } : top();
+    const xs = st.ssFor ? { date: st.date, exId: st.ssFor, pseudo: true } : top();
     if (d.id === xs.exId) return (xs.pseudo ? render() : renderLayer());
     const cur = P.supersets(xs.date);
     const mine = cur.find((g) => g.includes(xs.exId));
@@ -149,40 +206,8 @@ A.pick = (d) => {
     return;
   } else if (st.purpose === 'swap') {
     ui.stack.pop();
-    const xs = st.ssFor || st.swapFor ? { date: st.date, exId: st.ssFor || st.swapFor, pseudo: true } : top();
-    const day = setsOn(xs.date, xs.exId);
-    // the program slot this exercise fills today (unlogged sets first; a fully logged one still counts)
-    const tagged = day.find((s) => s.prog && s.run && s.item && !C.isDone(s)) || day.find((s) => s.prog && s.run && s.item);
-    const pending = day.some((s) => !C.isDone(s));
-    const go = async (scope) => {
-      const n = await P.swapExercise(xs.date, xs.exId, d.id, scope);
-      xs.exId = d.id; xs.sel = null;
-      toast(n ? `Swapped ${n} planned set${n === 1 ? '' : 's'}${scope === 'rest' ? ' (and the rest of this program run)' : ''}` : 'Swapped');
-      (xs.pseudo ? render() : renderLayer());
-    };
-    if (!tagged) {
-      if (!pending) { if (xs.pseudo) return addToWorkout(d.id); xs.exId = d.id; return renderLayer(); }
-      return go('once');
-    }
-    const from = ex(xs.exId), to = ex(d.id);
-    const close = from && to && (from.categoryId === to.categoryId) && (X.norm(from.name).split(' ').filter((w) => X.norm(to.name).split(' ').includes(w)).length >= 1);
-    const prog = S.get('programs', tagged.prog);
-    modal(`<p>Swap <b>${esc(from?.name)}</b> for <b>${esc(to?.name)}</b>. Change it in <b>${esc(prog?.name || 'the program')}</b> too?</p>${pending ? '' : `<p class="muted small">Today's sets are already logged and stay as ${esc(from?.name || '')}.</p>`}<div class="btns col2">
-      ${pending ? '<button data-m="once">No, just today</button>' : ''}<button data-m="rest">${pending ? 'Today and the rest of this run' : 'For the rest of this run'}</button>
-      <button class="${close ? 'primary' : ''}" data-m="keep">Replace in program · keep progression<span class="muted small block">${close ? 'Close variant: your weights carry over' : 'Weights carry over from ' + esc(from?.name || '')}</span></button>
-      <button class="${close ? '' : 'primary'}" data-m="fresh">Replace in program · start fresh<span class="muted small block">Weights from your max on ${esc(to?.name || '')}</span></button></div>`)
-      .then(async (c) => {
-        if (!c) return;
-        if (c === 'once' || c === 'rest') { if (!pending && c === 'rest') { await P.swapExercise(xs.date, xs.exId, d.id, 'rest'); toast(`${to?.name} for the rest of this run`); return xs.pseudo ? render() : renderLayer(); } return go(c); }
-        const p = structuredClone(S.get('programs', tagged.prog));
-        P.replaceInProgram(p, tagged.item, d.id, tagged.wk, c === 'keep');
-        await S.put('programs', p);
-        if (pending) await P.refreshSession(S.get('programs', p.id), tagged.wk, tagged.dy, xs.date);
-        if (pending) { xs.exId = d.id; xs.sel = null; }
-        toast(`Replaced in the program${c === 'keep' ? ', progression kept' : ''}`);
-        (xs.pseudo ? render() : renderLayer());
-      });
-    return;
+    const xs = st.swapFor ? { date: st.date, exId: st.swapFor, pseudo: true } : top();
+    return swapTo(xs, d.id);
   } else if (st.purpose === 'merge') {
     ui.stack.pop();
     const from = ex(st.mergeFrom), into = ex(d.id);

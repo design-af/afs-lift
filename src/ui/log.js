@@ -313,12 +313,17 @@ export function exerciseSection(exId, list, n, focus = null) {
   const groupsTxt = blocks.filter((b) => b.kind !== 'warm' && (b.sets || reps(b))).map((b, i) => `${blocks.length > 1 ? `${b.name || (i ? `Group ${i + 1}` : 'Working')} ` : ''}${b.sets || 1}×${reps(b) || '?'}`);
   if (groupsTxt.length) plan.push([blocks.length > 1 ? 'Sets' : 'Working', groupsTxt.join(' · ') + (blocks.length === 1 && blocks[0].rule === 'double' && blocks[0].repMax > blocks[0].reps ? ', then add weight' : '')]);
   // one exercise can fill two program slots; show each slot's note
-  const cue = [...new Set(list.filter((s) => s.prog && s.item).map((s) => { const it0 = P.findItem(S.get('programs', s.prog) || { days: [] }, s.item); return it0 ? P.itemAt(it0, s.wk).note || '' : ''; }).filter(Boolean))].join('\n') || item?.note || '';
+  // (a slot's cue is about the program's exercise, so one swapped in doesn't show it)
+  const cue = [...new Set(list.filter((s) => s.prog && s.item).map((s) => { const it0 = P.findItem(S.get('programs', s.prog) || { days: [] }, s.item), it = it0 && P.itemAt(it0, s.wk); return it && it.exerciseId === exId && !it.cueNot?.includes(exId) ? it.note || '' : ''; }).filter(Boolean))].join('\n');
+  const swapSet = list.find((s) => s.swappedFrom && s.swappedFrom !== exId);
+  const swapLine = swapSet ? `<p class="wswapped">${icon('swap')}<span>Instead of ${esc(ex(swapSet.swappedFrom)?.name || 'another exercise')}${tagged ? (swapSet.swapOnce ? ' · just today' : ' · changed in the program') : ''}</span></p>` : '';
+  const guess = !list.some(C.isDone) && swapSet ? P.guessFor(exId, [swapSet.swappedFrom, item?.exerciseId, ...(item?.mySubs || [])].filter(Boolean)) : null;
   let free = null;
   if (!tagged && e?.type === 'weight_reps') {
     const prevDay = lastFreeDay(e.id, ui.date);
     if (prevDay) free = F.adjustFree(C.suggestFree(setsOn(prevDay, e.id), e.increment > 0 ? e.increment : C.defaultStepKg(unit())), e.id, ui.date);
   }
+  if (guess) plan.push(['Weights', `Estimated from your ${ex(guess.from)?.name}`]);
   // what last time's feedback did to today's plan
   const fbv = !finished && (tagged || free) ? F.verdict(exId, F.lastDayOf(exId, ui.date)) : null;
   if (fbv) plan.push(['Feedback', fbv.act === 'hold' ? `Weight held: ${fbv.why}` : `${fbv.why[0].toUpperCase()}${fbv.why.slice(1)}. Room for an extra set or a bigger jump if today feels good`]);
@@ -397,7 +402,7 @@ export function exerciseSection(exId, list, n, focus = null) {
     if (e?.fedb && !L && !libAsked) { libAsked = true; X.loadLib().then(() => render()); }
     const anim = focus.active ? gvFigure(e, { cls: 'fmedia' }) : '';
     const media = anim || (focus.active && L?.images?.length ? `<button class="fmedia flip" data-act="exinfo" data-id="${exId}" aria-label="How to do it">${L.images.map((im) => `<img src="${X.FEDB_IMG}${esc(im)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('noimg')">`).join('')}<span class="noimgmsg">${icon('link')}</span></button>` : '');
-    const planLine = (plan.length || maxTag ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}${maxTag}</p>` : '') + setupLine + dropLine(exId, ui.date);
+    const planLine = swapLine + (plan.length || maxTag ? `<p class="wplan fplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}${maxTag}</p>` : '') + setupLine + dropLine(exId, ui.date);
     const info = focus.active && (media || cue || planLine || exNote) ? `<div class="finfo ${media ? 'hasmedia' : ''}">${media}<div class="ftext">${planLine}${cue ? `<p class="wcue fcue" data-act="fcue"><span>${esc(cue)}</span><b class="fmore">More</b></p>` : ''}${exNote ? `<p class="wtoday" data-act="wexnote" data-id="${exId}"><em>Today</em> ${esc(exNote.text)}</p>` : ''}</div></div>` : '';
     const tools = focus.active ? `<div class="ftools"><button data-act="waddset" data-id="${exId}">+ Set</button>${e?.type === 'weight_reps' ? `<button data-act="waddwarm" data-id="${exId}">+ Warm-up</button>` : ''}<button data-act="wswap" data-id="${exId}">Swap</button>${allBtn.replace('class="wall', 'class="wall ftool')}<button class="icon" data-act="wmenu" data-id="${exId}" aria-label="Exercise options">${icon('more')}</button></div>` : '';
     return `<section class="fex ${focus.active ? 'active' : ''}" style="--cat:${cat(e).color}">
@@ -416,6 +421,7 @@ export function exerciseSection(exId, list, n, focus = null) {
       <button class="icon" data-act="wcollapse" data-id="${exId}" aria-label="${collapsed ? 'Expand' : 'Collapse'}">${icon(collapsed ? 'down' : 'up')}</button>
     </header>
     ${collapsed && allSkipped ? `<div class="wrollrow"><button class="wsum wroll wskipped" data-act="wcollapse" data-id="${exId}">${icon('x')}<span>Skipped${list.some((s) => s.carry) ? ' · your next workout offers to fit it in' : ''}</span></button><button class="chip" data-act="wunskipex" data-id="${exId}">Un-skip</button></div>` : collapsed ? rollup(list, e, finished, prs, allBtn) : `
+    ${swapLine}
     ${plan.length ? `<p class="wplan">${plan.map(([k, v]) => `<span><em>${k}</em> ${esc(v)}</span>`).join('')}</p>` : ''}
     ${setupLine}${dropLine(exId, ui.date)}
     <div class="plwrap" data-plex="${exId}">${open.length ? plStepsHtml(e, list) : ''}</div>

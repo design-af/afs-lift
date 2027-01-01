@@ -428,6 +428,15 @@ button.liftrow { width: 100%; text-align: left; font-weight: 500; }
 .wplan em { font-style: normal; color: var(--mute); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
 .wcue { margin: 8px 0 0; font-size: 15px; line-height: 1.45; }
 .wtoday { margin: 8px 0 0; font-size: 14px; color: color-mix(in srgb, var(--accent) 28%, #fff); }
+.wswapped { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--mute); }
+.wswapped svg { width: 15px; height: 15px; flex: none; }
+.swaplog { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.swaplog button { white-space: normal; line-height: 1.15; padding: 10px; min-height: 48px; border: 2px solid transparent; color: var(--mute); }
+.swaplog button.on { border-color: var(--accent); color: #fff; }
+.modal .swapsay { margin-top: 12px; }
+.swapq { flex-direction: column; align-items: stretch; }
+.swapq button { text-align: left; }
+.swapq .textbtn { text-align: center; }
 .wtoday em { font-style: normal; font-weight: 700; margin-right: 6px; }
 .wsum { color: var(--mute); margin: 6px 0 8px 30px; font-size: 14px; }
 .wtable { margin-top: 10px; }
